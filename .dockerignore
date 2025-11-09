@@ -1,0 +1,15 @@
+### Git
+.git
+
+### Development environments
+.idea
+.vscode
+
+### OSX
+.DS_Store
+
+### examples contains unwanted bloat
+examples
+
+### K8s manifests are not needed on the image
+k8s

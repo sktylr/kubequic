@@ -1,0 +1,6 @@
+### Editor configs
+.idea
+.vscode
+
+### OSX
+.DS_Store

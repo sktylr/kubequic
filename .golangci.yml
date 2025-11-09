@@ -1,0 +1,66 @@
+run:
+  timeout: 5m
+  concurrency: 4
+  tests: true
+  modules-download-mode: readonly
+
+linters:
+  enable:
+    - govet
+    - staticcheck
+    - ineffassign
+    - errcheck
+    - gosimple
+    - gofmt
+    - goimports
+    - misspell
+    - unused
+    - goconst
+    - gosec
+    - typecheck
+    - copyloopvar
+    - revive
+  disable:
+    - gocyclo
+  fast: false
+
+linters-settings:
+  gofmt:
+    simplify: true
+  goimports:
+    local-prefixes: github.com/sktylr/kubequic
+  revive:
+    ignore-generated-header: true
+    confidence: 0.8
+  goconst:
+    min-len: 3
+    min-occurrences: 3
+  gosec:
+    excludes:
+      - G104
+
+issues:
+  exclude-use-default: false
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: true
+  exclude-rules:
+    - path: _test\.go
+      linters:
+        - errcheck
+        - gosec
+    - text: "error return value not checked.*Close"
+      linters:
+        - errcheck
+    - text: "should have comment.*or be unexported"
+      linters:
+        - revive
+    - text: "exported function.*should have comment"
+      linters:
+        - revive
+
+output:
+  formats:
+    - format: colored-line-number
+  sort-results: true
+  print-issued-lines: true
