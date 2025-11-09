@@ -11,6 +11,44 @@ cluster-down:
 apply-crd:
 	kubectl apply -k "github.com/kubernetes-sigs/gateway-api/config/crd"
 
+### kubequic specific targets
+
+.PHONY: kubequic-build kubequic-load kubequic-deploy kubequic-undeploy kubequic-restart kubequic-port-forward
+
+kubequic-build:
+	$(MAKE) -C ../../ image-build
+
+kubequic-load: kubequic-build
+	kind load docker-image kubequic:latest --name $(KIND_CLUSTER)
+
+kubequic-deploy: kubequic-load
+	kubectl apply -f ../../k8s/namespace.yaml
+	kubectl apply -f ../../k8s/service-account.yaml
+	kubectl apply -f ../../k8s/cluster-role.yaml
+	kubectl apply -f ../../k8s/cluster-role-binding.yaml
+	kubectl apply -f ../../k8s/deployment.yaml
+	kubectl apply -f ../../k8s/service.yaml
+	kubectl apply -f k8s/manifests/gatewayclass.yaml
+	kubectl apply -f k8s/manifests/gateway.yaml
+
+kubequic-undeploy:
+	kubectl delete -f ../../k8s/namespace.yaml --ignore-not-found
+	kubectl delete -f ../../k8s/service-account.yaml --ignore-not-found
+	kubectl delete -f ../../k8s/cluster-role.yaml --ignore-not-found
+	kubectl delete -f ../../k8s/cluster-role-binding.yaml --ignore-not-found
+	kubectl delete -f ../../k8s/deployment.yaml --ignore-not-found
+	kubectl delete -f ../../k8s/service.yaml --ignore-not-found
+	kubectl delete -f k8s/manifests/gatewayclass.yaml --ignore-not-found
+	kubectl delete -f k8s/manifests/gateway.yaml --ignore-not-found
+
+kubequic-restart:
+	kubectl rollout restart deployment/kubequic -n kubequic
+
+kubequic-port-forward:
+	kubectl relay -n kubequic service/kubequic 8443:8443@udp
+
+### END kubequic specific targets
+
 ### backend-service specific targets
 
 .PHONY: backend-build backend-load backend-deploy backend-undeploy backend-restart backend-port-forward

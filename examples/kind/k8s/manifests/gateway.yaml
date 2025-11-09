@@ -1,0 +1,16 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: kubequic-gateway
+  namespace: default
+spec:
+  gatewayClassName: kubequic
+  listeners:
+    - name: https
+      hostname: localhost
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
