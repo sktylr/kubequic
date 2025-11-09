@@ -16,6 +16,8 @@ import (
 
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
+
+	"github.com/sktylr/kubequic/internal/config"
 )
 
 type Proxy struct{}
@@ -47,7 +49,7 @@ func (p *Proxy) Serve() error {
 	}
 
 	server := &http3.Server{
-		Addr: ":8443",
+		Addr: fmt.Sprintf(":%d", config.ProxyPort),
 		TLSConfig: &tls.Config{
 			MinVersion:   tls.VersionTLS13,
 			NextProtos:   []string{http3.NextProtoH3},
