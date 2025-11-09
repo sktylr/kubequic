@@ -40,7 +40,8 @@ func (p *Proxy) Serve() error {
 	proxy := &httputil.ReverseProxy{
 		Director: func(req *http.Request) {
 			fmt.Printf("Received request: %s %s\n", req.Method, req.URL)
-			req.URL.Host = "backend-service:443"
+			req.URL.Scheme = "https"
+			req.URL.Host = "backend-service.default:8443"
 		},
 		Transport: tr,
 	}
