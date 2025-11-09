@@ -1,0 +1,15 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubequic
+  namespace: kubequic
+spec:
+  selector:
+    app: kubequic-controller
+  ports:
+    - name: quic
+      protocol: UDP
+      port: 8443
+      targetPort: 8443
+  type: LoadBalancer
