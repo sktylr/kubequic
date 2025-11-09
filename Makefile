@@ -1,4 +1,4 @@
-.PHONY: image-build container-run lint clean clean-container
+.PHONY: image-build container-run lint lint-fix clean clean-container
 
 CONTAINER_NAME := kubequic
 IMAGE_NAME := "$(CONTAINER_NAME):latest"
@@ -13,6 +13,9 @@ container-run: clean-container
 
 lint:
 	golangci-lint run --timeout=5m
+
+lint-fix:
+	golangci-lint run --fix
 
 clean: clean-container
     docker images -q $(IMAGE_NAME) | xargs -r docker rmi -f

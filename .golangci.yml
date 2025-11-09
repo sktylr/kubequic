@@ -22,7 +22,7 @@ linters:
     - revive
   disable:
     - gocyclo
-  fast: false
+  fast: true
 
 linters-settings:
   gofmt:
