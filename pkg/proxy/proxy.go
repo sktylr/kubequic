@@ -28,14 +28,16 @@ func (p *Proxy) Serve() error {
 		return err
 	}
 
+	baseTls := &tls.Config{
+		NextProtos:   []string{http3.NextProtoH3},
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS13,
+	}
+	clientTls := baseTls.Clone()
+	clientTls.InsecureSkipVerify = true
 	tr := &http3.Transport{
-		TLSClientConfig: &tls.Config{
-			NextProtos:         []string{http3.NextProtoH3},
-			InsecureSkipVerify: true,
-			Certificates:       []tls.Certificate{cert},
-			MinVersion:         tls.VersionTLS13,
-		},
-		QUICConfig: &quic.Config{},
+		TLSClientConfig: clientTls,
+		QUICConfig:      &quic.Config{},
 	}
 	defer tr.Close()
 
@@ -49,13 +51,9 @@ func (p *Proxy) Serve() error {
 	}
 
 	server := &http3.Server{
-		Addr: fmt.Sprintf(":%d", config.ProxyPort),
-		TLSConfig: &tls.Config{
-			MinVersion:   tls.VersionTLS13,
-			NextProtos:   []string{http3.NextProtoH3},
-			Certificates: []tls.Certificate{cert},
-		},
-		Handler: proxy,
+		Addr:      fmt.Sprintf(":%d", config.ProxyPort),
+		TLSConfig: baseTls,
+		Handler:   proxy,
 	}
 
 	return server.ListenAndServe()
