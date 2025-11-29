@@ -20,7 +20,10 @@ func main() {
 
 	go func() {
 		defer wg.Done()
-		c := &controller.Controller{}
+		c := controller.NewController()
+		if err := c.Configure(); err != nil {
+			log.Fatal(err)
+		}
 		log.Fatal(c.Start())
 	}()
 

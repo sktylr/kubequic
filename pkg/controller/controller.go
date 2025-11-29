@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 
 	"k8s.io/apimachinery/pkg/runtime"
@@ -13,7 +14,11 @@ import (
 	"github.com/sktylr/kubequic/internal/config"
 )
 
-type Controller struct{}
+var ErrControllerConfigurationFailed = errors.New("controller configuration failed")
+
+type Controller struct {
+	mgr ctrl.Manager
+}
 
 func newScheme() *runtime.Scheme {
 	scheme := runtime.NewScheme()
@@ -22,7 +27,11 @@ func newScheme() *runtime.Scheme {
 	return scheme
 }
 
-func (c *Controller) Start() error {
+func NewController() *Controller {
+	return &Controller{}
+}
+
+func (c *Controller) Configure() error {
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Scheme: newScheme(),
 		Metrics: metricsserver.Options{
@@ -33,8 +42,13 @@ func (c *Controller) Start() error {
 		LeaderElectionNamespace: config.Namespace,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %v", ErrControllerConfigurationFailed, err)
 	}
 
-	return mgr.Start(ctrl.SetupSignalHandler())
+	c.mgr = mgr
+	return nil
+}
+
+func (c *Controller) Start() error {
+	return c.mgr.Start(ctrl.SetupSignalHandler())
 }
