@@ -12,6 +12,18 @@ type Set[T comparable] struct {
 	m  map[T]struct{}
 }
 
+// NewSetOf creates a new set of the given type and inserts the provided
+// elements.
+func NewSetOf[T comparable](elems ...T) *Set[T] {
+	s := NewSet[T]()
+	// We can afford to skip the mutex here since we know the object has not
+	// exited the scope yet.
+	for _, v := range elems {
+		s.m[v] = struct{}{}
+	}
+	return s
+}
+
 // NewSet creates a new set structure that stores elements of the provided
 // type.
 func NewSet[T comparable]() *Set[T] {
