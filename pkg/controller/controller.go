@@ -12,14 +12,18 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
+	"github.com/go-logr/logr"
 	"github.com/sktylr/kubequic/internal/config"
 	"github.com/sktylr/kubequic/pkg/controller/internal/reconcilers"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 var ErrControllerConfigurationFailed = errors.New("controller configuration failed")
 
 type Controller struct {
-	mgr ctrl.Manager
+	log   logr.Logger
+	mgr   ctrl.Manager
+	store *tls.CACertificateStore
 }
 
 func newScheme() *runtime.Scheme {
@@ -30,7 +34,9 @@ func newScheme() *runtime.Scheme {
 }
 
 func NewController() *Controller {
-	return &Controller{}
+	c := &Controller{}
+	c.store = tls.NewCACertificateStore(c.onBackendTLSChange)
+	return c
 }
 
 func (c *Controller) Configure() error {
@@ -48,7 +54,8 @@ func (c *Controller) Configure() error {
 		return fmt.Errorf("%w: %v", ErrControllerConfigurationFailed, err)
 	}
 
-	if err = reconcilers.ConfigureReconcilers(mgr, ctrl.Log.WithName("controllers")); err != nil {
+	c.log = ctrl.Log.WithName("controllers")
+	if err = reconcilers.ConfigureReconcilers(mgr, c.log, c.store); err != nil {
 		return err
 	}
 
@@ -58,4 +65,10 @@ func (c *Controller) Configure() error {
 
 func (c *Controller) Start() error {
 	return c.mgr.Start(ctrl.SetupSignalHandler())
+}
+
+// onBackendTLSChange is called whenever a backend's TLS setup changes per our
+// internal TLS store.
+func (c *Controller) onBackendTLSChange() {
+	c.log.Info("Backend TLS change noticed, doing nothing ...")
 }
