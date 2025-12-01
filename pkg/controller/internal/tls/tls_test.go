@@ -7,10 +7,132 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"maps"
 	"math/big"
 	"testing"
 	"time"
+
+	"github.com/sktylr/kubequic/internal/sets"
 )
+
+func TestUpsertBackend(t *testing.T) {
+	refA := CACertificateRef{Namespace: "ns1", Name: "caA"}
+	refB := CACertificateRef{Namespace: "ns1", Name: "caB"}
+	tests := []struct {
+		name         string
+		initial      map[string]BackendTLS
+		namespace    string
+		key          string
+		newValue     BackendTLS
+		wantChanged  bool
+		wantFinalVal BackendTLS
+	}{
+		{
+			name:         "insert new backend",
+			initial:      map[string]BackendTLS{},
+			namespace:    "default",
+			key:          "svc1",
+			newValue:     BackendTLS{Hostname: "example.com"},
+			wantChanged:  true,
+			wantFinalVal: BackendTLS{Hostname: "example.com"},
+		},
+		{
+			name: "no change when all fields identical",
+			initial: map[string]BackendTLS{
+				"default/svc1": {
+					Hostname:        "example.com",
+					SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
+					CACertificates:  sets.NewSetOf(refA),
+				},
+			},
+			namespace: "default",
+			key:       "svc1",
+			newValue: BackendTLS{
+				Hostname:        "example.com",
+				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
+				CACertificates:  sets.NewSetOf(refA),
+			},
+			wantChanged: false,
+			wantFinalVal: BackendTLS{
+				Hostname:        "example.com",
+				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
+				CACertificates:  sets.NewSetOf(refA),
+			},
+		},
+		{
+			name: "hostname differs",
+			initial: map[string]BackendTLS{
+				"default/svc1": {Hostname: "old.example.com"},
+			},
+			namespace:   "default",
+			key:         "svc1",
+			newValue:    BackendTLS{Hostname: "new.example.com"},
+			wantChanged: true,
+			wantFinalVal: BackendTLS{
+				Hostname: "new.example.com",
+			},
+		},
+		{
+			name: "subjectAltNames grows by 1 element",
+			initial: map[string]BackendTLS{
+				"default/svc1": {SubjectAltNames: sets.NewSetOf("a.example.com")},
+			},
+			namespace: "default",
+			key:       "svc1",
+			newValue: BackendTLS{
+				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
+			},
+			wantChanged: true,
+			wantFinalVal: BackendTLS{
+				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
+			},
+		},
+		{
+			name: "CA certificates change changed",
+			initial: map[string]BackendTLS{
+				"default/svc1": {CACertificates: sets.NewSetOf(refA)},
+			},
+			namespace:   "default",
+			key:         "svc1",
+			newValue:    BackendTLS{CACertificates: sets.NewSetOf(refA, refB)},
+			wantChanged: true,
+			wantFinalVal: BackendTLS{
+				CACertificates: sets.NewSetOf(refA, refB),
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := NewCACertificateStore()
+
+			store.mu.Lock()
+			maps.Copy(store.services, tc.initial)
+			store.mu.Unlock()
+
+			changed := store.UpsertBackend(tc.namespace, tc.key, tc.newValue)
+
+			if changed != tc.wantChanged {
+				t.Fatalf("UpsertBackend returned changed = %v, want %v",
+					changed, tc.wantChanged)
+			}
+
+			store.mu.RLock()
+			got, ok := store.services[tc.namespace+"/"+tc.key]
+			store.mu.RUnlock()
+
+			if !ok {
+				t.Fatalf("expected backend to exist at key %q", tc.key)
+			}
+			if got.Hostname != tc.wantFinalVal.Hostname ||
+				(got.CACertificates != nil && !got.CACertificates.Equal(tc.wantFinalVal.CACertificates)) ||
+				(got.SubjectAltNames != nil && !got.SubjectAltNames.Equal(tc.wantFinalVal.SubjectAltNames)) {
+				t.Fatalf("stored backend = %+v, want %+v",
+					got, tc.wantFinalVal)
+			}
+		})
+	}
+}
 
 func TestIsCACertificateValid(t *testing.T) {
 	makeTestCert := func(isCA bool, notBefore, notAfter time.Time) []byte {
