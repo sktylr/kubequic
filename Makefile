@@ -1,4 +1,4 @@
-.PHONY: image-build container-run lint lint-fix clean clean-container
+.PHONY: image-build container-run lint lint-fix clean clean-container unit-test
 
 CONTAINER_NAME := kubequic
 IMAGE_NAME := "$(CONTAINER_NAME):latest"
@@ -22,3 +22,6 @@ clean: clean-container
 
 clean-container:
 	docker rm -f $(CONTAINER_NAME) 2>/dev/null || true
+
+unit-test:
+	go test -v ./... -race
