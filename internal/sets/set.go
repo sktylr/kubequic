@@ -1,6 +1,9 @@
 package sets
 
-import "sync"
+import (
+	"sync"
+	"unsafe"
+)
 
 // Type Set is a data structure that allows for O(1) lookup, insertion and
 // deletion in the average case, and stores homogenous data.
@@ -39,4 +42,37 @@ func (s *Set[T]) Remove(t T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.m, t)
+}
+
+// Equal compares the contents of two homogenous sets.
+func (s *Set[T]) Equal(other *Set[T]) bool {
+	if s == nil || other == nil {
+		return s == other
+	}
+
+	// We may be in a situation where multiple go-routines attempt to determine
+	// equality in different orders - e.g. a.Equal(b) in go-routine 1,
+	// b.Equal(a) in go-routine 2. Using their deterministic memory address
+	// avoids deadlocks.
+	first, second := s, other
+	if uintptr(unsafe.Pointer(second)) < uintptr(unsafe.Pointer(first)) {
+		first, second = second, first
+	}
+
+	first.mu.RLock()
+	second.mu.RLock()
+	defer first.mu.RUnlock()
+	defer second.mu.RUnlock()
+
+	if len(first.m) != len(second.m) {
+		return false
+	}
+
+	for k := range first.m {
+		if _, exists := second.m[k]; !exists {
+			return false
+		}
+	}
+
+	return true
 }

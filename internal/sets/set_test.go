@@ -206,3 +206,99 @@ func TestSetConcurrency(t *testing.T) {
 		}
 	}
 }
+
+func TestSetEqual(t *testing.T) {
+	tests := []struct {
+		name    string
+		initial *Set[int]
+		compare *Set[int]
+		want    bool
+	}{
+		{
+			name:    "Handles nil caller",
+			compare: NewSet[int](),
+			want:    false,
+		},
+		{
+			name:    "Handles nil comparison",
+			initial: NewSet[int](),
+			want:    false,
+		},
+		{
+			name:    "both empty",
+			initial: NewSet[int](),
+			compare: NewSet[int](),
+			want:    true,
+		},
+		{
+			name: "singletons, same element",
+			initial: func() *Set[int] {
+				s := NewSet[int]()
+				s.Add(14)
+				return s
+			}(),
+			compare: func() *Set[int] {
+				s := NewSet[int]()
+				s.Add(14)
+				return s
+			}(),
+			want: true,
+		},
+		{
+			name: "singletons, different element",
+			initial: func() *Set[int] {
+				s := NewSet[int]()
+				s.Add(14)
+				return s
+			}(),
+			compare: func() *Set[int] {
+				s := NewSet[int]()
+				s.Add(18)
+				return s
+			}(),
+			want: false,
+		},
+		{
+			name: "different length",
+			initial: func() *Set[int] {
+				s := NewSet[int]()
+				s.Add(14)
+				return s
+			}(),
+			compare: func() *Set[int] {
+				s := NewSet[int]()
+				s.Add(14)
+				s.Add(15)
+				return s
+			}(),
+			want: false,
+		},
+		{
+			name: "length > 1, same elements",
+			initial: func() *Set[int] {
+				s := NewSet[int]()
+				s.Add(14)
+				s.Add(15)
+				s.Add(16)
+				return s
+			}(),
+			compare: func() *Set[int] {
+				s := NewSet[int]()
+				s.Add(14)
+				s.Add(15)
+				s.Add(16)
+				return s
+			}(),
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.initial.Equal(tc.compare)
+			if got != tc.want {
+				t.Errorf(`Equal(...) = %t, wanted %t`, got, tc.want)
+			}
+		})
+	}
+}
