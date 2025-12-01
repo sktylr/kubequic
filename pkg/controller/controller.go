@@ -16,10 +16,7 @@ import (
 	"github.com/sktylr/kubequic/pkg/controller/internal/reconcilers"
 )
 
-var (
-	ErrControllerConfigurationFailed = errors.New("controller configuration failed")
-	ErrReconcilerSetupFailed         = errors.New("reconciler setup failed")
-)
+var ErrControllerConfigurationFailed = errors.New("controller configuration failed")
 
 type Controller struct {
 	mgr ctrl.Manager
@@ -51,11 +48,8 @@ func (c *Controller) Configure() error {
 		return fmt.Errorf("%w: %v", ErrControllerConfigurationFailed, err)
 	}
 
-	if err = reconcilers.NewBackendTLSPolicyReconciler(
-		mgr.GetClient(),
-		ctrl.Log.WithName("controllers").WithName("BackendTLSPolicy"),
-	).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("%w: %v", ErrReconcilerSetupFailed, err)
+	if err = reconcilers.ConfigureReconcilers(mgr, ctrl.Log.WithName("controllers")); err != nil {
+		return err
 	}
 
 	c.mgr = mgr

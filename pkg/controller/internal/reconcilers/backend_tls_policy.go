@@ -2,12 +2,16 @@ package reconcilers
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/go-logr/logr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
+
+var ErrBackendTLSPolicyReconcilerFailed = errors.New("backend tls policy reconciler failed")
 
 // BackendTLSPolicyReconciler reconciles changes to [gwv1.BackendTLSPolicy]
 // objects.
@@ -39,5 +43,8 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 
 // SetupWithManager wires up the controller.
 func (r *BackendTLSPolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	return ctrl.NewControllerManagedBy(mgr).For(&gwv1.BackendTLSPolicy{}).Complete(r)
+	if err := ctrl.NewControllerManagedBy(mgr).For(&gwv1.BackendTLSPolicy{}).Complete(r); err != nil {
+		return fmt.Errorf("%w: %v", ErrBackendTLSPolicyReconcilerFailed, err)
+	}
+	return nil
 }
