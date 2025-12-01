@@ -10,7 +10,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
-	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
+	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/internal/config"
 	"github.com/sktylr/kubequic/pkg/controller/internal/reconcilers"
@@ -28,7 +28,7 @@ type Controller struct {
 func newScheme() *runtime.Scheme {
 	scheme := runtime.NewScheme()
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
-	utilruntime.Must(gatewayv1.Install(scheme))
+	utilruntime.Must(gwv1.Install(scheme))
 	return scheme
 }
 
@@ -51,10 +51,10 @@ func (c *Controller) Configure() error {
 		return fmt.Errorf("%w: %v", ErrControllerConfigurationFailed, err)
 	}
 
-	if err = (&reconcilers.BackendTlsPolicyReconciler{
-		Client: mgr.GetClient(),
-		Log:    ctrl.Log.WithName("controllers").WithName("BackendTLSPolicy"),
-	}).SetupWithManager(mgr); err != nil {
+	if err = reconcilers.NewBackendTLSPolicyReconciler(
+		mgr.GetClient(),
+		ctrl.Log.WithName("controllers").WithName("BackendTLSPolicy"),
+	).SetupWithManager(mgr); err != nil {
 		return fmt.Errorf("%w: %v", ErrReconcilerSetupFailed, err)
 	}
 
