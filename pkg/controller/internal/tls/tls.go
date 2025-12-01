@@ -73,6 +73,22 @@ func (s *CACertificateStore) UpsertBackend(ns, name string, tls BackendTLS) bool
 	return true
 }
 
+// DeleteBackend atomically deletes a backend's entry in the store, returning
+// true if the object existed within the store.
+func (s *CACertificateStore) DeleteBackend(ns, name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key := ns + "/" + name
+	_, exists := s.services[key]
+	if !exists {
+		return false
+	}
+
+	delete(s.services, key)
+	return true
+}
+
 // Equal compares two [BackendTLS] objects for equality by value. A
 // [BackendTLS] object is equal to another if they share the hostname, CA
 // certificates and subject alternate names.

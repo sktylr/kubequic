@@ -134,6 +134,62 @@ func TestUpsertBackend(t *testing.T) {
 	}
 }
 
+func TestDeleteBackend(t *testing.T) {
+	tests := []struct {
+		name         string
+		key          string
+		namespace    string
+		initial      *CACertificateStore
+		wantDeletion bool
+	}{
+		{
+			name:         "empty store",
+			key:          "foo",
+			namespace:    "ns",
+			initial:      NewCACertificateStore(),
+			wantDeletion: false,
+		},
+		{
+			name:      "element already deleted",
+			key:       "foo",
+			namespace: "ns",
+			initial: func() *CACertificateStore {
+				s := NewCACertificateStore()
+				s.UpsertBackend("ns", "foo", BackendTLS{})
+				s.DeleteBackend("ns", "foo")
+				return s
+			}(),
+			wantDeletion: false,
+		},
+		{
+			name:      "element successfully deleted",
+			key:       "foo",
+			namespace: "ns",
+			initial: func() *CACertificateStore {
+				s := NewCACertificateStore()
+				s.UpsertBackend("ns", "foo", BackendTLS{})
+				return s
+			}(),
+			wantDeletion: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := tc.initial.DeleteBackend(tc.namespace, tc.key)
+			if got != tc.wantDeletion {
+				t.Errorf(`DeleteBackend(%s, %s) = %t, wanted %t`, tc.namespace, tc.key, got, tc.wantDeletion)
+			}
+
+			tc.initial.mu.RLock()
+			if _, exists := tc.initial.services[tc.namespace+"/"+tc.key]; exists {
+				t.Errorf(`Expected [%s/%s] to be deleted, was still present`, tc.namespace, tc.key)
+			}
+			tc.initial.mu.RUnlock()
+		})
+	}
+}
+
 func TestIsCACertificateValid(t *testing.T) {
 	makeTestCert := func(isCA bool, notBefore, notAfter time.Time) []byte {
 		priv, _ := rsa.GenerateKey(rand.Reader, 2048)
