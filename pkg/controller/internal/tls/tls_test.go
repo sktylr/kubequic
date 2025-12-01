@@ -104,17 +104,20 @@ func TestUpsertBackend(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			store := NewCACertificateStore()
+			callbackInvoked := false
+			store := NewCACertificateStore(func() {
+				callbackInvoked = true
+			})
 
 			store.mu.Lock()
 			maps.Copy(store.services, tc.initial)
 			store.mu.Unlock()
 
-			changed := store.UpsertBackend(tc.namespace, tc.key, tc.newValue)
+			store.UpsertBackend(tc.namespace, tc.key, tc.newValue)
 
-			if changed != tc.wantChanged {
-				t.Fatalf("UpsertBackend returned changed = %v, want %v",
-					changed, tc.wantChanged)
+			if callbackInvoked != tc.wantChanged {
+				t.Fatalf("UpsertBackend callback invoked = %v, want %v",
+					callbackInvoked, tc.wantChanged)
 			}
 
 			store.mu.RLock()
@@ -127,8 +130,7 @@ func TestUpsertBackend(t *testing.T) {
 			if got.Hostname != tc.wantFinalVal.Hostname ||
 				(got.CACertificates != nil && !got.CACertificates.Equal(tc.wantFinalVal.CACertificates)) ||
 				(got.SubjectAltNames != nil && !got.SubjectAltNames.Equal(tc.wantFinalVal.SubjectAltNames)) {
-				t.Fatalf("stored backend = %+v, want %+v",
-					got, tc.wantFinalVal)
+				t.Fatalf("stored backend = %+v, want %+v", got, tc.wantFinalVal)
 			}
 		})
 	}
@@ -146,7 +148,7 @@ func TestDeleteBackend(t *testing.T) {
 			name:         "empty store",
 			key:          "foo",
 			namespace:    "ns",
-			initial:      NewCACertificateStore(),
+			initial:      NewCACertificateStore(func() {}),
 			wantDeletion: false,
 		},
 		{
@@ -154,7 +156,7 @@ func TestDeleteBackend(t *testing.T) {
 			key:       "foo",
 			namespace: "ns",
 			initial: func() *CACertificateStore {
-				s := NewCACertificateStore()
+				s := NewCACertificateStore(func() {})
 				s.UpsertBackend("ns", "foo", BackendTLS{})
 				s.DeleteBackend("ns", "foo")
 				return s
@@ -166,7 +168,7 @@ func TestDeleteBackend(t *testing.T) {
 			key:       "foo",
 			namespace: "ns",
 			initial: func() *CACertificateStore {
-				s := NewCACertificateStore()
+				s := NewCACertificateStore(func() {})
 				s.UpsertBackend("ns", "foo", BackendTLS{})
 				return s
 			}(),
@@ -176,9 +178,15 @@ func TestDeleteBackend(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := tc.initial.DeleteBackend(tc.namespace, tc.key)
-			if got != tc.wantDeletion {
-				t.Errorf(`DeleteBackend(%s, %s) = %t, wanted %t`, tc.namespace, tc.key, got, tc.wantDeletion)
+			changed := false
+			tc.initial.onBackendChange = func() {
+				changed = true
+			}
+
+			tc.initial.DeleteBackend(tc.namespace, tc.key)
+
+			if changed != tc.wantDeletion {
+				t.Errorf(`DeleteBackend(%s, %s) = %t, wanted %t`, tc.namespace, tc.key, changed, tc.wantDeletion)
 			}
 
 			tc.initial.mu.RLock()
