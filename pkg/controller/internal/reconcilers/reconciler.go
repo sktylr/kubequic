@@ -2,8 +2,9 @@ package reconcilers
 
 import (
 	"github.com/go-logr/logr"
-	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 	ctrl "sigs.k8s.io/controller-runtime"
+
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 // ConfigureReconcilers configures the reconcilers needed by this controller,

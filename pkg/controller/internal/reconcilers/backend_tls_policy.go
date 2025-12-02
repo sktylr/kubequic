@@ -6,11 +6,12 @@ import (
 	"fmt"
 
 	"github.com/go-logr/logr"
-	"github.com/sktylr/kubequic/internal/sets"
-	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
+
+	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 var ErrBackendTLSPolicyReconcilerFailed = errors.New("backend tls policy reconciler failed")
