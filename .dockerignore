@@ -1,5 +1,6 @@
 ### Git
 .git
+.gitignore
 
 ### Development environments
 .idea
@@ -13,3 +14,8 @@ examples
 
 ### K8s manifests are not needed on the image
 k8s
+
+### Ironically, we don't want docker-related files
+### on the image
+docker
+.dockerignore
