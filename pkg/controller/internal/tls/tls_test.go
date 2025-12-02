@@ -271,3 +271,67 @@ func TestIsCACertificateValid(t *testing.T) {
 		})
 	}
 }
+
+func TestIsWatchedCertificateRef(t *testing.T) {
+	tests := []struct {
+		name  string
+		state map[CACertificateRef]*Certificate
+		ref   CACertificateRef
+		want  bool
+	}{
+		{
+			name: "empty cert store",
+			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
+			want: false,
+		},
+		{
+			name: "single element in cert store, matches",
+			state: map[CACertificateRef]*Certificate{
+				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
+			},
+			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
+			want: true,
+		},
+		{
+			name: "single element in cert store, no match",
+			state: map[CACertificateRef]*Certificate{
+				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
+			},
+			ref:  CACertificateRef{Namespace: "default", Name: "other-secret", Kind: "Secret"},
+			want: false,
+		},
+		{
+			name: "multiple elements in cert store, matches",
+			state: map[CACertificateRef]*Certificate{
+				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
+				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
+			},
+			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
+			want: true,
+		},
+		{
+			name: "multiple elements in cert store, no match",
+			state: map[CACertificateRef]*Certificate{
+				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
+				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
+			},
+			ref:  CACertificateRef{Namespace: "default", Name: "other-secret", Kind: "Secret"},
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := NewCACertificateStore(func() {})
+			store.mu.Lock()
+			maps.Copy(store.certs, tc.state)
+			store.mu.Unlock()
+
+			got := store.IsWatchedCertificateRef(tc.ref)
+
+			if got != tc.want {
+				t.Errorf(`IsWatchedCertificate(...) = %t, wanted %t`, got, tc.want)
+			}
+		})
+	}
+}

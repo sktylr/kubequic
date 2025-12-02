@@ -96,6 +96,16 @@ func (s *CACertificateStore) DeleteBackend(ns, name string) {
 	s.onBackendChange()
 }
 
+// IsWatchedCertificateRef indicates whether the given certificate ref is being
+// tracked by the store.
+func (s *CACertificateStore) IsWatchedCertificateRef(ref CACertificateRef) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	_, exists := s.certs[ref]
+	return exists
+}
+
 // Equal compares two [BackendTLS] objects for equality by value. A
 // [BackendTLS] object is equal to another if they share the hostname, CA
 // certificates and subject alternate names.
