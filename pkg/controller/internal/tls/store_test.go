@@ -1,16 +1,8 @@
 package tls
 
 import (
-	"bytes"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
 	"maps"
-	"math/big"
 	"testing"
-	"time"
 
 	"github.com/sktylr/kubequic/internal/sets"
 )
@@ -203,80 +195,6 @@ func TestDeleteBackend(t *testing.T) {
 				t.Errorf(`Expected [%s/%s] to be deleted, was still present`, tc.namespace, tc.key)
 			}
 			store.mu.RUnlock()
-		})
-	}
-}
-
-func TestIsCACertificateValid(t *testing.T) {
-	makeTestCert := func(isCA bool, notBefore, notAfter time.Time) []byte {
-		priv, _ := rsa.GenerateKey(rand.Reader, 2048)
-		template := &x509.Certificate{
-			SerialNumber:          big.NewInt(1),
-			Subject:               pkix.Name{CommonName: "test"},
-			NotBefore:             notBefore,
-			NotAfter:              notAfter,
-			IsCA:                  isCA,
-			BasicConstraintsValid: true,
-			KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
-		}
-		der, _ := x509.CreateCertificate(rand.Reader, template, template, &priv.PublicKey, priv)
-
-		var buf bytes.Buffer
-		pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE", Bytes: der})
-		return buf.Bytes()
-	}
-
-	now := time.Now()
-	validCA := makeTestCert(true, now.Add(-time.Hour), now.Add(time.Hour))
-	expiredCA := makeTestCert(true, now.Add(-2*time.Hour), now.Add(-time.Hour))
-	notYetCA := makeTestCert(true, now.Add(time.Hour), now.Add(2*time.Hour))
-	nonCA := makeTestCert(false, now.Add(-time.Hour), now.Add(time.Hour))
-
-	tests := []struct {
-		name     string
-		raw      []byte
-		expected bool
-	}{
-		{
-			name:     "valid CA certificate",
-			raw:      validCA,
-			expected: true,
-		},
-		{
-			name:     "expired CA certificate",
-			raw:      expiredCA,
-			expected: false,
-		},
-		{
-			name:     "not yet valid CA certificate",
-			raw:      notYetCA,
-			expected: false,
-		},
-		{
-			name:     "non-CA certificate",
-			raw:      nonCA,
-			expected: false,
-		},
-		{
-			name:     "malformed PEM",
-			raw:      []byte("this is not PEM"),
-			expected: false,
-		},
-		{
-			name:     "valid CA certificate with trailing PEM (rest non-empty)",
-			raw:      append(validCA, []byte("-----BEGIN FOO-----\nabc\n-----END FOO-----\n")...),
-			expected: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := IsCACertificateValid(tc.raw)
-			if got != tc.expected {
-				t.Fatalf("IsCACertificateValid(...) = %v; want %v", got, tc.expected)
-			}
 		})
 	}
 }

@@ -1,10 +1,7 @@
 package tls
 
 import (
-	"crypto/x509"
-	"encoding/pem"
 	"sync"
-	"time"
 
 	"github.com/sktylr/kubequic/internal/sets"
 )
@@ -117,29 +114,4 @@ func (b BackendTLS) Equal(other BackendTLS) bool {
 	return b.Hostname == other.Hostname &&
 		b.CACertificates.Equal(other.CACertificates) &&
 		b.SubjectAltNames.Equal(other.SubjectAltNames)
-}
-
-// IsCACertificateValid determines whether a raw PEM encoded certificate is
-// well-formed, within valid issuing bounds and is an actual CA certificate.
-func IsCACertificateValid(raw []byte) bool {
-	block, _ := pem.Decode(raw)
-	if block == nil {
-		return false
-	}
-
-	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		return false
-	}
-
-	now := time.Now()
-	if now.Before(cert.NotBefore) || now.After(cert.NotAfter) {
-		return false
-	}
-
-	if !cert.IsCA || !cert.BasicConstraintsValid {
-		return false
-	}
-
-	return true
 }
