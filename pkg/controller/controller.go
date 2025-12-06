@@ -36,7 +36,7 @@ func newScheme() *runtime.Scheme {
 
 func NewController() *Controller {
 	c := &Controller{}
-	c.store = tls.NewCACertificateStore(c.onBackendTLSChange)
+	c.store = tls.NewCACertificateStore(&TLSAdapter{log: c.log})
 	return c
 }
 
@@ -68,8 +68,12 @@ func (c *Controller) Start() error {
 	return c.mgr.Start(ctrl.SetupSignalHandler())
 }
 
-// onBackendTLSChange is called whenever a backend's TLS setup changes per our
-// internal TLS store.
-func (c *Controller) onBackendTLSChange() {
-	c.log.Info("Backend TLS change noticed, doing nothing ...")
+type TLSAdapter struct {
+	log logr.Logger
+}
+
+// OnBackendChange is called whenever a backend's TLS setup changes per
+// our internal TLS store.
+func (a *TLSAdapter) OnBackendChange() {
+	a.log.Info("Backend TLS change noticed, doing nothing ...")
 }

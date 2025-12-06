@@ -15,6 +15,14 @@ import (
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
+type MockAdapter struct {
+	OnBackendChangeCalled uint
+}
+
+func (m *MockAdapter) OnBackendChange() {
+	m.OnBackendChangeCalled++
+}
+
 func TestUpsertBackend(t *testing.T) {
 	refA := CACertificateRef{Namespace: "ns1", Name: "caA"}
 	refB := CACertificateRef{Namespace: "ns1", Name: "caB"}
@@ -104,10 +112,8 @@ func TestUpsertBackend(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			callbackInvoked := false
-			store := NewCACertificateStore(func() {
-				callbackInvoked = true
-			})
+			adapter := &MockAdapter{}
+			store := NewCACertificateStore(adapter)
 
 			store.mu.Lock()
 			maps.Copy(store.services, tc.initial)
@@ -115,6 +121,7 @@ func TestUpsertBackend(t *testing.T) {
 
 			store.UpsertBackend(tc.namespace, tc.key, tc.newValue)
 
+			callbackInvoked := adapter.OnBackendChangeCalled == 1
 			if callbackInvoked != tc.wantChanged {
 				t.Fatalf("UpsertBackend callback invoked = %v, want %v",
 					callbackInvoked, tc.wantChanged)
@@ -141,59 +148,61 @@ func TestDeleteBackend(t *testing.T) {
 		name         string
 		key          string
 		namespace    string
-		initial      *CACertificateStore
+		initial      func(m *MockAdapter) *CACertificateStore
 		wantDeletion bool
 	}{
 		{
-			name:         "empty store",
-			key:          "foo",
-			namespace:    "ns",
-			initial:      NewCACertificateStore(func() {}),
+			name:      "empty store",
+			key:       "foo",
+			namespace: "ns",
+			initial: func(m *MockAdapter) *CACertificateStore {
+				return NewCACertificateStore(m)
+			},
 			wantDeletion: false,
 		},
 		{
 			name:      "element already deleted",
 			key:       "foo",
 			namespace: "ns",
-			initial: func() *CACertificateStore {
-				s := NewCACertificateStore(func() {})
+			initial: func(m *MockAdapter) *CACertificateStore {
+				s := NewCACertificateStore(m)
 				s.UpsertBackend("ns", "foo", BackendTLS{})
 				s.DeleteBackend("ns", "foo")
 				return s
-			}(),
+			},
 			wantDeletion: false,
 		},
 		{
 			name:      "element successfully deleted",
 			key:       "foo",
 			namespace: "ns",
-			initial: func() *CACertificateStore {
-				s := NewCACertificateStore(func() {})
+			initial: func(m *MockAdapter) *CACertificateStore {
+				s := NewCACertificateStore(m)
 				s.UpsertBackend("ns", "foo", BackendTLS{})
 				return s
-			}(),
+			},
 			wantDeletion: true,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			changed := false
-			tc.initial.onBackendChange = func() {
-				changed = true
-			}
+			adapter := &MockAdapter{}
+			store := tc.initial(adapter)
+			callsBefore := adapter.OnBackendChangeCalled
 
-			tc.initial.DeleteBackend(tc.namespace, tc.key)
+			store.DeleteBackend(tc.namespace, tc.key)
 
+			changed := adapter.OnBackendChangeCalled == callsBefore+1
 			if changed != tc.wantDeletion {
 				t.Errorf(`DeleteBackend(%s, %s) = %t, wanted %t`, tc.namespace, tc.key, changed, tc.wantDeletion)
 			}
 
-			tc.initial.mu.RLock()
-			if _, exists := tc.initial.services[tc.namespace+"/"+tc.key]; exists {
+			store.mu.RLock()
+			if _, exists := store.services[tc.namespace+"/"+tc.key]; exists {
 				t.Errorf(`Expected [%s/%s] to be deleted, was still present`, tc.namespace, tc.key)
 			}
-			tc.initial.mu.RUnlock()
+			store.mu.RUnlock()
 		})
 	}
 }
@@ -322,7 +331,7 @@ func TestIsWatchedCertificateRef(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			store := NewCACertificateStore(func() {})
+			store := NewCACertificateStore(&MockAdapter{})
 			store.mu.Lock()
 			maps.Copy(store.certs, tc.state)
 			store.mu.Unlock()

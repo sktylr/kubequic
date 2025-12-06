@@ -39,27 +39,31 @@ type Certificate struct {
 	raw []byte
 }
 
-// OnBackendChange is called whenever a single backend service's TLS
-// configuration is changed. This includes insertions and deletions alongside
-// content modifications.
-type OnBackendChange func()
+// An Adapter is used whenever an update in the store causes a change that an
+// owner may be interested in.
+type Adapter interface {
+	// OnBackendChange is called whenever a single backend service's TLS
+	// configuration is changed. This includes insertions and deletions
+	// alongside content modifications.
+	OnBackendChange()
+}
 
 // CACertificateStore stores information about how the gateway should
 // communicate with backend services, including the SNI, verification host
 // names and CA certificates to use.
 type CACertificateStore struct {
-	mu              sync.RWMutex
-	services        map[string]BackendTLS
-	certs           map[CACertificateRef]*Certificate
-	onBackendChange OnBackendChange
+	mu       sync.RWMutex
+	services map[string]BackendTLS
+	certs    map[CACertificateRef]*Certificate
+	adapter  Adapter
 }
 
 // NewCACertificateStore instantiates a new [CACertificateStore] object.
-func NewCACertificateStore(obc OnBackendChange) *CACertificateStore {
+func NewCACertificateStore(adapter Adapter) *CACertificateStore {
 	return &CACertificateStore{
-		services:        make(map[string]BackendTLS),
-		certs:           make(map[CACertificateRef]*Certificate),
-		onBackendChange: obc,
+		services: make(map[string]BackendTLS),
+		certs:    make(map[CACertificateRef]*Certificate),
+		adapter:  adapter,
 	}
 }
 
@@ -77,7 +81,7 @@ func (s *CACertificateStore) UpsertBackend(ns, name string, tls BackendTLS) {
 	}
 
 	s.services[key] = tls
-	s.onBackendChange()
+	s.adapter.OnBackendChange()
 }
 
 // DeleteBackend atomically deletes a backend's entry in the store, invoking
@@ -93,7 +97,7 @@ func (s *CACertificateStore) DeleteBackend(ns, name string) {
 	}
 
 	delete(s.services, key)
-	s.onBackendChange()
+	s.adapter.OnBackendChange()
 }
 
 // IsWatchedCertificateRef indicates whether the given certificate ref is being
