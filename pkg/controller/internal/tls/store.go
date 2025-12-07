@@ -36,15 +36,6 @@ type Certificate struct {
 	raw []byte
 }
 
-// An Adapter is used whenever an update in the store causes a change that an
-// owner may be interested in.
-type Adapter interface {
-	// OnBackendChange is called whenever a single backend service's TLS
-	// configuration is changed. This includes insertions and deletions
-	// alongside content modifications.
-	OnBackendChange()
-}
-
 // CACertificateStore stores information about how the gateway should
 // communicate with backend services, including the SNI, verification host
 // names and CA certificates to use.
@@ -52,49 +43,47 @@ type CACertificateStore struct {
 	mu       sync.RWMutex
 	services map[string]BackendTLS
 	certs    map[CACertificateRef]*Certificate
-	adapter  Adapter
 }
 
 // NewCACertificateStore instantiates a new [CACertificateStore] object.
-func NewCACertificateStore(adapter Adapter) *CACertificateStore {
+func NewCACertificateStore() *CACertificateStore {
 	return &CACertificateStore{
 		services: make(map[string]BackendTLS),
 		certs:    make(map[CACertificateRef]*Certificate),
-		adapter:  adapter,
 	}
 }
 
 // UpsertBackend atomically inserts or replaces the backend under the given
-// namespace and string, invoking the callback if the contents did not exist or
-// were different.
-func (s *CACertificateStore) UpsertBackend(ns, name string, tls BackendTLS) {
+// namespace and string, returning true if the contents did not exist or were
+// different.
+func (s *CACertificateStore) UpsertBackend(ns, name string, tls BackendTLS) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	key := ns + "/" + name
 	old, exists := s.services[key]
 	if exists && old.Equal(tls) {
-		return
+		return false
 	}
 
 	s.services[key] = tls
-	s.adapter.OnBackendChange()
+	return true
 }
 
-// DeleteBackend atomically deletes a backend's entry in the store, invoking
-// the callback if the object existed within the store.
-func (s *CACertificateStore) DeleteBackend(ns, name string) {
+// DeleteBackend atomically deletes a backend's entry in the store, returning
+// true if the object existed within the store.
+func (s *CACertificateStore) DeleteBackend(ns, name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	key := ns + "/" + name
 	_, exists := s.services[key]
 	if !exists {
-		return
+		return false
 	}
 
 	delete(s.services, key)
-	s.adapter.OnBackendChange()
+	return true
 }
 
 // IsWatchedCertificateRef indicates whether the given certificate ref is being

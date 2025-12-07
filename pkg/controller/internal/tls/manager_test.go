@@ -105,7 +105,7 @@ func TestManagerUpsertBackend(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := &MockAdapter{}
-			manager := &Manager{adapter: adapter, store: NewCACertificateStore(adapter)}
+			manager := &Manager{adapter: adapter, store: NewCACertificateStore()}
 
 			manager.store.mu.Lock()
 			maps.Copy(manager.store.services, tc.initial)
@@ -115,8 +115,7 @@ func TestManagerUpsertBackend(t *testing.T) {
 
 			callbackInvoked := adapter.OnBackendChangeCalled == 1
 			if callbackInvoked != tc.wantChanged {
-				t.Fatalf("UpsertBackend callback invoked = %v, want %v",
-					callbackInvoked, tc.wantChanged)
+				t.Fatalf("UpsertBackend callback invoked = %v, want %v", callbackInvoked, tc.wantChanged)
 			}
 
 			manager.store.mu.RLock()
@@ -148,7 +147,7 @@ func TestManagerDeleteBackend(t *testing.T) {
 			key:       "foo",
 			namespace: "ns",
 			initial: func(m *MockAdapter) *Manager {
-				return &Manager{adapter: m, store: NewCACertificateStore(m)}
+				return &Manager{adapter: m, store: NewCACertificateStore()}
 			},
 			wantDeletion: false,
 		},
@@ -157,7 +156,7 @@ func TestManagerDeleteBackend(t *testing.T) {
 			key:       "foo",
 			namespace: "ns",
 			initial: func(m *MockAdapter) *Manager {
-				s := NewCACertificateStore(m)
+				s := NewCACertificateStore()
 				s.UpsertBackend("ns", "foo", BackendTLS{})
 				s.DeleteBackend("ns", "foo")
 				return &Manager{adapter: m, store: s}
@@ -169,7 +168,7 @@ func TestManagerDeleteBackend(t *testing.T) {
 			key:       "foo",
 			namespace: "ns",
 			initial: func(m *MockAdapter) *Manager {
-				s := NewCACertificateStore(m)
+				s := NewCACertificateStore()
 				s.UpsertBackend("ns", "foo", BackendTLS{})
 				return &Manager{adapter: m, store: s}
 			},
@@ -250,7 +249,7 @@ func TestManagerIsWatchedCertificateRef(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			manager := &Manager{adapter: &MockAdapter{}, store: NewCACertificateStore(&MockAdapter{})}
+			manager := &Manager{adapter: &MockAdapter{}, store: NewCACertificateStore()}
 			manager.store.mu.Lock()
 			maps.Copy(manager.store.certs, tc.state)
 			manager.store.mu.Unlock()
