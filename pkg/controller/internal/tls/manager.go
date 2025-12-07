@@ -28,19 +28,19 @@ func NewTLSManager(c client.Client, log logr.Logger, adapter Adapter) *Manager {
 	return &Manager{client: c, log: log, store: newTLSStore(), adapter: adapter}
 }
 
-// UpsertBackend atomically inserts or replaces the backend under the given
-// namespace and string, invoking necessary callbacks if the contents did not
-// exist or were different.
-func (m *Manager) UpsertBackend(ns, name string, tls TLSPolicy) {
-	if m.store.UpsertBackend(ns, name, tls) {
+// UpsertBackendPolicy atomically inserts or replaces the backend under the
+// given namespace and string, invoking necessary callbacks if the contents did
+// not exist or were different.
+func (m *Manager) UpsertBackendPolicy(ns, name string, tls TLSPolicy) {
+	if m.store.UpsertBackendPolicy(ns, name, tls) {
 		m.adapter.OnBackendChange()
 	}
 }
 
-// DeleteBackend atomically deletes a backend's entry in the store, invoking
-// necessary callbacks if the object existed within the store.
-func (m *Manager) DeleteBackend(ns, name string) {
-	if m.store.DeleteBackend(ns, name) {
+// DeleteBackendPolicy atomically deletes a backend's entry in the store,
+// invoking necessary callbacks if the object existed within the store.
+func (m *Manager) DeleteBackendPolicy(ns, name string) {
+	if m.store.DeleteBackendPolicy(ns, name) {
 		m.adapter.OnBackendChange()
 	}
 }

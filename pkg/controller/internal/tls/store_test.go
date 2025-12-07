@@ -8,7 +8,7 @@ import (
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
-func TestStoreUpsertBackend(t *testing.T) {
+func TestStoreUpsertBackendPolicy(t *testing.T) {
 	refA := CACertificateRef{Namespace: "ns1", Name: "caA"}
 	refB := CACertificateRef{Namespace: "ns1", Name: "caB"}
 	tests := []struct {
@@ -57,13 +57,11 @@ func TestStoreUpsertBackend(t *testing.T) {
 			initial: map[string]TLSPolicy{
 				"default/svc1": {Hostname: "old.example.com"},
 			},
-			namespace:   "default",
-			key:         "svc1",
-			newValue:    TLSPolicy{Hostname: "new.example.com"},
-			wantChanged: true,
-			wantFinalVal: TLSPolicy{
-				Hostname: "new.example.com",
-			},
+			namespace:    "default",
+			key:          "svc1",
+			newValue:     TLSPolicy{Hostname: "new.example.com"},
+			wantChanged:  true,
+			wantFinalVal: TLSPolicy{Hostname: "new.example.com"},
 		},
 		{
 			name: "subjectAltNames grows by 1 element",
@@ -75,23 +73,30 @@ func TestStoreUpsertBackend(t *testing.T) {
 			newValue: TLSPolicy{
 				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
 			},
-			wantChanged: true,
-			wantFinalVal: TLSPolicy{
-				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
-			},
+			wantChanged:  true,
+			wantFinalVal: TLSPolicy{SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com")},
 		},
 		{
 			name: "CA certificates change changed",
 			initial: map[string]TLSPolicy{
 				"default/svc1": {CACertificates: sets.NewSetOf(refA)},
 			},
-			namespace:   "default",
-			key:         "svc1",
-			newValue:    TLSPolicy{CACertificates: sets.NewSetOf(refA, refB)},
-			wantChanged: true,
-			wantFinalVal: TLSPolicy{
-				CACertificates: sets.NewSetOf(refA, refB),
+			namespace:    "default",
+			key:          "svc1",
+			newValue:     TLSPolicy{CACertificates: sets.NewSetOf(refA, refB)},
+			wantChanged:  true,
+			wantFinalVal: TLSPolicy{CACertificates: sets.NewSetOf(refA, refB)},
+		},
+		{
+			name: "target refs changed",
+			initial: map[string]TLSPolicy{
+				"default/svc1": {TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target"})},
 			},
+			namespace:    "default",
+			key:          "svc1",
+			newValue:     TLSPolicy{TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
+			wantChanged:  true,
+			wantFinalVal: TLSPolicy{TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
 		},
 	}
 
@@ -103,7 +108,7 @@ func TestStoreUpsertBackend(t *testing.T) {
 			maps.Copy(store.policies, tc.initial)
 			store.mu.Unlock()
 
-			changed := store.UpsertBackend(tc.namespace, tc.key, tc.newValue)
+			changed := store.UpsertBackendPolicy(tc.namespace, tc.key, tc.newValue)
 
 			if changed != tc.wantChanged {
 				t.Fatalf("UpsertBackend made change = %v, want %v", changed, tc.wantChanged)
@@ -125,7 +130,7 @@ func TestStoreUpsertBackend(t *testing.T) {
 	}
 }
 
-func TestStoreDeleteBackend(t *testing.T) {
+func TestStoreDeleteBackendPolicy(t *testing.T) {
 	tests := []struct {
 		name         string
 		key          string
@@ -146,8 +151,8 @@ func TestStoreDeleteBackend(t *testing.T) {
 			namespace: "ns",
 			initial: func() *tlsStore {
 				s := newTLSStore()
-				s.UpsertBackend("ns", "foo", TLSPolicy{})
-				s.DeleteBackend("ns", "foo")
+				s.UpsertBackendPolicy("ns", "foo", TLSPolicy{})
+				s.DeleteBackendPolicy("ns", "foo")
 				return s
 			}(),
 			wantDeletion: false,
@@ -158,7 +163,7 @@ func TestStoreDeleteBackend(t *testing.T) {
 			namespace: "ns",
 			initial: func() *tlsStore {
 				s := newTLSStore()
-				s.UpsertBackend("ns", "foo", TLSPolicy{})
+				s.UpsertBackendPolicy("ns", "foo", TLSPolicy{})
 				return s
 			}(),
 			wantDeletion: true,
@@ -169,7 +174,7 @@ func TestStoreDeleteBackend(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := tc.initial
 
-			changed := store.DeleteBackend(tc.namespace, tc.key)
+			changed := store.DeleteBackendPolicy(tc.namespace, tc.key)
 
 			if changed != tc.wantDeletion {
 				t.Errorf(`DeleteBackend(%s, %s) = %t, wanted %t`, tc.namespace, tc.key, changed, tc.wantDeletion)

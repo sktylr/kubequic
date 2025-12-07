@@ -15,7 +15,7 @@ func (m *MockAdapter) OnBackendChange() {
 	m.OnBackendChangeCalled++
 }
 
-func TestManagerUpsertBackend(t *testing.T) {
+func TestManagerUpsertBackendPolicy(t *testing.T) {
 	refA := CACertificateRef{Namespace: "ns1", Name: "caA"}
 	refB := CACertificateRef{Namespace: "ns1", Name: "caB"}
 	tests := []struct {
@@ -111,7 +111,7 @@ func TestManagerUpsertBackend(t *testing.T) {
 			maps.Copy(manager.store.policies, tc.initial)
 			manager.store.mu.Unlock()
 
-			manager.UpsertBackend(tc.namespace, tc.key, tc.newValue)
+			manager.UpsertBackendPolicy(tc.namespace, tc.key, tc.newValue)
 
 			callbackInvoked := adapter.OnBackendChangeCalled == 1
 			if callbackInvoked != tc.wantChanged {
@@ -134,7 +134,7 @@ func TestManagerUpsertBackend(t *testing.T) {
 	}
 }
 
-func TestManagerDeleteBackend(t *testing.T) {
+func TestManagerDeleteBackendPolicy(t *testing.T) {
 	tests := []struct {
 		name         string
 		key          string
@@ -157,8 +157,8 @@ func TestManagerDeleteBackend(t *testing.T) {
 			namespace: "ns",
 			initial: func(m *MockAdapter) *Manager {
 				s := newTLSStore()
-				s.UpsertBackend("ns", "foo", TLSPolicy{})
-				s.DeleteBackend("ns", "foo")
+				s.UpsertBackendPolicy("ns", "foo", TLSPolicy{})
+				s.DeleteBackendPolicy("ns", "foo")
 				return &Manager{adapter: m, store: s}
 			},
 			wantDeletion: false,
@@ -169,7 +169,7 @@ func TestManagerDeleteBackend(t *testing.T) {
 			namespace: "ns",
 			initial: func(m *MockAdapter) *Manager {
 				s := newTLSStore()
-				s.UpsertBackend("ns", "foo", TLSPolicy{})
+				s.UpsertBackendPolicy("ns", "foo", TLSPolicy{})
 				return &Manager{adapter: m, store: s}
 			},
 			wantDeletion: true,
@@ -183,7 +183,7 @@ func TestManagerDeleteBackend(t *testing.T) {
 			store := manager.store
 			callsBefore := adapter.OnBackendChangeCalled
 
-			manager.DeleteBackend(tc.namespace, tc.key)
+			manager.DeleteBackendPolicy(tc.namespace, tc.key)
 
 			changed := adapter.OnBackendChangeCalled == callsBefore+1
 			if changed != tc.wantDeletion {

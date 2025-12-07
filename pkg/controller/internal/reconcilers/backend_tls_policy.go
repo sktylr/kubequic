@@ -44,10 +44,26 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	}
 
 	tlsRef := tls.TLSPolicy{
+		TargetRefs:      sets.NewSet[tls.TargetRef](),
 		CACertificates:  sets.NewSet[tls.CACertificateRef](),
 		SubjectAltNames: sets.NewSet[string](),
 		Hostname:        string(tlsPol.Spec.Validation.Hostname),
 	}
+
+	// Target refs are currently restricted to only 1, however we can support
+	// multiple. Typically policies will only have 1 target ref, however in
+	// some cases (e.g. having a blue/green deployment split where the TLS
+	// identities of two services are the same), we might want to attach
+	// multiple services to a single policy.
+	for _, target := range tlsPol.Spec.TargetRefs {
+		tlsRef.TargetRefs.Add(tls.TargetRef{
+			Namespace: tlsPol.Namespace,
+			Name:      string(target.Name),
+			Kind:      string(target.Kind),
+			Group:     string(target.Group),
+		})
+	}
+
 	for _, caCertRef := range tlsPol.Spec.Validation.CACertificateRefs {
 		tlsRef.CACertificates.Add(tls.CACertificateRef{
 			Namespace: tlsPol.Namespace,
@@ -66,8 +82,7 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		}
 	}
 
-	// TODO: this is nonsense right now, it would have to be unpacked from the target ref
-	r.tlsMgr.UpsertBackend(req.Namespace, req.Name, tlsRef)
+	r.tlsMgr.UpsertBackendPolicy(req.Namespace, req.Name, tlsRef)
 	l.Info("Pushed change to CA store")
 
 	return ctrl.Result{}, nil

@@ -6,16 +6,25 @@ import (
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
-// CACertificateRef stores metadata about the source of a CA certificate
-type CACertificateRef struct {
+type ref struct {
 	Namespace string
 	Name      string
 	Kind      string
 	Group     string
 }
 
+// CACertificateRef stores metadata about the source of a CA certificate
+type CACertificateRef ref
+
+// A TargetRef is a reference to a backend TLS target, typically a service.
+type TargetRef ref
+
 // TLSPolicy stores metadata about a backend's TLS policy.
 type TLSPolicy struct {
+	// The backend objects that this policy targets, typically services.
+	// Currently, this is limited to just 1 object by K8s, however we support
+	// multiple to prepare for when that restriction will lift.
+	TargetRefs *sets.Set[TargetRef]
 	// The CA(s) that can be used to trust the identity of the service. When
 	// empty, we assume that the service should use the system CA to verify its
 	// identity, since TLS will be needed in any case.
@@ -53,10 +62,10 @@ func newTLSStore() *tlsStore {
 	}
 }
 
-// UpsertBackend atomically inserts or replaces the backend under the given
-// namespace and string, returning true if the contents did not exist or were
-// different.
-func (s *tlsStore) UpsertBackend(ns, name string, tls TLSPolicy) bool {
+// UpsertBackendPolicy atomically inserts or replaces the backend under the
+// given namespace and string, returning true if the contents did not exist or
+// were different.
+func (s *tlsStore) UpsertBackendPolicy(ns, name string, tls TLSPolicy) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -70,9 +79,9 @@ func (s *tlsStore) UpsertBackend(ns, name string, tls TLSPolicy) bool {
 	return true
 }
 
-// DeleteBackend atomically deletes a backend's entry in the store, returning
-// true if the object existed within the store.
-func (s *tlsStore) DeleteBackend(ns, name string) bool {
+// DeleteBackendPolicy atomically deletes a backend's entry in the store,
+// returning true if the object existed within the store.
+func (s *tlsStore) DeleteBackendPolicy(ns, name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -117,6 +126,7 @@ func (s *tlsStore) GetOrCreateCertificate(ref CACertificateRef) (*Certificate, b
 // certificates and subject alternate names.
 func (p TLSPolicy) Equal(other TLSPolicy) bool {
 	return p.Hostname == other.Hostname &&
+		p.TargetRefs.Equal(other.TargetRefs) &&
 		p.CACertificates.Equal(other.CACertificates) &&
 		p.SubjectAltNames.Equal(other.SubjectAltNames)
 }
