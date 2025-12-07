@@ -19,13 +19,13 @@ var ErrBackendTLSPolicyReconcilerFailed = errors.New("backend tls policy reconci
 // BackendTLSPolicyReconciler reconciles changes to [gwv1.BackendTLSPolicy]
 // objects.
 type BackendTLSPolicyReconciler struct {
-	c     client.Client
-	log   logr.Logger
-	store *tls.CACertificateStore
+	c      client.Client
+	log    logr.Logger
+	tlsMgr *tls.Manager
 }
 
-func NewBackendTLSPolicyReconciler(client client.Client, log logr.Logger, store *tls.CACertificateStore) *BackendTLSPolicyReconciler {
-	return &BackendTLSPolicyReconciler{c: client, log: log, store: store}
+func NewBackendTLSPolicyReconciler(client client.Client, log logr.Logger, tlsMgr *tls.Manager) *BackendTLSPolicyReconciler {
+	return &BackendTLSPolicyReconciler{c: client, log: log, tlsMgr: tlsMgr}
 }
 
 // Reconcile reconciles changes made to BackendTLSPolicy objects and is invoked
@@ -67,7 +67,7 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	}
 
 	// TODO: this is nonsense right now, it would have to be unpacked from the target ref
-	r.store.UpsertBackend(req.Namespace, req.Name, tlsRef)
+	r.tlsMgr.UpsertBackend(req.Namespace, req.Name, tlsRef)
 	l.Info("Pushed change to CA store")
 
 	return ctrl.Result{}, nil

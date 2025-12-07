@@ -22,9 +22,9 @@ import (
 var ErrControllerConfigurationFailed = errors.New("controller configuration failed")
 
 type Controller struct {
-	log   logr.Logger
-	mgr   ctrl.Manager
-	store *tls.CACertificateStore
+	log    logr.Logger
+	mgr    ctrl.Manager
+	tlsMgr *tls.Manager
 }
 
 func newScheme() *runtime.Scheme {
@@ -35,9 +35,7 @@ func newScheme() *runtime.Scheme {
 }
 
 func NewController() *Controller {
-	c := &Controller{}
-	c.store = tls.NewCACertificateStore(&TLSAdapter{log: c.log})
-	return c
+	return &Controller{}
 }
 
 func (c *Controller) Configure() error {
@@ -56,7 +54,8 @@ func (c *Controller) Configure() error {
 	}
 
 	c.log = ctrl.Log.WithName("controllers")
-	if err = reconcilers.ConfigureReconcilers(mgr, c.log, c.store); err != nil {
+	c.tlsMgr = tls.NewTLSManager(mgr.GetClient(), c.log, &TLSAdapter{log: c.log})
+	if err = reconcilers.ConfigureReconcilers(mgr, c.log, c.tlsMgr); err != nil {
 		return err
 	}
 
