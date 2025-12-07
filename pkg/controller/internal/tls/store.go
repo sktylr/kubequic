@@ -14,8 +14,8 @@ type CACertificateRef struct {
 	Group     string
 }
 
-// BackendTLS stores metadata about a backend's TLS policy.
-type BackendTLS struct {
+// TLSPolicy stores metadata about a backend's TLS policy.
+type TLSPolicy struct {
 	// The CA(s) that can be used to trust the identity of the service. When
 	// empty, we assume that the service should use the system CA to verify its
 	// identity, since TLS will be needed in any case.
@@ -41,14 +41,14 @@ type Certificate struct {
 // certificates to use.
 type tlsStore struct {
 	mu       sync.RWMutex
-	services map[string]BackendTLS
+	policies map[string]TLSPolicy
 	certs    map[CACertificateRef]*Certificate
 }
 
 // newTLSStore instantiates a new [tlsStore] object.
 func newTLSStore() *tlsStore {
 	return &tlsStore{
-		services: make(map[string]BackendTLS),
+		policies: make(map[string]TLSPolicy),
 		certs:    make(map[CACertificateRef]*Certificate),
 	}
 }
@@ -56,17 +56,17 @@ func newTLSStore() *tlsStore {
 // UpsertBackend atomically inserts or replaces the backend under the given
 // namespace and string, returning true if the contents did not exist or were
 // different.
-func (s *tlsStore) UpsertBackend(ns, name string, tls BackendTLS) bool {
+func (s *tlsStore) UpsertBackend(ns, name string, tls TLSPolicy) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	key := ns + "/" + name
-	old, exists := s.services[key]
+	old, exists := s.policies[key]
 	if exists && old.Equal(tls) {
 		return false
 	}
 
-	s.services[key] = tls
+	s.policies[key] = tls
 	return true
 }
 
@@ -77,12 +77,12 @@ func (s *tlsStore) DeleteBackend(ns, name string) bool {
 	defer s.mu.Unlock()
 
 	key := ns + "/" + name
-	_, exists := s.services[key]
+	_, exists := s.policies[key]
 	if !exists {
 		return false
 	}
 
-	delete(s.services, key)
+	delete(s.policies, key)
 	return true
 }
 
@@ -112,11 +112,11 @@ func (s *tlsStore) GetOrCreateCertificate(ref CACertificateRef) (*Certificate, b
 	return cert, !exists
 }
 
-// Equal compares two [BackendTLS] objects for equality by value. A
-// [BackendTLS] object is equal to another if they share the hostname, CA
+// Equal compares two [TLSPolicy] objects for equality by value. A
+// [TLSPolicy] object is equal to another if they share the hostname, CA
 // certificates and subject alternate names.
-func (b BackendTLS) Equal(other BackendTLS) bool {
-	return b.Hostname == other.Hostname &&
-		b.CACertificates.Equal(other.CACertificates) &&
-		b.SubjectAltNames.Equal(other.SubjectAltNames)
+func (p TLSPolicy) Equal(other TLSPolicy) bool {
+	return p.Hostname == other.Hostname &&
+		p.CACertificates.Equal(other.CACertificates) &&
+		p.SubjectAltNames.Equal(other.SubjectAltNames)
 }

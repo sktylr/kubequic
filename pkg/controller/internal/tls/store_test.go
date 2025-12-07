@@ -13,25 +13,25 @@ func TestStoreUpsertBackend(t *testing.T) {
 	refB := CACertificateRef{Namespace: "ns1", Name: "caB"}
 	tests := []struct {
 		name         string
-		initial      map[string]BackendTLS
+		initial      map[string]TLSPolicy
 		namespace    string
 		key          string
-		newValue     BackendTLS
+		newValue     TLSPolicy
 		wantChanged  bool
-		wantFinalVal BackendTLS
+		wantFinalVal TLSPolicy
 	}{
 		{
 			name:         "insert new backend",
-			initial:      map[string]BackendTLS{},
+			initial:      map[string]TLSPolicy{},
 			namespace:    "default",
 			key:          "svc1",
-			newValue:     BackendTLS{Hostname: "example.com"},
+			newValue:     TLSPolicy{Hostname: "example.com"},
 			wantChanged:  true,
-			wantFinalVal: BackendTLS{Hostname: "example.com"},
+			wantFinalVal: TLSPolicy{Hostname: "example.com"},
 		},
 		{
 			name: "no change when all fields identical",
-			initial: map[string]BackendTLS{
+			initial: map[string]TLSPolicy{
 				"default/svc1": {
 					Hostname:        "example.com",
 					SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
@@ -40,13 +40,13 @@ func TestStoreUpsertBackend(t *testing.T) {
 			},
 			namespace: "default",
 			key:       "svc1",
-			newValue: BackendTLS{
+			newValue: TLSPolicy{
 				Hostname:        "example.com",
 				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
 				CACertificates:  sets.NewSetOf(refA),
 			},
 			wantChanged: false,
-			wantFinalVal: BackendTLS{
+			wantFinalVal: TLSPolicy{
 				Hostname:        "example.com",
 				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
 				CACertificates:  sets.NewSetOf(refA),
@@ -54,42 +54,42 @@ func TestStoreUpsertBackend(t *testing.T) {
 		},
 		{
 			name: "hostname differs",
-			initial: map[string]BackendTLS{
+			initial: map[string]TLSPolicy{
 				"default/svc1": {Hostname: "old.example.com"},
 			},
 			namespace:   "default",
 			key:         "svc1",
-			newValue:    BackendTLS{Hostname: "new.example.com"},
+			newValue:    TLSPolicy{Hostname: "new.example.com"},
 			wantChanged: true,
-			wantFinalVal: BackendTLS{
+			wantFinalVal: TLSPolicy{
 				Hostname: "new.example.com",
 			},
 		},
 		{
 			name: "subjectAltNames grows by 1 element",
-			initial: map[string]BackendTLS{
+			initial: map[string]TLSPolicy{
 				"default/svc1": {SubjectAltNames: sets.NewSetOf("a.example.com")},
 			},
 			namespace: "default",
 			key:       "svc1",
-			newValue: BackendTLS{
+			newValue: TLSPolicy{
 				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
 			},
 			wantChanged: true,
-			wantFinalVal: BackendTLS{
+			wantFinalVal: TLSPolicy{
 				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
 			},
 		},
 		{
 			name: "CA certificates change changed",
-			initial: map[string]BackendTLS{
+			initial: map[string]TLSPolicy{
 				"default/svc1": {CACertificates: sets.NewSetOf(refA)},
 			},
 			namespace:   "default",
 			key:         "svc1",
-			newValue:    BackendTLS{CACertificates: sets.NewSetOf(refA, refB)},
+			newValue:    TLSPolicy{CACertificates: sets.NewSetOf(refA, refB)},
 			wantChanged: true,
-			wantFinalVal: BackendTLS{
+			wantFinalVal: TLSPolicy{
 				CACertificates: sets.NewSetOf(refA, refB),
 			},
 		},
@@ -100,7 +100,7 @@ func TestStoreUpsertBackend(t *testing.T) {
 			store := newTLSStore()
 
 			store.mu.Lock()
-			maps.Copy(store.services, tc.initial)
+			maps.Copy(store.policies, tc.initial)
 			store.mu.Unlock()
 
 			changed := store.UpsertBackend(tc.namespace, tc.key, tc.newValue)
@@ -110,7 +110,7 @@ func TestStoreUpsertBackend(t *testing.T) {
 			}
 
 			store.mu.RLock()
-			got, ok := store.services[tc.namespace+"/"+tc.key]
+			got, ok := store.policies[tc.namespace+"/"+tc.key]
 			store.mu.RUnlock()
 
 			if !ok {
@@ -146,7 +146,7 @@ func TestStoreDeleteBackend(t *testing.T) {
 			namespace: "ns",
 			initial: func() *tlsStore {
 				s := newTLSStore()
-				s.UpsertBackend("ns", "foo", BackendTLS{})
+				s.UpsertBackend("ns", "foo", TLSPolicy{})
 				s.DeleteBackend("ns", "foo")
 				return s
 			}(),
@@ -158,7 +158,7 @@ func TestStoreDeleteBackend(t *testing.T) {
 			namespace: "ns",
 			initial: func() *tlsStore {
 				s := newTLSStore()
-				s.UpsertBackend("ns", "foo", BackendTLS{})
+				s.UpsertBackend("ns", "foo", TLSPolicy{})
 				return s
 			}(),
 			wantDeletion: true,
@@ -176,7 +176,7 @@ func TestStoreDeleteBackend(t *testing.T) {
 			}
 
 			store.mu.RLock()
-			if _, exists := store.services[tc.namespace+"/"+tc.key]; exists {
+			if _, exists := store.policies[tc.namespace+"/"+tc.key]; exists {
 				t.Errorf(`Expected [%s/%s] to be deleted, was still present`, tc.namespace, tc.key)
 			}
 			store.mu.RUnlock()

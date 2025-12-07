@@ -43,7 +43,7 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
-	tlsRef := tls.BackendTLS{
+	tlsRef := tls.TLSPolicy{
 		CACertificates:  sets.NewSet[tls.CACertificateRef](),
 		SubjectAltNames: sets.NewSet[string](),
 		Hostname:        string(tlsPol.Spec.Validation.Hostname),

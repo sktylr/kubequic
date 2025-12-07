@@ -31,7 +31,7 @@ func NewTLSManager(c client.Client, log logr.Logger, adapter Adapter) *Manager {
 // UpsertBackend atomically inserts or replaces the backend under the given
 // namespace and string, invoking necessary callbacks if the contents did not
 // exist or were different.
-func (m *Manager) UpsertBackend(ns, name string, tls BackendTLS) {
+func (m *Manager) UpsertBackend(ns, name string, tls TLSPolicy) {
 	if m.store.UpsertBackend(ns, name, tls) {
 		m.adapter.OnBackendChange()
 	}
