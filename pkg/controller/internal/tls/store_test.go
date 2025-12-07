@@ -7,15 +7,7 @@ import (
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
-type MockAdapter struct {
-	OnBackendChangeCalled uint
-}
-
-func (m *MockAdapter) OnBackendChange() {
-	m.OnBackendChangeCalled++
-}
-
-func TestUpsertBackend(t *testing.T) {
+func TestStoreUpsertBackend(t *testing.T) {
 	refA := CACertificateRef{Namespace: "ns1", Name: "caA"}
 	refB := CACertificateRef{Namespace: "ns1", Name: "caB"}
 	tests := []struct {
@@ -135,7 +127,7 @@ func TestUpsertBackend(t *testing.T) {
 	}
 }
 
-func TestDeleteBackend(t *testing.T) {
+func TestStoreDeleteBackend(t *testing.T) {
 	tests := []struct {
 		name         string
 		key          string
@@ -199,7 +191,7 @@ func TestDeleteBackend(t *testing.T) {
 	}
 }
 
-func TestIsWatchedCertificateRef(t *testing.T) {
+func TestStoreIsWatchedCertificateRef(t *testing.T) {
 	tests := []struct {
 		name  string
 		state map[CACertificateRef]*Certificate
