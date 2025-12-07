@@ -2,6 +2,7 @@ package tls
 
 import (
 	"sync"
+	"time"
 
 	"github.com/sktylr/kubequic/internal/sets"
 )
@@ -21,6 +22,9 @@ type TargetRef ref
 
 // TLSPolicy stores metadata about a backend's TLS policy.
 type TLSPolicy struct {
+	// The time that the policy was created at. Used to determine precedence of
+	// conflicting policies.
+	CreatedAt time.Time
 	// The backend objects that this policy targets, typically services.
 	// Currently, this is limited to just 1 object by K8s, however we support
 	// multiple to prepare for when that restriction will lift.
@@ -126,6 +130,7 @@ func (s *tlsStore) GetOrCreateCertificate(ref CACertificateRef) (*Certificate, b
 // certificates and subject alternate names.
 func (p TLSPolicy) Equal(other TLSPolicy) bool {
 	return p.Hostname == other.Hostname &&
+		p.CreatedAt.Equal(other.CreatedAt) &&
 		p.TargetRefs.Equal(other.TargetRefs) &&
 		p.CACertificates.Equal(other.CACertificates) &&
 		p.SubjectAltNames.Equal(other.SubjectAltNames)

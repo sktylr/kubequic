@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"maps"
 	"testing"
+	"time"
 
 	"github.com/sktylr/kubequic/internal/sets"
 )
@@ -97,6 +98,17 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 			newValue:     TLSPolicy{TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
+		},
+		{
+			name: "created at changed",
+			initial: map[string]TLSPolicy{
+				"default/svc1": {CreatedAt: time.Date(2025, time.December, 7, 18, 42, 0, 0, time.UTC)},
+			},
+			namespace:    "default",
+			key:          "svc1",
+			newValue:     TLSPolicy{CreatedAt: time.Date(2025, time.December, 7, 18, 43, 0, 0, time.UTC)},
+			wantChanged:  true,
+			wantFinalVal: TLSPolicy{CreatedAt: time.Date(2025, time.December, 7, 18, 43, 0, 0, time.UTC)},
 		},
 	}
 
