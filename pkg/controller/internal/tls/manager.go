@@ -19,13 +19,13 @@ type Adapter interface {
 type Manager struct {
 	log     logr.Logger
 	client  client.Client
-	store   *CACertificateStore
+	store   *tlsStore
 	adapter Adapter
 }
 
 // NewTLSManager instantiates a new [Manager].
 func NewTLSManager(c client.Client, log logr.Logger, adapter Adapter) *Manager {
-	return &Manager{client: c, log: log, store: NewCACertificateStore(), adapter: adapter}
+	return &Manager{client: c, log: log, store: newTLSStore(), adapter: adapter}
 }
 
 // UpsertBackend atomically inserts or replaces the backend under the given

@@ -96,7 +96,7 @@ func TestStoreUpsertBackend(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			store := NewCACertificateStore()
+			store := newTLSStore()
 
 			store.mu.Lock()
 			maps.Copy(store.services, tc.initial)
@@ -129,22 +129,22 @@ func TestStoreDeleteBackend(t *testing.T) {
 		name         string
 		key          string
 		namespace    string
-		initial      *CACertificateStore
+		initial      *tlsStore
 		wantDeletion bool
 	}{
 		{
 			name:         "empty store",
 			key:          "foo",
 			namespace:    "ns",
-			initial:      NewCACertificateStore(),
+			initial:      newTLSStore(),
 			wantDeletion: false,
 		},
 		{
 			name:      "element already deleted",
 			key:       "foo",
 			namespace: "ns",
-			initial: func() *CACertificateStore {
-				s := NewCACertificateStore()
+			initial: func() *tlsStore {
+				s := newTLSStore()
 				s.UpsertBackend("ns", "foo", BackendTLS{})
 				s.DeleteBackend("ns", "foo")
 				return s
@@ -155,8 +155,8 @@ func TestStoreDeleteBackend(t *testing.T) {
 			name:      "element successfully deleted",
 			key:       "foo",
 			namespace: "ns",
-			initial: func() *CACertificateStore {
-				s := NewCACertificateStore()
+			initial: func() *tlsStore {
+				s := newTLSStore()
 				s.UpsertBackend("ns", "foo", BackendTLS{})
 				return s
 			}(),
@@ -233,7 +233,7 @@ func TestStoreIsWatchedCertificateRef(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			store := NewCACertificateStore()
+			store := newTLSStore()
 			store.mu.Lock()
 			maps.Copy(store.certs, tc.state)
 			store.mu.Unlock()

@@ -36,18 +36,18 @@ type Certificate struct {
 	raw []byte
 }
 
-// CACertificateStore stores information about how the gateway should
-// communicate with backend services, including the SNI, verification host
-// names and CA certificates to use.
-type CACertificateStore struct {
+// tlsStore stores information about how the gateway should communicate with
+// backend services, including the SNI, verification host names and CA
+// certificates to use.
+type tlsStore struct {
 	mu       sync.RWMutex
 	services map[string]BackendTLS
 	certs    map[CACertificateRef]*Certificate
 }
 
-// NewCACertificateStore instantiates a new [CACertificateStore] object.
-func NewCACertificateStore() *CACertificateStore {
-	return &CACertificateStore{
+// newTLSStore instantiates a new [tlsStore] object.
+func newTLSStore() *tlsStore {
+	return &tlsStore{
 		services: make(map[string]BackendTLS),
 		certs:    make(map[CACertificateRef]*Certificate),
 	}
@@ -56,7 +56,7 @@ func NewCACertificateStore() *CACertificateStore {
 // UpsertBackend atomically inserts or replaces the backend under the given
 // namespace and string, returning true if the contents did not exist or were
 // different.
-func (s *CACertificateStore) UpsertBackend(ns, name string, tls BackendTLS) bool {
+func (s *tlsStore) UpsertBackend(ns, name string, tls BackendTLS) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -72,7 +72,7 @@ func (s *CACertificateStore) UpsertBackend(ns, name string, tls BackendTLS) bool
 
 // DeleteBackend atomically deletes a backend's entry in the store, returning
 // true if the object existed within the store.
-func (s *CACertificateStore) DeleteBackend(ns, name string) bool {
+func (s *tlsStore) DeleteBackend(ns, name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -88,7 +88,7 @@ func (s *CACertificateStore) DeleteBackend(ns, name string) bool {
 
 // IsWatchedCertificateRef indicates whether the given certificate ref is being
 // tracked by the store.
-func (s *CACertificateStore) IsWatchedCertificateRef(ref CACertificateRef) bool {
+func (s *tlsStore) IsWatchedCertificateRef(ref CACertificateRef) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
