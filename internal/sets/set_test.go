@@ -343,3 +343,36 @@ func TestSetForEach(t *testing.T) {
 		})
 	}
 }
+
+func TestSetSize(t *testing.T) {
+	tests := []struct {
+		name     string
+		set      *Set[int]
+		wantSize uint
+	}{
+		{
+			name:     "empty",
+			set:      NewSet[int](),
+			wantSize: 0,
+		},
+		{
+			name:     "singleton",
+			set:      NewSetOf(1),
+			wantSize: 1,
+		},
+		{
+			name:     "multiple",
+			set:      NewSetOf(1, 4, 6),
+			wantSize: 3,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			size := tc.set.Size()
+			if size != tc.wantSize {
+				t.Errorf(`Size() = %d, wanted %d`, size, tc.wantSize)
+			}
+		})
+	}
+}

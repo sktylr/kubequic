@@ -100,3 +100,10 @@ func (s *Set[T]) ForEach(fn func(T)) {
 		fn(k)
 	}
 }
+
+// Size returns the total number of elements in a set.
+func (s *Set[T]) Size() uint {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return uint(len(s.m))
+}
