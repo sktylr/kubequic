@@ -115,6 +115,10 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newTLSStore()
+			targetRefs := tc.newValue.TargetRefs
+			if targetRefs == nil {
+				targetRefs = sets.NewSet[TargetRef]()
+			}
 
 			store.mu.Lock()
 			maps.Copy(store.policies, tc.initial)
@@ -128,6 +132,7 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 
 			store.mu.RLock()
 			got, ok := store.policies[tc.namespace+"/"+tc.key]
+			services := store.services
 			store.mu.RUnlock()
 
 			if !ok {
@@ -138,6 +143,15 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 				(got.SubjectAltNames != nil && !got.SubjectAltNames.Equal(tc.wantFinalVal.SubjectAltNames)) {
 				t.Fatalf("stored backend = %+v, want %+v", got, tc.wantFinalVal)
 			}
+			targetRefs.ForEach(func(ref TargetRef) {
+				srv, exists := services[ref]
+				if !exists {
+					t.Fatalf(`expected service with target ref %v to exist`, ref)
+				}
+				if !srv.Contains(tc.namespace + "/" + tc.key) {
+					t.Errorf(`expected '%s/%s' to be present for ref %v`, tc.namespace, tc.key, ref)
+				}
+			})
 		})
 	}
 }
@@ -180,6 +194,19 @@ func TestStoreDeleteBackendPolicy(t *testing.T) {
 			}(),
 			wantDeletion: true,
 		},
+		{
+			name:      "cleans up service associations",
+			key:       "foo",
+			namespace: "ns",
+			initial: func() *tlsStore {
+				s := newTLSStore()
+				s.UpsertBackendPolicy("ns", "foo", TLSPolicy{
+					TargetRefs: sets.NewSetOf(TargetRef{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}),
+				})
+				return s
+			}(),
+			wantDeletion: true,
+		},
 	}
 
 	for _, tc := range tests {
@@ -195,6 +222,11 @@ func TestStoreDeleteBackendPolicy(t *testing.T) {
 			store.mu.RLock()
 			if _, exists := store.policies[tc.namespace+"/"+tc.key]; exists {
 				t.Errorf(`Expected [%s/%s] to be deleted, was still present`, tc.namespace, tc.key)
+			}
+			for _, val := range store.services {
+				if val.Contains(tc.namespace + "/" + tc.key) {
+					t.Errorf(`Found "%s/%s" in services when was not expected`, tc.namespace, tc.key)
+				}
 			}
 			store.mu.RUnlock()
 		})

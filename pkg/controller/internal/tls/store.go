@@ -56,6 +56,7 @@ type tlsStore struct {
 	mu       sync.RWMutex
 	policies map[string]TLSPolicy
 	certs    map[CACertificateRef]*Certificate
+	services map[TargetRef]*sets.Set[string]
 }
 
 // newTLSStore instantiates a new [tlsStore] object.
@@ -63,6 +64,7 @@ func newTLSStore() *tlsStore {
 	return &tlsStore{
 		policies: make(map[string]TLSPolicy),
 		certs:    make(map[CACertificateRef]*Certificate),
+		services: make(map[TargetRef]*sets.Set[string]),
 	}
 }
 
@@ -80,6 +82,7 @@ func (s *tlsStore) UpsertBackendPolicy(ns, name string, tls TLSPolicy) bool {
 	}
 
 	s.policies[key] = tls
+	s.associateServicesWithPolicies(key, tls.TargetRefs)
 	return true
 }
 
@@ -90,11 +93,12 @@ func (s *tlsStore) DeleteBackendPolicy(ns, name string) bool {
 	defer s.mu.Unlock()
 
 	key := ns + "/" + name
-	_, exists := s.policies[key]
+	pol, exists := s.policies[key]
 	if !exists {
 		return false
 	}
 
+	s.deleteReferencedServices(key, pol.TargetRefs)
 	delete(s.policies, key)
 	return true
 }
@@ -134,4 +138,39 @@ func (p TLSPolicy) Equal(other TLSPolicy) bool {
 		p.TargetRefs.Equal(other.TargetRefs) &&
 		p.CACertificates.Equal(other.CACertificates) &&
 		p.SubjectAltNames.Equal(other.SubjectAltNames)
+}
+
+// associateServicesWithPolicies associates services (target refs) with TLS
+// policies that reference them. The caller MUST have a write lock on the store
+// to invoke this.
+func (s *tlsStore) associateServicesWithPolicies(key string, refs *sets.Set[TargetRef]) {
+	if refs == nil {
+		return
+	}
+
+	refs.ForEach(func(ref TargetRef) {
+		srv, exists := s.services[ref]
+		if !exists {
+			srv = sets.NewSet[string]()
+			s.services[ref] = srv
+		}
+		srv.Add(key)
+	})
+}
+
+// deleteReferenceServices deletes the service entries that reference the given
+// TLS policy. It MUST only ever be called when the owning function has a write
+// lock on the store.
+func (s *tlsStore) deleteReferencedServices(key string, refs *sets.Set[TargetRef]) {
+	if refs == nil {
+		return
+	}
+
+	refs.ForEach(func(ref TargetRef) {
+		srv, exists := s.services[ref]
+		if !exists {
+			return
+		}
+		srv.Remove(key)
+	})
 }
