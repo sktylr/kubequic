@@ -1,6 +1,7 @@
 package sets
 
 import (
+	"slices"
 	"sync"
 	"testing"
 )
@@ -298,6 +299,46 @@ func TestSetEqual(t *testing.T) {
 			got := tc.initial.Equal(tc.compare)
 			if got != tc.want {
 				t.Errorf(`Equal(...) = %t, wanted %t`, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSetForEach(t *testing.T) {
+	tests := []struct {
+		name  string
+		elems []int
+	}{
+		{
+			name:  "empty set",
+			elems: []int{},
+		},
+		{
+			name:  "1 element",
+			elems: []int{42},
+		},
+		{
+			name:  "multiple elements",
+			elems: []int{1, 2, 3},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := NewSetOf(tc.elems...)
+
+			var visited []int
+			s.ForEach(func(i int) {
+				visited = append(visited, i)
+			})
+
+			slices.Sort(tc.elems)
+			slices.Sort(visited)
+			if len(tc.elems) != len(visited) {
+				t.Errorf(`wanted to visit %d elements, visited %d instead`, len(tc.elems), len(visited))
+			}
+			if !slices.Equal(tc.elems, visited) {
+				t.Errorf(`expected visited = %v, got %v`, tc.elems, visited)
 			}
 		})
 	}

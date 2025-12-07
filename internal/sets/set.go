@@ -88,3 +88,15 @@ func (s *Set[T]) Equal(other *Set[T]) bool {
 
 	return true
 }
+
+// ForEach allows for iteration over the elements in the set. Iteration order
+// is **not** deterministic, but is guaranteed to be stable - namely no writes
+// can happen once iteration has started.
+func (s *Set[T]) ForEach(fn func(T)) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for k := range s.m {
+		fn(k)
+	}
+}
