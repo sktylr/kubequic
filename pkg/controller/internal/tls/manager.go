@@ -40,9 +40,11 @@ func (m *Manager) UpsertBackendPolicy(ns, name string, tls TLSPolicy) {
 // DeleteBackendPolicy atomically deletes a backend's entry in the store,
 // invoking necessary callbacks if the object existed within the store.
 func (m *Manager) DeleteBackendPolicy(ns, name string) {
-	if m.store.DeleteBackendPolicy(ns, name) {
-		m.adapter.OnBackendChange()
+	_, didDelete := m.store.DeleteBackendPolicy(ns, name)
+	if !didDelete {
+		return
 	}
+	m.adapter.OnBackendChange()
 }
 
 // IsWatchedCertificateRef indicates whether the given certificate ref is being

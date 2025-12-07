@@ -213,7 +213,7 @@ func TestStoreDeleteBackendPolicy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := tc.initial
 
-			changed := store.DeleteBackendPolicy(tc.namespace, tc.key)
+			_, changed := store.DeleteBackendPolicy(tc.namespace, tc.key)
 
 			if changed != tc.wantDeletion {
 				t.Errorf(`DeleteBackend(%s, %s) = %t, wanted %t`, tc.namespace, tc.key, changed, tc.wantDeletion)

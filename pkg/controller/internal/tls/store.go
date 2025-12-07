@@ -87,20 +87,22 @@ func (s *tlsStore) UpsertBackendPolicy(ns, name string, tls TLSPolicy) bool {
 }
 
 // DeleteBackendPolicy atomically deletes a backend's entry in the store,
-// returning true if the object existed within the store.
-func (s *tlsStore) DeleteBackendPolicy(ns, name string) bool {
+// returning the deleted object and true if the object existed within the
+// store. When the object was not deleted (due to having been already deleted),
+// the return policy is a zero-value.
+func (s *tlsStore) DeleteBackendPolicy(ns, name string) (TLSPolicy, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	key := ns + "/" + name
 	pol, exists := s.policies[key]
 	if !exists {
-		return false
+		return pol, false
 	}
 
 	s.deleteReferencedServices(key, pol.TargetRefs)
 	delete(s.policies, key)
-	return true
+	return pol, true
 }
 
 // IsWatchedCertificateRef indicates whether the given certificate ref is being
