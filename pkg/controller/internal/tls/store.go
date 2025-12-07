@@ -96,6 +96,22 @@ func (s *tlsStore) IsWatchedCertificateRef(ref CACertificateRef) bool {
 	return exists
 }
 
+// GetOrCreateCertificate returns an existing [Certificate] if present,
+// creating one under the given ref if not. The created certificate has no
+// content. When a default is created, the second return value will be true.
+func (s *tlsStore) GetOrCreateCertificate(ref CACertificateRef) (*Certificate, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cert, exists := s.certs[ref]
+	if !exists {
+		cert = &Certificate{}
+		s.certs[ref] = cert
+	}
+
+	return cert, !exists
+}
+
 // Equal compares two [BackendTLS] objects for equality by value. A
 // [BackendTLS] object is equal to another if they share the hostname, CA
 // certificates and subject alternate names.

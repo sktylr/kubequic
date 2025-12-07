@@ -1,6 +1,7 @@
 package tls
 
 import (
+	"bytes"
 	"maps"
 	"testing"
 
@@ -242,6 +243,75 @@ func TestStoreIsWatchedCertificateRef(t *testing.T) {
 
 			if got != tc.want {
 				t.Errorf(`IsWatchedCertificate(...) = %t, wanted %t`, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStoreGetOrCreateCertificate(t *testing.T) {
+	tests := []struct {
+		name         string
+		initial      map[CACertificateRef]*Certificate
+		wantCreated  bool
+		wantContents []byte
+	}{
+		{
+			name:        "empty store",
+			initial:     map[CACertificateRef]*Certificate{},
+			wantCreated: true,
+		},
+		{
+			name: "single element, match",
+			initial: map[CACertificateRef]*Certificate{
+				{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}: {raw: []byte("hello")},
+			},
+			wantCreated:  false,
+			wantContents: []byte("hello"),
+		},
+		{
+			name: "single element, no match",
+			initial: map[CACertificateRef]*Certificate{
+				{Namespace: "custom", Name: "ca-secret", Kind: "Secret", Group: "core"}: {raw: []byte("hello")},
+			},
+			wantCreated: true,
+		},
+		{
+			name: "multiple elements, 1 match",
+			initial: map[CACertificateRef]*Certificate{
+				{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}:  {raw: []byte("hello")},
+				{Namespace: "custom", Name: "ca-secret-2", Kind: "Secret", Group: "core"}: {raw: []byte("other")},
+			},
+			wantCreated:  false,
+			wantContents: []byte("hello"),
+		},
+		{
+			name: "multiple elements, no match",
+			initial: map[CACertificateRef]*Certificate{
+				{Namespace: "custom", Name: "ca-secret", Kind: "Secret", Group: "core"}:   {raw: []byte("hello")},
+				{Namespace: "custom", Name: "ca-secret-2", Kind: "Secret", Group: "core"}: {raw: []byte("other")},
+			},
+			wantCreated: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newTLSStore()
+			s.mu.Lock()
+			maps.Copy(s.certs, tc.initial)
+			s.mu.Unlock()
+
+			ref := CACertificateRef{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}
+			cert, created := s.GetOrCreateCertificate(ref)
+
+			if created != tc.wantCreated {
+				t.Errorf(`created = %t, wanted %t`, created, tc.wantCreated)
+			}
+			if cert == nil {
+				t.Fatal("cert was nil, this should never happen")
+			}
+			if !bytes.Equal(cert.raw, tc.wantContents) {
+				t.Errorf(`cert contents = %v, wanted %v`, cert.raw, tc.wantContents)
 			}
 		})
 	}
