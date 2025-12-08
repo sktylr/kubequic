@@ -10,10 +10,11 @@ import (
 
 func TestConfigForHost(t *testing.T) {
 	tests := []struct {
-		name   string
-		hosts  map[string]Config
-		host   string
-		wantSN string
+		name       string
+		hosts      map[string]Config
+		host       string
+		wantSN     string
+		wantCustom bool
 	}{
 		{
 			name:  "empty hosts should return base",
@@ -32,8 +33,9 @@ func TestConfigForHost(t *testing.T) {
 			hosts: map[string]Config{
 				"example.com:80": {ServerName: "example.com"},
 			},
-			host:   "example.com:80",
-			wantSN: "example.com",
+			host:       "example.com:80",
+			wantSN:     "example.com",
+			wantCustom: true,
 		},
 	}
 
@@ -43,7 +45,7 @@ func TestConfigForHost(t *testing.T) {
 			pool := NewPool(base)
 			pool.hosts.Store(&versionedHostMap{m: maps.NewReadonlyMap(tc.hosts), version: 1})
 
-			conf := pool.ConfigForHost(tc.host)
+			conf, usedCustom := pool.ConfigForHost(tc.host)
 
 			if conf == nil {
 				t.Fatal("config was nil when it should not be")
@@ -53,6 +55,9 @@ func TestConfigForHost(t *testing.T) {
 			}
 			if conf.ServerName != tc.wantSN {
 				t.Errorf(`ServerName = %s, wanted %s`, conf.ServerName, tc.wantSN)
+			}
+			if usedCustom != tc.wantCustom {
+				t.Errorf(`used custom config = %t, wanted %t`, usedCustom, tc.wantCustom)
 			}
 		})
 	}

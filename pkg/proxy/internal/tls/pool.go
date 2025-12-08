@@ -36,11 +36,12 @@ func NewPool(base *tls.Config) *Pool {
 }
 
 // ConfigForHost returns the TLS client config for a specific host. Where the
-// host does not have a custom config, the base config is used.
-func (p *Pool) ConfigForHost(host string) *tls.Config {
+// host does not have a custom config, the base config is used, as indicated by
+// the second return value being false.
+func (p *Pool) ConfigForHost(host string) (*tls.Config, bool) {
 	config, ok := p.hosts.Load().m.Get(host)
 	if !ok {
-		return p.base.Clone()
+		return p.base.Clone(), false
 	}
 
 	custom := p.base.Clone()
@@ -57,7 +58,8 @@ func (p *Pool) ConfigForHost(host string) *tls.Config {
 		})
 		return err
 	}
-	return custom
+
+	return custom, true
 }
 
 // CompareAndSwapHosts atomically performs a wholesale swap of the host map for
