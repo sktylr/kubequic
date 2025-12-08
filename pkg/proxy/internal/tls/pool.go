@@ -1,6 +1,7 @@
 package tls
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"sync/atomic"
@@ -19,10 +20,15 @@ type Config struct {
 	CAPool          *x509.CertPool
 }
 
+type versionedHostMap struct {
+	m       *maps.ReadonlyMap[string, Config]
+	version uint64
+}
+
 // A Pool is a dynamic structure that stores TLS configurations for backends.
 type Pool struct {
 	base  *tls.Config
-	hosts atomic.Pointer[maps.ReadonlyMap[string, Config]]
+	hosts atomic.Pointer[versionedHostMap]
 }
 
 func NewPool(base *tls.Config) *Pool {
@@ -32,7 +38,7 @@ func NewPool(base *tls.Config) *Pool {
 // ConfigForHost returns the TLS client config for a specific host. Where the
 // host does not have a custom config, the base config is used.
 func (p *Pool) ConfigForHost(host string) *tls.Config {
-	config, ok := p.hosts.Load().Get(host)
+	config, ok := p.hosts.Load().m.Get(host)
 	if !ok {
 		return p.base.Clone()
 	}
@@ -52,4 +58,31 @@ func (p *Pool) ConfigForHost(host string) *tls.Config {
 		return err
 	}
 	return custom
+}
+
+// CompareAndSwapHosts atomically performs a wholesale swap of the host map for
+// this [Pool]. The swap will only happen if the existing stored pool has a
+// version strictly less than the provided version, and will exit if the
+// context expires, returning the error from [context.Context.Err].
+func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw map[string]Config, version uint64) error {
+	next := &versionedHostMap{
+		m:       maps.NewReadonlyMap(raw),
+		version: version,
+	}
+
+	for {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		old := p.hosts.Load()
+		if old != nil && old.version >= version {
+			// Change has already been applied, or is outdated
+			return nil
+		}
+
+		if p.hosts.CompareAndSwap(old, next) {
+			return nil
+		}
+	}
 }
