@@ -14,10 +14,10 @@ import (
 	"net/http/httputil"
 	"time"
 
-	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/sktylr/kubequic/internal/config"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/transport"
 )
 
 type Proxy struct{}
@@ -33,12 +33,7 @@ func (p *Proxy) Serve() error {
 		Certificates: []tls.Certificate{cert},
 		MinVersion:   tls.VersionTLS13,
 	}
-	clientTls := baseTls.Clone()
-	clientTls.InsecureSkipVerify = true
-	tr := &http3.Transport{
-		TLSClientConfig: clientTls,
-		QUICConfig:      &quic.Config{},
-	}
+	tr := transport.NewTransport(baseTls)
 	defer tr.Close()
 
 	proxy := &httputil.ReverseProxy{
