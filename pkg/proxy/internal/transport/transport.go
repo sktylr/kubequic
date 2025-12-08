@@ -1,7 +1,6 @@
 package transport
 
 import (
-	"context"
 	stdtls "crypto/tls"
 	"io"
 	"net/http"
@@ -36,11 +35,8 @@ type Transport struct {
 func NewTransport(base *stdtls.Config) *Transport {
 	tlsConf := base.Clone()
 	tlsConf.InsecureSkipVerify = true
-	pool := tls.NewPool(tlsConf)
-	// TODO: this needs to be handled outside the transport layer in the future, it's currently a hack to initialise the pool properly
-	pool.CompareAndSwapHosts(context.Background(), map[string]tls.Config{}, 0)
 	return &Transport{
-		tls:        pool,
+		tls:        tls.NewPool(tlsConf),
 		transports: make(map[string]*http3.Transport),
 		core:       &http3.Transport{TLSClientConfig: tlsConf},
 	}

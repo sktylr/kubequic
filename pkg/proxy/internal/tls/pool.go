@@ -32,7 +32,9 @@ type Pool struct {
 }
 
 func NewPool(base *tls.Config) *Pool {
-	return &Pool{base: base}
+	pool := &Pool{base: base}
+	pool.hosts.Store(&versionedHostMap{version: 0, m: maps.NewReadonlyMap(make(map[string]Config))})
+	return pool
 }
 
 // ConfigForHost returns the TLS client config for a specific host. Where the
