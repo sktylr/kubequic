@@ -19,3 +19,6 @@ k8s
 ### on the image
 docker
 .dockerignore
+
+### Coverage reports
+coverage
