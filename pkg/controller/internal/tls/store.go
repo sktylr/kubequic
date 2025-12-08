@@ -44,6 +44,11 @@ type TLSPolicy struct {
 	SubjectAltNames *sets.Set[string]
 }
 
+type namespacedName struct {
+	Name      string
+	Namespace string
+}
+
 // A Certificate stores a raw PEM-encoded certificate.
 type Certificate struct {
 	raw []byte
@@ -54,17 +59,17 @@ type Certificate struct {
 // certificates to use.
 type tlsStore struct {
 	mu       sync.RWMutex
-	policies map[string]TLSPolicy
+	policies map[namespacedName]TLSPolicy
 	certs    map[CACertificateRef]*Certificate
-	services map[TargetRef]*sets.Set[string]
+	services map[TargetRef]*sets.Set[namespacedName]
 }
 
 // newTLSStore instantiates a new [tlsStore] object.
 func newTLSStore() *tlsStore {
 	return &tlsStore{
-		policies: make(map[string]TLSPolicy),
+		policies: make(map[namespacedName]TLSPolicy),
 		certs:    make(map[CACertificateRef]*Certificate),
-		services: make(map[TargetRef]*sets.Set[string]),
+		services: make(map[TargetRef]*sets.Set[namespacedName]),
 	}
 }
 
@@ -75,7 +80,7 @@ func (s *tlsStore) UpsertBackendPolicy(ns, name string, tls TLSPolicy) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	key := ns + "/" + name
+	key := namespacedName{Name: name, Namespace: ns}
 	old, exists := s.policies[key]
 	if exists && old.Equal(tls) {
 		return false
@@ -94,7 +99,7 @@ func (s *tlsStore) DeleteBackendPolicy(ns, name string) (TLSPolicy, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	key := ns + "/" + name
+	key := namespacedName{Name: name, Namespace: ns}
 	pol, exists := s.policies[key]
 	if !exists {
 		return pol, false
@@ -145,7 +150,7 @@ func (p TLSPolicy) Equal(other TLSPolicy) bool {
 // associateServicesWithPolicies associates services (target refs) with TLS
 // policies that reference them. The caller MUST have a write lock on the store
 // to invoke this.
-func (s *tlsStore) associateServicesWithPolicies(key string, refs *sets.Set[TargetRef]) {
+func (s *tlsStore) associateServicesWithPolicies(key namespacedName, refs *sets.Set[TargetRef]) {
 	if refs == nil {
 		return
 	}
@@ -153,7 +158,7 @@ func (s *tlsStore) associateServicesWithPolicies(key string, refs *sets.Set[Targ
 	refs.ForEach(func(ref TargetRef) {
 		srv, exists := s.services[ref]
 		if !exists {
-			srv = sets.NewSet[string]()
+			srv = sets.NewSet[namespacedName]()
 			s.services[ref] = srv
 		}
 		srv.Add(key)
@@ -163,7 +168,7 @@ func (s *tlsStore) associateServicesWithPolicies(key string, refs *sets.Set[Targ
 // deleteReferenceServices deletes the service entries that reference the given
 // TLS policy. It MUST only ever be called when the owning function has a write
 // lock on the store.
-func (s *tlsStore) deleteReferencedServices(key string, refs *sets.Set[TargetRef]) {
+func (s *tlsStore) deleteReferencedServices(key namespacedName, refs *sets.Set[TargetRef]) {
 	if refs == nil {
 		return
 	}

@@ -14,33 +14,30 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 	refB := CACertificateRef{Namespace: "ns1", Name: "caB"}
 	tests := []struct {
 		name         string
-		initial      map[string]TLSPolicy
-		namespace    string
-		key          string
+		initial      map[namespacedName]TLSPolicy
+		key          namespacedName
 		newValue     TLSPolicy
 		wantChanged  bool
 		wantFinalVal TLSPolicy
 	}{
 		{
 			name:         "insert new backend",
-			initial:      map[string]TLSPolicy{},
-			namespace:    "default",
-			key:          "svc1",
+			initial:      map[namespacedName]TLSPolicy{},
+			key:          namespacedName{Namespace: "default", Name: "svc1"},
 			newValue:     TLSPolicy{Hostname: "example.com"},
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com"},
 		},
 		{
 			name: "no change when all fields identical",
-			initial: map[string]TLSPolicy{
-				"default/svc1": {
+			initial: map[namespacedName]TLSPolicy{
+				{Namespace: "default", Name: "svc1"}: {
 					Hostname:        "example.com",
 					SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
 					CACertificates:  sets.NewSetOf(refA),
 				},
 			},
-			namespace: "default",
-			key:       "svc1",
+			key: namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{
 				Hostname:        "example.com",
 				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
@@ -55,22 +52,20 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 		},
 		{
 			name: "hostname differs",
-			initial: map[string]TLSPolicy{
-				"default/svc1": {Hostname: "old.example.com"},
+			initial: map[namespacedName]TLSPolicy{
+				{Namespace: "default", Name: "svc1"}: {Hostname: "old.example.com"},
 			},
-			namespace:    "default",
-			key:          "svc1",
+			key:          namespacedName{Namespace: "default", Name: "svc1"},
 			newValue:     TLSPolicy{Hostname: "new.example.com"},
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "new.example.com"},
 		},
 		{
 			name: "subjectAltNames grows by 1 element",
-			initial: map[string]TLSPolicy{
-				"default/svc1": {SubjectAltNames: sets.NewSetOf("a.example.com")},
+			initial: map[namespacedName]TLSPolicy{
+				{Namespace: "default", Name: "svc1"}: {SubjectAltNames: sets.NewSetOf("a.example.com")},
 			},
-			namespace: "default",
-			key:       "svc1",
+			key: namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{
 				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
 			},
@@ -79,33 +74,30 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 		},
 		{
 			name: "CA certificates change changed",
-			initial: map[string]TLSPolicy{
-				"default/svc1": {CACertificates: sets.NewSetOf(refA)},
+			initial: map[namespacedName]TLSPolicy{
+				{Namespace: "default", Name: "svc1"}: {CACertificates: sets.NewSetOf(refA)},
 			},
-			namespace:    "default",
-			key:          "svc1",
+			key:          namespacedName{Namespace: "default", Name: "svc1"},
 			newValue:     TLSPolicy{CACertificates: sets.NewSetOf(refA, refB)},
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{CACertificates: sets.NewSetOf(refA, refB)},
 		},
 		{
 			name: "target refs changed",
-			initial: map[string]TLSPolicy{
-				"default/svc1": {TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target"})},
+			initial: map[namespacedName]TLSPolicy{
+				{Namespace: "default", Name: "svc1"}: {TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target"})},
 			},
-			namespace:    "default",
-			key:          "svc1",
+			key:          namespacedName{Namespace: "default", Name: "svc1"},
 			newValue:     TLSPolicy{TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
 		},
 		{
 			name: "created at changed",
-			initial: map[string]TLSPolicy{
-				"default/svc1": {CreatedAt: time.Date(2025, time.December, 7, 18, 42, 0, 0, time.UTC)},
+			initial: map[namespacedName]TLSPolicy{
+				{Namespace: "default", Name: "svc1"}: {CreatedAt: time.Date(2025, time.December, 7, 18, 42, 0, 0, time.UTC)},
 			},
-			namespace:    "default",
-			key:          "svc1",
+			key:          namespacedName{Namespace: "default", Name: "svc1"},
 			newValue:     TLSPolicy{CreatedAt: time.Date(2025, time.December, 7, 18, 43, 0, 0, time.UTC)},
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{CreatedAt: time.Date(2025, time.December, 7, 18, 43, 0, 0, time.UTC)},
@@ -124,14 +116,14 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 			maps.Copy(store.policies, tc.initial)
 			store.mu.Unlock()
 
-			changed := store.UpsertBackendPolicy(tc.namespace, tc.key, tc.newValue)
+			changed := store.UpsertBackendPolicy(tc.key.Namespace, tc.key.Name, tc.newValue)
 
 			if changed != tc.wantChanged {
 				t.Fatalf("UpsertBackend made change = %v, want %v", changed, tc.wantChanged)
 			}
 
 			store.mu.RLock()
-			got, ok := store.policies[tc.namespace+"/"+tc.key]
+			got, ok := store.policies[tc.key]
 			services := store.services
 			store.mu.RUnlock()
 
@@ -148,8 +140,8 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 				if !exists {
 					t.Fatalf(`expected service with target ref %v to exist`, ref)
 				}
-				if !srv.Contains(tc.namespace + "/" + tc.key) {
-					t.Errorf(`expected '%s/%s' to be present for ref %v`, tc.namespace, tc.key, ref)
+				if !srv.Contains(tc.key) {
+					t.Errorf(`expected [%v] to be present for ref %v`, tc.key, ref)
 				}
 			})
 		})
@@ -159,22 +151,19 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 func TestStoreDeleteBackendPolicy(t *testing.T) {
 	tests := []struct {
 		name         string
-		key          string
-		namespace    string
+		key          namespacedName
 		initial      *tlsStore
 		wantDeletion bool
 	}{
 		{
 			name:         "empty store",
-			key:          "foo",
-			namespace:    "ns",
+			key:          namespacedName{Namespace: "ns", Name: "foo"},
 			initial:      newTLSStore(),
 			wantDeletion: false,
 		},
 		{
-			name:      "element already deleted",
-			key:       "foo",
-			namespace: "ns",
+			name: "element already deleted",
+			key:  namespacedName{Namespace: "ns", Name: "foo"},
 			initial: func() *tlsStore {
 				s := newTLSStore()
 				s.UpsertBackendPolicy("ns", "foo", TLSPolicy{})
@@ -184,9 +173,8 @@ func TestStoreDeleteBackendPolicy(t *testing.T) {
 			wantDeletion: false,
 		},
 		{
-			name:      "element successfully deleted",
-			key:       "foo",
-			namespace: "ns",
+			name: "element successfully deleted",
+			key:  namespacedName{Namespace: "ns", Name: "foo"},
 			initial: func() *tlsStore {
 				s := newTLSStore()
 				s.UpsertBackendPolicy("ns", "foo", TLSPolicy{})
@@ -195,9 +183,8 @@ func TestStoreDeleteBackendPolicy(t *testing.T) {
 			wantDeletion: true,
 		},
 		{
-			name:      "cleans up service associations",
-			key:       "foo",
-			namespace: "ns",
+			name: "cleans up service associations",
+			key:  namespacedName{Namespace: "ns", Name: "foo"},
 			initial: func() *tlsStore {
 				s := newTLSStore()
 				s.UpsertBackendPolicy("ns", "foo", TLSPolicy{
@@ -213,19 +200,19 @@ func TestStoreDeleteBackendPolicy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := tc.initial
 
-			_, changed := store.DeleteBackendPolicy(tc.namespace, tc.key)
+			_, changed := store.DeleteBackendPolicy(tc.key.Namespace, tc.key.Name)
 
 			if changed != tc.wantDeletion {
-				t.Errorf(`DeleteBackend(%s, %s) = %t, wanted %t`, tc.namespace, tc.key, changed, tc.wantDeletion)
+				t.Errorf(`DeleteBackend(%s, %s) = %t, wanted %t`, tc.key.Namespace, tc.key.Name, changed, tc.wantDeletion)
 			}
 
 			store.mu.RLock()
-			if _, exists := store.policies[tc.namespace+"/"+tc.key]; exists {
-				t.Errorf(`Expected [%s/%s] to be deleted, was still present`, tc.namespace, tc.key)
+			if _, exists := store.policies[tc.key]; exists {
+				t.Errorf(`Expected [%v] to be deleted, was still present`, tc.key)
 			}
 			for _, val := range store.services {
-				if val.Contains(tc.namespace + "/" + tc.key) {
-					t.Errorf(`Found "%s/%s" in services when was not expected`, tc.namespace, tc.key)
+				if val.Contains(tc.key) {
+					t.Errorf(`Found [%v] in services when was not expected`, tc.key)
 				}
 			}
 			store.mu.RUnlock()
