@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"context"
 	stdtls "crypto/tls"
 	"net/http"
 	"testing"
@@ -72,4 +73,73 @@ func TestTransport_transportForRequest(t *testing.T) {
 			t.Fatalf("expected 1 cached transport, got %d", len(tr.transports))
 		}
 	})
+}
+
+func TestTransportUpsertTLSPool(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   map[string]tls.Config
+		version uint64
+		ctx     func(context.Context) context.Context
+		wantErr bool
+	}{
+		{
+			name: "empty starting pool",
+			input: map[string]tls.Config{
+				"foo.bar": {ServerName: "foo.bar"},
+			},
+			version: 1,
+		},
+		{
+			name: "cancelled context",
+			ctx: func(ctx context.Context) context.Context {
+				next, cancel := context.WithCancel(ctx)
+				defer cancel()
+				return next
+			},
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := NewTransport(&stdtls.Config{})
+
+			ctx := t.Context()
+			if tc.ctx != nil {
+				ctx = tc.ctx(ctx)
+			}
+			tr.mu.RLock()
+			originalSize := len(tr.transports)
+			tr.mu.RUnlock()
+
+			err := tr.UpsertTLSPool(ctx, tc.input, tc.version)
+
+			if (err != nil) != tc.wantErr {
+				t.Errorf(`err = %v, wanted?= %t`, err, tc.wantErr)
+			}
+
+			if !tc.wantErr {
+				for host := range tc.input {
+					_, isCustom := tr.tls.ConfigForHost(host)
+					// The fact a custom TLS config is used here is used as a
+					// proxy for the fact that this TLS config exists in the
+					// pool, thereby indicating it has been swapped properly.
+					if !isCustom {
+						t.Errorf(`expected to find [%s] in pool, did not`, host)
+					}
+				}
+			}
+
+			wantSize := originalSize
+			if tc.wantErr {
+				wantSize = 0
+			}
+			tr.mu.Lock()
+			if len(tr.transports) != originalSize {
+				t.Errorf(`expected transports to have size %d, had size %d. %v`, wantSize, len(tr.transports), tr.transports)
+			}
+			tr.mu.Unlock()
+		})
+	}
 }

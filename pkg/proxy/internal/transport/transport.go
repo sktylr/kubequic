@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"context"
 	stdtls "crypto/tls"
 	"io"
 	"net/http"
@@ -71,6 +72,25 @@ func (t *Transport) Close() error {
 			return err
 		}
 	}
+
+	return nil
+}
+
+// UpsertTLSPool atomically swaps the content of the TLS pool used for this
+// transport. The swap will only take place if the version number supplied is
+// greater than the current version the pool has, and will terminate if the
+// context supplied is cancelled.
+func (t *Transport) UpsertTLSPool(ctx context.Context, pool map[string]tls.Config, version uint64) error {
+	if err := t.tls.CompareAndSwapHosts(ctx, pool, version); err != nil {
+		return err
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	// TODO: this is currently a memory leak point, since we don't properly close the transports. Instead, they should be closed once they have completed all in-flight requests.
+	// TODO: ideally we would only remove clients whose TLS config has actually changed.
+	// TODO: this also has an inefficiency where we delete the transports if an older version is applied (e.g. if the TLS Pool rejects the change due to the version already being applied, we receive that as a nil error, which we then use to drop the transports)
+	t.transports = make(map[string]CloseableTransport, len(t.transports))
 
 	return nil
 }
