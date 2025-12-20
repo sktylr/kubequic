@@ -16,28 +16,36 @@ var (
 	_ io.Closer         = &Transport{}
 )
 
+// Type CloseableTransport is an interface representing the ability to make a
+// [http.Request] and receive a [http.Response]. It should be closed after use.
+type CloseableTransport interface {
+	http.RoundTripper
+	io.Closer
+}
+
 type Transport struct {
 	// This mutex is only for the transports map, which is dynamically
 	// populated. The core transport and TLS pool are both configured at
 	// initialisation time, and either manage their own mutexes in the case of
 	// the TLS pool, or are intended to be immutable.
 	mu         sync.RWMutex
-	transports map[string]*http3.Transport
+	transports map[string]CloseableTransport
 
 	// The core transport is one that uses the base TLS config, with no host-
 	// specific behaviour. In practice, it is intended to be used whenever a
 	// backend does not have a specific TLS policy.
-	core *http3.Transport
+	core CloseableTransport
 	tls  *tls.Pool
 }
 
-// NewTransport creates a new [Transport] with the given [tls.Config].
+// NewTransport creates a new [CloseableTransport] with the given
+// [tls.Config].
 func NewTransport(base *stdtls.Config) *Transport {
 	tlsConf := base.Clone()
 	tlsConf.InsecureSkipVerify = true
 	return &Transport{
 		tls:        tls.NewPool(tlsConf),
-		transports: make(map[string]*http3.Transport),
+		transports: make(map[string]CloseableTransport),
 		core:       &http3.Transport{TLSClientConfig: tlsConf},
 	}
 }
@@ -71,7 +79,7 @@ func (t *Transport) Close() error {
 // given request. Where necessary, if the backend target uses a custom TLS
 // config and does not currently have an entry in the transport cache, we
 // create a new one and insert it.
-func (t *Transport) transportForRequest(req *http.Request) *http3.Transport {
+func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 	t.mu.RLock()
 	tr, ok := t.transports[req.Host]
 	t.mu.RUnlock()
