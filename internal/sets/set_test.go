@@ -232,65 +232,28 @@ func TestSetEqual(t *testing.T) {
 			want:    true,
 		},
 		{
-			name: "singletons, same element",
-			initial: func() Set[int] {
-				s := NewSet[int]()
-				s.Add(14)
-				return s
-			}(),
-			compare: func() Set[int] {
-				s := NewSet[int]()
-				s.Add(14)
-				return s
-			}(),
-			want: true,
+			name:    "singletons, same element",
+			initial: NewSetOf(14),
+			compare: NewSetOf(14),
+			want:    true,
 		},
 		{
-			name: "singletons, different element",
-			initial: func() Set[int] {
-				s := NewSet[int]()
-				s.Add(14)
-				return s
-			}(),
-			compare: func() Set[int] {
-				s := NewSet[int]()
-				s.Add(18)
-				return s
-			}(),
-			want: false,
+			name:    "singletons, different element",
+			initial: NewSetOf(14),
+			compare: NewSetOf(18),
+			want:    false,
 		},
 		{
-			name: "different length",
-			initial: func() Set[int] {
-				s := NewSet[int]()
-				s.Add(14)
-				return s
-			}(),
-			compare: func() Set[int] {
-				s := NewSet[int]()
-				s.Add(14)
-				s.Add(15)
-				return s
-			}(),
-			want: false,
+			name:    "different length",
+			initial: NewSetOf(14),
+			compare: NewSetOf(14, 15),
+			want:    false,
 		},
 		{
-			name: "length > 1, same elements",
-			initial: func() Set[int] {
-				s := NewSet[int]()
-				s.Add(14)
-				s.Add(15)
-				s.Add(16)
-				return s
-			}(),
-			compare: func() Set[int] {
-				s := NewSet[int]()
-				s.Add(14)
-				s.Add(15)
-				s.Add(16)
-				return s
-			}(),
-			want: true,
+			name:    "length > 1, same elements",
+			initial: NewSetOf(14, 15, 16),
+			compare: NewSetOf(14, 15, 16),
+			want:    true,
 		},
 	}
 
