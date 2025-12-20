@@ -6,165 +6,184 @@ import (
 	"testing"
 )
 
-func TestSetAdd(t *testing.T) {
-	tests := []struct {
-		name     string
-		initial  []int
-		toAdd    []int
-		expected []int
-	}{
+type implementation[T comparable] struct {
+	name     string
+	newEmpty func() Set[T]
+	newOf    func(elems ...T) Set[T]
+}
+
+func implementations[T comparable]() []implementation[T] {
+	return []implementation[T]{
 		{
-			name:     "add to empty set",
-			initial:  []int{},
-			toAdd:    []int{1, 2},
-			expected: []int{1, 2},
-		},
-		{
-			name:     "add duplicates",
-			initial:  []int{1},
-			toAdd:    []int{1, 2},
-			expected: []int{1, 2},
-		},
-		{
-			name:     "add nothing",
-			initial:  []int{1, 2},
-			toAdd:    []int{},
-			expected: []int{1, 2},
+			name:     "concurrent",
+			newEmpty: NewConcurrentSet[T],
+			newOf:    NewConcurrentSetOf[T],
 		},
 	}
+}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			s := NewConcurrentSet[int]()
-			for _, v := range tc.initial {
-				s.Add(v)
+func TestSetAdd(t *testing.T) {
+	for _, impl := range implementations[int]() {
+		t.Run(impl.name, func(t *testing.T) {
+			tests := []struct {
+				name     string
+				initial  []int
+				toAdd    []int
+				expected []int
+			}{
+				{
+					name:     "add to empty set",
+					initial:  []int{},
+					toAdd:    []int{1, 2},
+					expected: []int{1, 2},
+				},
+				{
+					name:     "add duplicates",
+					initial:  []int{1},
+					toAdd:    []int{1, 2},
+					expected: []int{1, 2},
+				},
+				{
+					name:     "add nothing",
+					initial:  []int{1, 2},
+					toAdd:    []int{},
+					expected: []int{1, 2},
+				},
 			}
-			for _, v := range tc.toAdd {
-				s.Add(v)
-			}
-			for _, want := range tc.expected {
-				if !s.Contains(want) {
-					t.Errorf("expected set to contain %v", want)
-				}
+
+			for _, tc := range tests {
+				t.Run(tc.name, func(t *testing.T) {
+					s := impl.newOf(tc.initial...)
+					for _, v := range tc.toAdd {
+						s.Add(v)
+					}
+					for _, want := range tc.expected {
+						if !s.Contains(want) {
+							t.Errorf("expected set to contain %v", want)
+						}
+					}
+				})
 			}
 		})
 	}
 }
 
 func TestSetContains(t *testing.T) {
-	tests := []struct {
-		name     string
-		initial  []string
-		query    string
-		expected bool
-	}{
-		{
-			name:     "contains existing",
-			initial:  []string{"a", "b"},
-			query:    "a",
-			expected: true,
-		},
-		{
-			name:     "does not contain",
-			initial:  []string{"a", "b"},
-			query:    "c",
-			expected: false,
-		},
-		{
-			name:     "empty set",
-			initial:  []string{},
-			query:    "a",
-			expected: false,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			s := NewConcurrentSet[string]()
-			for _, v := range tc.initial {
-				s.Add(v)
+	for _, impl := range implementations[string]() {
+		t.Run(impl.name, func(t *testing.T) {
+			tests := []struct {
+				name     string
+				initial  []string
+				query    string
+				expected bool
+			}{
+				{
+					name:     "contains existing",
+					initial:  []string{"a", "b"},
+					query:    "a",
+					expected: true,
+				},
+				{
+					name:     "does not contain",
+					initial:  []string{"a", "b"},
+					query:    "c",
+					expected: false,
+				},
+				{
+					name:     "empty set",
+					initial:  []string{},
+					query:    "a",
+					expected: false,
+				},
 			}
 
-			got := s.Contains(tc.query)
-			if got != tc.expected {
-				t.Errorf("Contains(%v) = %v; want %v", tc.query, got, tc.expected)
+			for _, tc := range tests {
+				t.Run(tc.name, func(t *testing.T) {
+					s := impl.newOf(tc.initial...)
+
+					got := s.Contains(tc.query)
+					if got != tc.expected {
+						t.Errorf("Contains(%v) = %v; want %v", tc.query, got, tc.expected)
+					}
+				})
 			}
 		})
 	}
 }
 
 func TestSetRemove(t *testing.T) {
-	tests := []struct {
-		name       string
-		initial    []int
-		toRemove   []int
-		shouldHave []int
-		shouldNot  []int
-	}{
-		{
-			name:       "remove existing",
-			initial:    []int{1, 2, 3},
-			toRemove:   []int{2},
-			shouldHave: []int{1, 3},
-			shouldNot:  []int{2},
-		},
-		{
-			name:       "remove multiple existing",
-			initial:    []int{1, 2, 3},
-			toRemove:   []int{2, 3},
-			shouldHave: []int{1},
-			shouldNot:  []int{2, 3},
-		},
-		{
-			name:       "add duplicates, remove 1",
-			initial:    []int{1, 2, 3, 3},
-			toRemove:   []int{3},
-			shouldHave: []int{1, 2},
-			shouldNot:  []int{3},
-		},
-		{
-			name:       "remove duplicates",
-			initial:    []int{1, 2, 3},
-			toRemove:   []int{3, 3, 3},
-			shouldHave: []int{1, 2},
-			shouldNot:  []int{3},
-		},
-		{
-			name:       "remove non-existing",
-			initial:    []int{1},
-			toRemove:   []int{99},
-			shouldHave: []int{1},
-			shouldNot:  []int{99},
-		},
-		{
-			name:       "remove from empty set",
-			initial:    []int{},
-			toRemove:   []int{1},
-			shouldHave: []int{},
-			shouldNot:  []int{1},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			s := NewConcurrentSet[int]()
-			for _, v := range tc.initial {
-				s.Add(v)
+	for _, impl := range implementations[int]() {
+		t.Run(impl.name, func(t *testing.T) {
+			tests := []struct {
+				name       string
+				initial    []int
+				toRemove   []int
+				shouldHave []int
+				shouldNot  []int
+			}{
+				{
+					name:       "remove existing",
+					initial:    []int{1, 2, 3},
+					toRemove:   []int{2},
+					shouldHave: []int{1, 3},
+					shouldNot:  []int{2},
+				},
+				{
+					name:       "remove multiple existing",
+					initial:    []int{1, 2, 3},
+					toRemove:   []int{2, 3},
+					shouldHave: []int{1},
+					shouldNot:  []int{2, 3},
+				},
+				{
+					name:       "add duplicates, remove 1",
+					initial:    []int{1, 2, 3, 3},
+					toRemove:   []int{3},
+					shouldHave: []int{1, 2},
+					shouldNot:  []int{3},
+				},
+				{
+					name:       "remove duplicates",
+					initial:    []int{1, 2, 3},
+					toRemove:   []int{3, 3, 3},
+					shouldHave: []int{1, 2},
+					shouldNot:  []int{3},
+				},
+				{
+					name:       "remove non-existing",
+					initial:    []int{1},
+					toRemove:   []int{99},
+					shouldHave: []int{1},
+					shouldNot:  []int{99},
+				},
+				{
+					name:       "remove from empty set",
+					initial:    []int{},
+					toRemove:   []int{1},
+					shouldHave: []int{},
+					shouldNot:  []int{1},
+				},
 			}
 
-			for _, tr := range tc.toRemove {
-				s.Remove(tr)
-			}
+			for _, tc := range tests {
+				t.Run(tc.name, func(t *testing.T) {
+					s := impl.newOf(tc.initial...)
 
-			for _, v := range tc.shouldHave {
-				if !s.Contains(v) {
-					t.Errorf("expected set to still contain %v", v)
-				}
-			}
-			for _, v := range tc.shouldNot {
-				if s.Contains(v) {
-					t.Errorf("expected set NOT to contain %v", v)
-				}
+					for _, tr := range tc.toRemove {
+						s.Remove(tr)
+					}
+
+					for _, v := range tc.shouldHave {
+						if !s.Contains(v) {
+							t.Errorf("expected set to still contain %v", v)
+						}
+					}
+					for _, v := range tc.shouldNot {
+						if s.Contains(v) {
+							t.Errorf("expected set NOT to contain %v", v)
+						}
+					}
+				})
 			}
 		})
 	}
@@ -209,132 +228,146 @@ func TestSetConcurrency(t *testing.T) {
 }
 
 func TestSetEqual(t *testing.T) {
-	tests := []struct {
-		name    string
-		initial Set[int]
-		compare Set[int]
-		want    bool
-	}{
-		{
-			name:    "Handles nil caller",
-			compare: NewConcurrentSet[int](),
-			want:    false,
-		},
-		{
-			name:    "Handles nil comparison",
-			initial: NewConcurrentSet[int](),
-			want:    false,
-		},
-		{
-			name:    "both empty",
-			initial: NewConcurrentSet[int](),
-			compare: NewConcurrentSet[int](),
-			want:    true,
-		},
-		{
-			name:    "singletons, same element",
-			initial: NewConcurrentSetOf(14),
-			compare: NewConcurrentSetOf(14),
-			want:    true,
-		},
-		{
-			name:    "singletons, different element",
-			initial: NewConcurrentSetOf(14),
-			compare: NewConcurrentSetOf(18),
-			want:    false,
-		},
-		{
-			name:    "different length",
-			initial: NewConcurrentSetOf(14),
-			compare: NewConcurrentSetOf(14, 15),
-			want:    false,
-		},
-		{
-			name:    "length > 1, same elements",
-			initial: NewConcurrentSetOf(14, 15, 16),
-			compare: NewConcurrentSetOf(14, 15, 16),
-			want:    true,
-		},
-	}
+	t.Run("homogenous", func(t *testing.T) {
+		for _, impl := range implementations[int]() {
+			t.Run(impl.name, func(t *testing.T) {
+				tests := []struct {
+					name    string
+					initial Set[int]
+					compare Set[int]
+					want    bool
+				}{
+					{
+						name:    "Handles nil caller",
+						compare: impl.newEmpty(),
+						want:    false,
+					},
+					{
+						name:    "Handles nil comparison",
+						initial: impl.newEmpty(),
+						want:    false,
+					},
+					{
+						name:    "both empty",
+						initial: impl.newEmpty(),
+						compare: impl.newEmpty(),
+						want:    true,
+					},
+					{
+						name:    "singletons, same element",
+						initial: impl.newOf(14),
+						compare: impl.newOf(14),
+						want:    true,
+					},
+					{
+						name:    "singletons, different element",
+						initial: impl.newOf(14),
+						compare: impl.newOf(18),
+						want:    false,
+					},
+					{
+						name:    "different length",
+						initial: impl.newOf(14),
+						compare: impl.newOf(14, 15),
+						want:    false,
+					},
+					{
+						name:    "length > 1, same elements",
+						initial: impl.newOf(14, 15, 16),
+						compare: impl.newOf(14, 15, 16),
+						want:    true,
+					},
+				}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := Equal(tc.initial, tc.compare)
-			if got != tc.want {
-				t.Errorf(`Equal(...) = %t, wanted %t`, got, tc.want)
-			}
-		})
-	}
+				for _, tc := range tests {
+					t.Run(tc.name, func(t *testing.T) {
+						got := Equal(tc.initial, tc.compare)
+						if got != tc.want {
+							t.Errorf(`Equal(...) = %t, wanted %t`, got, tc.want)
+						}
+					})
+				}
+			})
+		}
+	})
 }
 
 func TestSetForEach(t *testing.T) {
-	tests := []struct {
-		name  string
-		elems []int
-	}{
-		{
-			name:  "empty set",
-			elems: []int{},
-		},
-		{
-			name:  "1 element",
-			elems: []int{42},
-		},
-		{
-			name:  "multiple elements",
-			elems: []int{1, 2, 3},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			s := NewConcurrentSetOf(tc.elems...)
-
-			var visited []int
-			s.ForEach(func(i int) {
-				visited = append(visited, i)
-			})
-
-			slices.Sort(tc.elems)
-			slices.Sort(visited)
-			if len(tc.elems) != len(visited) {
-				t.Errorf(`wanted to visit %d elements, visited %d instead`, len(tc.elems), len(visited))
+	for _, impl := range implementations[int]() {
+		t.Run(impl.name, func(t *testing.T) {
+			tests := []struct {
+				name  string
+				elems []int
+			}{
+				{
+					name:  "empty set",
+					elems: []int{},
+				},
+				{
+					name:  "1 element",
+					elems: []int{42},
+				},
+				{
+					name:  "multiple elements",
+					elems: []int{1, 2, 3},
+				},
 			}
-			if !slices.Equal(tc.elems, visited) {
-				t.Errorf(`expected visited = %v, got %v`, tc.elems, visited)
+
+			for _, tc := range tests {
+				t.Run(tc.name, func(t *testing.T) {
+					s := impl.newOf(tc.elems...)
+
+					var visited []int
+					s.ForEach(func(i int) {
+						visited = append(visited, i)
+					})
+
+					slices.Sort(tc.elems)
+					slices.Sort(visited)
+					if len(tc.elems) != len(visited) {
+						t.Errorf(`wanted to visit %d elements, visited %d instead`, len(tc.elems), len(visited))
+					}
+					if !slices.Equal(tc.elems, visited) {
+						t.Errorf(`expected visited = %v, got %v`, tc.elems, visited)
+					}
+				})
 			}
 		})
 	}
 }
 
 func TestSetSize(t *testing.T) {
-	tests := []struct {
-		name     string
-		set      Set[int]
-		wantSize uint
-	}{
-		{
-			name:     "empty",
-			set:      NewConcurrentSet[int](),
-			wantSize: 0,
-		},
-		{
-			name:     "singleton",
-			set:      NewConcurrentSetOf(1),
-			wantSize: 1,
-		},
-		{
-			name:     "multiple",
-			set:      NewConcurrentSetOf(1, 4, 6),
-			wantSize: 3,
-		},
-	}
+	for _, impl := range implementations[int]() {
+		t.Run(impl.name, func(t *testing.T) {
+			tests := []struct {
+				name     string
+				set      Set[int]
+				wantSize uint
+			}{
+				{
+					name:     "empty",
+					set:      impl.newEmpty(),
+					wantSize: 0,
+				},
+				{
+					name:     "singleton",
+					set:      impl.newOf(1),
+					wantSize: 1,
+				},
+				{
+					name:     "multiple",
+					set:      impl.newOf(1, 4, 6),
+					wantSize: 3,
+				},
+			}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			size := tc.set.Size()
-			if size != tc.wantSize {
-				t.Errorf(`Size() = %d, wanted %d`, size, tc.wantSize)
+			for _, tc := range tests {
+				t.Run(tc.name, func(t *testing.T) {
+					size := tc.set.Size()
+					if size != tc.wantSize {
+						t.Errorf(`Size() = %d, wanted %d`, size, tc.wantSize)
+					}
+				})
 			}
 		})
 	}
