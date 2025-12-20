@@ -16,7 +16,7 @@ import (
 // the certificate presented by the server.
 type Config struct {
 	ServerName      string
-	SubjectAltNames *sets.Set[string]
+	SubjectAltNames sets.Set[string]
 	CAPool          *x509.CertPool
 }
 

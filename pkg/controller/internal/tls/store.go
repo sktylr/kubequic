@@ -28,11 +28,11 @@ type TLSPolicy struct {
 	// The backend objects that this policy targets, typically services.
 	// Currently, this is limited to just 1 object by K8s, however we support
 	// multiple to prepare for when that restriction will lift.
-	TargetRefs *sets.Set[TargetRef]
+	TargetRefs sets.Set[TargetRef]
 	// The CA(s) that can be used to trust the identity of the service. When
 	// empty, we assume that the service should use the system CA to verify its
 	// identity, since TLS will be needed in any case.
-	CACertificates *sets.Set[CACertificateRef]
+	CACertificates sets.Set[CACertificateRef]
 	// The Server Name Indication (SNI) the Gateway should use when connecting
 	// to the backend. Where no SubjectAltNames are provided, this must also
 	// match the name of the server within the certificate presented by the
@@ -41,7 +41,7 @@ type TLSPolicy struct {
 	// Alternative subject names, of which at least 1 must match the provided
 	// server name within the certificate presented by the backend. At most 5
 	// are permitted.
-	SubjectAltNames *sets.Set[string]
+	SubjectAltNames sets.Set[string]
 }
 
 type namespacedName struct {
@@ -61,7 +61,7 @@ type tlsStore struct {
 	mu       sync.RWMutex
 	policies map[namespacedName]TLSPolicy
 	certs    map[CACertificateRef]*Certificate
-	services map[TargetRef]*sets.Set[namespacedName]
+	services map[TargetRef]sets.Set[namespacedName]
 }
 
 // newTLSStore instantiates a new [tlsStore] object.
@@ -69,7 +69,7 @@ func newTLSStore() *tlsStore {
 	return &tlsStore{
 		policies: make(map[namespacedName]TLSPolicy),
 		certs:    make(map[CACertificateRef]*Certificate),
-		services: make(map[TargetRef]*sets.Set[namespacedName]),
+		services: make(map[TargetRef]sets.Set[namespacedName]),
 	}
 }
 
@@ -150,7 +150,7 @@ func (p TLSPolicy) Equal(other TLSPolicy) bool {
 // associateServicesWithPolicies associates services (target refs) with TLS
 // policies that reference them. The caller MUST have a write lock on the store
 // to invoke this.
-func (s *tlsStore) associateServicesWithPolicies(key namespacedName, refs *sets.Set[TargetRef]) {
+func (s *tlsStore) associateServicesWithPolicies(key namespacedName, refs sets.Set[TargetRef]) {
 	if refs == nil {
 		return
 	}
@@ -168,7 +168,7 @@ func (s *tlsStore) associateServicesWithPolicies(key namespacedName, refs *sets.
 // deleteReferenceServices deletes the service entries that reference the given
 // TLS policy. It MUST only ever be called when the owning function has a write
 // lock on the store.
-func (s *tlsStore) deleteReferencedServices(key namespacedName, refs *sets.Set[TargetRef]) {
+func (s *tlsStore) deleteReferencedServices(key namespacedName, refs sets.Set[TargetRef]) {
 	if refs == nil {
 		return
 	}
