@@ -1,0 +1,56 @@
+package sets
+
+type simpleSet[T comparable] struct {
+	m map[T]struct{}
+}
+
+func NewSimpleSetOf[T comparable](elems ...T) Set[T] {
+	s := NewSimpleSet[T]()
+	for _, v := range elems {
+		s.Add(v)
+	}
+	return s
+}
+
+func NewSimpleSet[T comparable]() Set[T] {
+	return &simpleSet[T]{m: make(map[T]struct{})}
+}
+
+func (s *simpleSet[T]) Add(t T) {
+	s.m[t] = struct{}{}
+}
+
+func (s *simpleSet[T]) Contains(t T) bool {
+	_, exists := s.m[t]
+	return exists
+}
+
+func (s *simpleSet[T]) Remove(t T) {
+	delete(s.m, t)
+}
+
+func (s *simpleSet[T]) ForEach(fn func(T)) {
+	for k := range s.m {
+		fn(k)
+	}
+}
+
+func (s *simpleSet[T]) Size() uint {
+	return uint(len(s.m))
+}
+
+// equal checks two [simpleSet]s for equality by elements. It is assumed
+// that the caller has already checked that both s and other are non-nil.
+func (s *simpleSet[T]) equal(other *simpleSet[T]) bool {
+	if len(s.m) != len(other.m) {
+		return false
+	}
+
+	for k := range s.m {
+		if _, exists := other.m[k]; !exists {
+			return false
+		}
+	}
+
+	return true
+}

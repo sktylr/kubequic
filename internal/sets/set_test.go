@@ -18,6 +18,11 @@ func implementations[T comparable]() []implementation[T] {
 			newEmpty: NewConcurrentSet[T],
 			newOf:    NewConcurrentSetOf[T],
 		},
+		{
+			name:     "simple",
+			newEmpty: NewSimpleSet[T],
+			newOf:    NewSimpleSetOf[T],
+		},
 	}
 }
 
