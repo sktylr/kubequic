@@ -33,21 +33,21 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 			initial: map[namespacedName]TLSPolicy{
 				{Namespace: "default", Name: "svc1"}: {
 					Hostname:        "example.com",
-					SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
-					CACertificates:  sets.NewSetOf(refA),
+					SubjectAltNames: sets.NewConcurrentSetOf("a.example.com", "b.example.com"),
+					CACertificates:  sets.NewConcurrentSetOf(refA),
 				},
 			},
 			key: namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{
 				Hostname:        "example.com",
-				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
-				CACertificates:  sets.NewSetOf(refA),
+				SubjectAltNames: sets.NewConcurrentSetOf("a.example.com", "b.example.com"),
+				CACertificates:  sets.NewConcurrentSetOf(refA),
 			},
 			wantChanged: false,
 			wantFinalVal: TLSPolicy{
 				Hostname:        "example.com",
-				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
-				CACertificates:  sets.NewSetOf(refA),
+				SubjectAltNames: sets.NewConcurrentSetOf("a.example.com", "b.example.com"),
+				CACertificates:  sets.NewConcurrentSetOf(refA),
 			},
 		},
 		{
@@ -63,34 +63,34 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 		{
 			name: "subjectAltNames grows by 1 element",
 			initial: map[namespacedName]TLSPolicy{
-				{Namespace: "default", Name: "svc1"}: {SubjectAltNames: sets.NewSetOf("a.example.com")},
+				{Namespace: "default", Name: "svc1"}: {SubjectAltNames: sets.NewConcurrentSetOf("a.example.com")},
 			},
 			key: namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{
-				SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com"),
+				SubjectAltNames: sets.NewConcurrentSetOf("a.example.com", "b.example.com"),
 			},
 			wantChanged:  true,
-			wantFinalVal: TLSPolicy{SubjectAltNames: sets.NewSetOf("a.example.com", "b.example.com")},
+			wantFinalVal: TLSPolicy{SubjectAltNames: sets.NewConcurrentSetOf("a.example.com", "b.example.com")},
 		},
 		{
 			name: "CA certificates change changed",
 			initial: map[namespacedName]TLSPolicy{
-				{Namespace: "default", Name: "svc1"}: {CACertificates: sets.NewSetOf(refA)},
+				{Namespace: "default", Name: "svc1"}: {CACertificates: sets.NewConcurrentSetOf(refA)},
 			},
 			key:          namespacedName{Namespace: "default", Name: "svc1"},
-			newValue:     TLSPolicy{CACertificates: sets.NewSetOf(refA, refB)},
+			newValue:     TLSPolicy{CACertificates: sets.NewConcurrentSetOf(refA, refB)},
 			wantChanged:  true,
-			wantFinalVal: TLSPolicy{CACertificates: sets.NewSetOf(refA, refB)},
+			wantFinalVal: TLSPolicy{CACertificates: sets.NewConcurrentSetOf(refA, refB)},
 		},
 		{
 			name: "target refs changed",
 			initial: map[namespacedName]TLSPolicy{
-				{Namespace: "default", Name: "svc1"}: {TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target"})},
+				{Namespace: "default", Name: "svc1"}: {TargetRefs: sets.NewConcurrentSetOf(TargetRef{Namespace: "default", Name: "target"})},
 			},
 			key:          namespacedName{Namespace: "default", Name: "svc1"},
-			newValue:     TLSPolicy{TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
+			newValue:     TLSPolicy{TargetRefs: sets.NewConcurrentSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
 			wantChanged:  true,
-			wantFinalVal: TLSPolicy{TargetRefs: sets.NewSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
+			wantFinalVal: TLSPolicy{TargetRefs: sets.NewConcurrentSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
 		},
 		{
 			name: "created at changed",
@@ -109,7 +109,7 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 			store := newTLSStore()
 			targetRefs := tc.newValue.TargetRefs
 			if targetRefs == nil {
-				targetRefs = sets.NewSet[TargetRef]()
+				targetRefs = sets.NewConcurrentSet[TargetRef]()
 			}
 
 			store.mu.Lock()
@@ -188,7 +188,7 @@ func TestStoreDeleteBackendPolicy(t *testing.T) {
 			initial: func() *tlsStore {
 				s := newTLSStore()
 				s.UpsertBackendPolicy("ns", "foo", TLSPolicy{
-					TargetRefs: sets.NewSetOf(TargetRef{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}),
+					TargetRefs: sets.NewConcurrentSetOf(TargetRef{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}),
 				})
 				return s
 			}(),

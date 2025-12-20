@@ -45,9 +45,9 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 
 	tlsRef := tls.TLSPolicy{
 		CreatedAt:       tlsPol.CreationTimestamp.Time,
-		TargetRefs:      sets.NewSet[tls.TargetRef](),
-		CACertificates:  sets.NewSet[tls.CACertificateRef](),
-		SubjectAltNames: sets.NewSet[string](),
+		TargetRefs:      sets.NewConcurrentSet[tls.TargetRef](),
+		CACertificates:  sets.NewConcurrentSet[tls.CACertificateRef](),
+		SubjectAltNames: sets.NewConcurrentSet[string](),
 		Hostname:        string(tlsPol.Spec.Validation.Hostname),
 	}
 
