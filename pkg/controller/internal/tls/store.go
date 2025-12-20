@@ -158,7 +158,7 @@ func (s *tlsStore) associateServicesWithPolicies(key namespacedName, refs sets.S
 	refs.ForEach(func(ref TargetRef) {
 		srv, exists := s.services[ref]
 		if !exists {
-			srv = sets.NewSet[namespacedName]()
+			srv = sets.NewConcurrentSet[namespacedName]()
 			s.services[ref] = srv
 		}
 		srv.Add(key)

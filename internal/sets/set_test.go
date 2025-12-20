@@ -35,7 +35,7 @@ func TestSetAdd(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s := NewSet[int]()
+			s := NewConcurrentSet[int]()
 			for _, v := range tc.initial {
 				s.Add(v)
 			}
@@ -80,7 +80,7 @@ func TestSetContains(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s := NewSet[string]()
+			s := NewConcurrentSet[string]()
 			for _, v := range tc.initial {
 				s.Add(v)
 			}
@@ -147,7 +147,7 @@ func TestSetRemove(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s := NewSet[int]()
+			s := NewConcurrentSet[int]()
 			for _, v := range tc.initial {
 				s.Add(v)
 			}
@@ -171,7 +171,7 @@ func TestSetRemove(t *testing.T) {
 }
 
 func TestSetConcurrency(t *testing.T) {
-	s := NewSet[int]()
+	s := NewConcurrentSet[int]()
 	const n = 1000
 	var wg sync.WaitGroup
 
@@ -217,42 +217,42 @@ func TestSetEqual(t *testing.T) {
 	}{
 		{
 			name:    "Handles nil caller",
-			compare: NewSet[int](),
+			compare: NewConcurrentSet[int](),
 			want:    false,
 		},
 		{
 			name:    "Handles nil comparison",
-			initial: NewSet[int](),
+			initial: NewConcurrentSet[int](),
 			want:    false,
 		},
 		{
 			name:    "both empty",
-			initial: NewSet[int](),
-			compare: NewSet[int](),
+			initial: NewConcurrentSet[int](),
+			compare: NewConcurrentSet[int](),
 			want:    true,
 		},
 		{
 			name:    "singletons, same element",
-			initial: NewSetOf(14),
-			compare: NewSetOf(14),
+			initial: NewConcurrentSetOf(14),
+			compare: NewConcurrentSetOf(14),
 			want:    true,
 		},
 		{
 			name:    "singletons, different element",
-			initial: NewSetOf(14),
-			compare: NewSetOf(18),
+			initial: NewConcurrentSetOf(14),
+			compare: NewConcurrentSetOf(18),
 			want:    false,
 		},
 		{
 			name:    "different length",
-			initial: NewSetOf(14),
-			compare: NewSetOf(14, 15),
+			initial: NewConcurrentSetOf(14),
+			compare: NewConcurrentSetOf(14, 15),
 			want:    false,
 		},
 		{
 			name:    "length > 1, same elements",
-			initial: NewSetOf(14, 15, 16),
-			compare: NewSetOf(14, 15, 16),
+			initial: NewConcurrentSetOf(14, 15, 16),
+			compare: NewConcurrentSetOf(14, 15, 16),
 			want:    true,
 		},
 	}
@@ -288,7 +288,7 @@ func TestSetForEach(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s := NewSetOf(tc.elems...)
+			s := NewConcurrentSetOf(tc.elems...)
 
 			var visited []int
 			s.ForEach(func(i int) {
@@ -315,17 +315,17 @@ func TestSetSize(t *testing.T) {
 	}{
 		{
 			name:     "empty",
-			set:      NewSet[int](),
+			set:      NewConcurrentSet[int](),
 			wantSize: 0,
 		},
 		{
 			name:     "singleton",
-			set:      NewSetOf(1),
+			set:      NewConcurrentSetOf(1),
 			wantSize: 1,
 		},
 		{
 			name:     "multiple",
-			set:      NewSetOf(1, 4, 6),
+			set:      NewConcurrentSetOf(1, 4, 6),
 			wantSize: 3,
 		},
 	}
