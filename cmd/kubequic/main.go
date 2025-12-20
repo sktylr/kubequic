@@ -14,7 +14,7 @@ func main() {
 
 	go func() {
 		defer wg.Done()
-		p := &proxy.Proxy{}
+		p := proxy.NewProxy()
 		log.Fatal(p.Serve())
 	}()
 

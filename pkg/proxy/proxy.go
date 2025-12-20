@@ -20,12 +20,18 @@ import (
 	"github.com/sktylr/kubequic/pkg/proxy/internal/transport"
 )
 
-type Proxy struct{}
+type Proxy struct {
+	tr      transport.CloseableTransport
+	baseTls *tls.Config
+}
 
-func (p *Proxy) Serve() error {
+func NewProxy() *Proxy {
 	cert, err := generateCertificate()
 	if err != nil {
-		return err
+		// This is temporary since we are using pre-signed certs as part of a
+		// POC. Later on, we will rely on certs stored in K8s, so we won't have
+		// this error here at all
+		panic(err)
 	}
 
 	baseTls := &tls.Config{
@@ -34,7 +40,12 @@ func (p *Proxy) Serve() error {
 		MinVersion:   tls.VersionTLS13,
 	}
 	tr := transport.NewTransport(baseTls)
-	defer tr.Close()
+
+	return &Proxy{tr: tr, baseTls: baseTls}
+}
+
+func (p *Proxy) Serve() error {
+	defer p.tr.Close()
 
 	proxy := &httputil.ReverseProxy{
 		Director: func(req *http.Request) {
@@ -42,12 +53,12 @@ func (p *Proxy) Serve() error {
 			req.URL.Scheme = "https"
 			req.URL.Host = "backend-service.default:8443"
 		},
-		Transport: tr,
+		Transport: p.tr,
 	}
 
 	server := &http3.Server{
 		Addr:      fmt.Sprintf(":%d", config.ProxyPort),
-		TLSConfig: baseTls,
+		TLSConfig: p.baseTls,
 		Handler:   proxy,
 	}
 
