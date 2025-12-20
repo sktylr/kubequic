@@ -19,3 +19,12 @@ func (m *ReadonlyMap[K, V]) Get(k K) (V, bool) {
 	val, ok := m.m[k]
 	return val, ok
 }
+
+// ForEach iterates over each key-value pair in the map, invoking the callback
+// for each element. The iteration order is not-deterministic but is guaranteed
+// to visit every pair exactly once.
+func (m *ReadonlyMap[K, V]) ForEach(fn func(K, V)) {
+	for k, v := range m.m {
+		fn(k, v)
+	}
+}

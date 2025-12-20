@@ -69,3 +69,54 @@ func TestReadonlyGet(t *testing.T) {
 		})
 	}
 }
+
+func TestReadonlyMapForEach(t *testing.T) {
+	tests := []struct {
+		name    string
+		initial map[int]string
+	}{
+		{
+			name:    "empty map",
+			initial: map[int]string{},
+		},
+		{
+			name:    "single element",
+			initial: map[int]string{1: "one"},
+		},
+		{
+			name: "multiple elements",
+			initial: map[int]string{
+				1: "one",
+				2: "two",
+				3: "three",
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := NewReadonlyMap(tc.initial)
+
+			visited := make(map[int]string)
+			m.ForEach(func(k int, v string) {
+				if _, exists := visited[k]; exists {
+					t.Fatalf("key %v visited more than once", k)
+				}
+				visited[k] = v
+			})
+
+			if len(visited) != len(tc.initial) {
+				t.Errorf("wanted to visit %d elements, visited %d instead", len(tc.initial), len(visited))
+			}
+
+			for k, v := range tc.initial {
+				got, ok := visited[k]
+				if !ok {
+					t.Errorf("key %v was not visited", k)
+				} else if got != v {
+					t.Errorf("for key %v: expected value %q, got %q", k, v, got)
+				}
+			}
+		})
+	}
+}
