@@ -142,9 +142,9 @@ func (s *tlsStore) GetOrCreateCertificate(ref CACertificateRef) (*Certificate, b
 func (p TLSPolicy) Equal(other TLSPolicy) bool {
 	return p.Hostname == other.Hostname &&
 		p.CreatedAt.Equal(other.CreatedAt) &&
-		p.TargetRefs.Equal(other.TargetRefs) &&
-		p.CACertificates.Equal(other.CACertificates) &&
-		p.SubjectAltNames.Equal(other.SubjectAltNames)
+		sets.Equal(p.TargetRefs, other.TargetRefs) &&
+		sets.Equal(p.CACertificates, other.CACertificates) &&
+		sets.Equal(p.SubjectAltNames, other.SubjectAltNames)
 }
 
 // associateServicesWithPolicies associates services (target refs) with TLS

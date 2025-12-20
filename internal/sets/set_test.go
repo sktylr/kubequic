@@ -296,7 +296,7 @@ func TestSetEqual(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := tc.initial.Equal(tc.compare)
+			got := Equal(tc.initial, tc.compare)
 			if got != tc.want {
 				t.Errorf(`Equal(...) = %t, wanted %t`, got, tc.want)
 			}
