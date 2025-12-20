@@ -211,8 +211,8 @@ func TestSetConcurrency(t *testing.T) {
 func TestSetEqual(t *testing.T) {
 	tests := []struct {
 		name    string
-		initial *Set[int]
-		compare *Set[int]
+		initial Set[int]
+		compare Set[int]
 		want    bool
 	}{
 		{
@@ -233,12 +233,12 @@ func TestSetEqual(t *testing.T) {
 		},
 		{
 			name: "singletons, same element",
-			initial: func() *Set[int] {
+			initial: func() Set[int] {
 				s := NewSet[int]()
 				s.Add(14)
 				return s
 			}(),
-			compare: func() *Set[int] {
+			compare: func() Set[int] {
 				s := NewSet[int]()
 				s.Add(14)
 				return s
@@ -247,12 +247,12 @@ func TestSetEqual(t *testing.T) {
 		},
 		{
 			name: "singletons, different element",
-			initial: func() *Set[int] {
+			initial: func() Set[int] {
 				s := NewSet[int]()
 				s.Add(14)
 				return s
 			}(),
-			compare: func() *Set[int] {
+			compare: func() Set[int] {
 				s := NewSet[int]()
 				s.Add(18)
 				return s
@@ -261,12 +261,12 @@ func TestSetEqual(t *testing.T) {
 		},
 		{
 			name: "different length",
-			initial: func() *Set[int] {
+			initial: func() Set[int] {
 				s := NewSet[int]()
 				s.Add(14)
 				return s
 			}(),
-			compare: func() *Set[int] {
+			compare: func() Set[int] {
 				s := NewSet[int]()
 				s.Add(14)
 				s.Add(15)
@@ -276,14 +276,14 @@ func TestSetEqual(t *testing.T) {
 		},
 		{
 			name: "length > 1, same elements",
-			initial: func() *Set[int] {
+			initial: func() Set[int] {
 				s := NewSet[int]()
 				s.Add(14)
 				s.Add(15)
 				s.Add(16)
 				return s
 			}(),
-			compare: func() *Set[int] {
+			compare: func() Set[int] {
 				s := NewSet[int]()
 				s.Add(14)
 				s.Add(15)
@@ -347,7 +347,7 @@ func TestSetForEach(t *testing.T) {
 func TestSetSize(t *testing.T) {
 	tests := []struct {
 		name     string
-		set      *Set[int]
+		set      Set[int]
 		wantSize uint
 	}{
 		{
