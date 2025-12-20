@@ -4,6 +4,8 @@ type simpleSet[T comparable] struct {
 	m map[T]struct{}
 }
 
+// NewSimpleSetOf creates a new set of the given type and inserts the provided
+// elements.
 func NewSimpleSetOf[T comparable](elems ...T) Set[T] {
 	s := NewSimpleSet[T]()
 	for _, v := range elems {
@@ -12,6 +14,7 @@ func NewSimpleSetOf[T comparable](elems ...T) Set[T] {
 	return s
 }
 
+// NewSimpleSet creates an empty set of the given type.
 func NewSimpleSet[T comparable]() Set[T] {
 	return &simpleSet[T]{m: make(map[T]struct{})}
 }

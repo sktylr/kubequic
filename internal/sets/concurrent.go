@@ -12,8 +12,8 @@ type concurrentSet[T comparable] struct {
 	s  *simpleSet[T]
 }
 
-// NewConcurrentSetOf creates a new set of the given type and inserts the
-// provided elements.
+// NewConcurrentSetOf creates a new thread-safe set of the given type and
+// inserts the provided elements.
 func NewConcurrentSetOf[T comparable](elems ...T) Set[T] {
 	s := NewConcurrentSet[T]().(*concurrentSet[T])
 	// We can afford to skip the mutex here since we know the object has not
@@ -24,45 +24,36 @@ func NewConcurrentSetOf[T comparable](elems ...T) Set[T] {
 	return s
 }
 
-// NewConcurrentSet creates a new set structure that stores elements of the
-// provided type.
+// NewConcurrentSet creates a new thread-safe set structure that stores
+// elements of the provided type.
 func NewConcurrentSet[T comparable]() Set[T] {
 	return &concurrentSet[T]{s: NewSimpleSet[T]().(*simpleSet[T])}
 }
 
-// Add inserts an element into the set. It is considered a no-op if the element
-// already exists.
 func (s *concurrentSet[T]) Add(t T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.s.Add(t)
 }
 
-// Contains determines whether the provided element exists in the set.
 func (s *concurrentSet[T]) Contains(t T) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.s.Contains(t)
 }
 
-// Remove deletes an element from the set. It is idempotent and can be called
-// multiple times with the same element with no ill-effect.
 func (s *concurrentSet[T]) Remove(t T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.s.Remove(t)
 }
 
-// ForEach allows for iteration over the elements in the set. Iteration order
-// is **not** deterministic, but is guaranteed to be stable - namely no writes
-// can happen once iteration has started.
 func (s *concurrentSet[T]) ForEach(fn func(T)) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	s.s.ForEach(fn)
 }
 
-// Size returns the total number of elements in a set.
 func (s *concurrentSet[T]) Size() uint {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
