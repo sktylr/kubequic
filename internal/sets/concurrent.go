@@ -9,7 +9,7 @@ import (
 // go-routines.
 type concurrentSet[T comparable] struct {
 	mu sync.RWMutex
-	m  map[T]struct{}
+	s  *simpleSet[T]
 }
 
 // NewConcurrentSetOf creates a new set of the given type and inserts the
@@ -19,7 +19,7 @@ func NewConcurrentSetOf[T comparable](elems ...T) Set[T] {
 	// We can afford to skip the mutex here since we know the object has not
 	// exited the scope yet.
 	for _, v := range elems {
-		s.m[v] = struct{}{}
+		s.s.Add(v)
 	}
 	return s
 }
@@ -27,7 +27,7 @@ func NewConcurrentSetOf[T comparable](elems ...T) Set[T] {
 // NewConcurrentSet creates a new set structure that stores elements of the
 // provided type.
 func NewConcurrentSet[T comparable]() Set[T] {
-	return &concurrentSet[T]{m: make(map[T]struct{})}
+	return &concurrentSet[T]{s: NewSimpleSet[T]().(*simpleSet[T])}
 }
 
 // Add inserts an element into the set. It is considered a no-op if the element
@@ -35,15 +35,14 @@ func NewConcurrentSet[T comparable]() Set[T] {
 func (s *concurrentSet[T]) Add(t T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.m[t] = struct{}{}
+	s.s.Add(t)
 }
 
 // Contains determines whether the provided element exists in the set.
 func (s *concurrentSet[T]) Contains(t T) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	_, exists := s.m[t]
-	return exists
+	return s.s.Contains(t)
 }
 
 // Remove deletes an element from the set. It is idempotent and can be called
@@ -51,7 +50,7 @@ func (s *concurrentSet[T]) Contains(t T) bool {
 func (s *concurrentSet[T]) Remove(t T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.m, t)
+	s.s.Remove(t)
 }
 
 // ForEach allows for iteration over the elements in the set. Iteration order
@@ -60,17 +59,14 @@ func (s *concurrentSet[T]) Remove(t T) {
 func (s *concurrentSet[T]) ForEach(fn func(T)) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-
-	for k := range s.m {
-		fn(k)
-	}
+	s.s.ForEach(fn)
 }
 
 // Size returns the total number of elements in a set.
 func (s *concurrentSet[T]) Size() uint {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return uint(len(s.m))
+	return s.s.Size()
 }
 
 // equal checks two [concurrentSet]s for equality by elements. It is assumed
@@ -90,15 +86,5 @@ func (s *concurrentSet[T]) equal(other *concurrentSet[T]) bool {
 	defer first.mu.RUnlock()
 	defer second.mu.RUnlock()
 
-	if len(first.m) != len(second.m) {
-		return false
-	}
-
-	for k := range first.m {
-		if _, exists := second.m[k]; !exists {
-			return false
-		}
-	}
-
-	return true
+	return first.s.equal(second.s)
 }
