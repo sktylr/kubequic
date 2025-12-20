@@ -36,6 +36,12 @@ func Equal[T comparable](a, b Set[T]) bool {
 			return false
 		}
 		return a.equal(b)
+	case *simpleSet[T]:
+		b, ok := b.(*simpleSet[T])
+		if !ok {
+			return false
+		}
+		return a.equal(b)
 	default:
 		return false
 	}
