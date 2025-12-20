@@ -32,6 +32,40 @@ func NewSet[T comparable]() *Set[T] {
 	}
 }
 
+// Equal compares the contents of two homogenous sets.
+func Equal[T comparable](a, b *Set[T]) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+
+	// We may be in a situation where multiple go-routines attempt to determine
+	// equality in different orders - e.g. a.Equal(b) in go-routine 1,
+	// b.Equal(a) in go-routine 2. Using their deterministic memory address
+	// avoids deadlocks.
+	first, second := a, b
+	if uintptr(unsafe.Pointer(second)) < uintptr(unsafe.Pointer(first)) {
+		first, second = second, first
+	}
+
+	first.mu.RLock()
+	second.mu.RLock()
+	defer first.mu.RUnlock()
+	defer second.mu.RUnlock()
+
+	if len(first.m) != len(second.m) {
+		return false
+	}
+
+	for k := range first.m {
+		if _, exists := second.m[k]; !exists {
+			return false
+		}
+	}
+
+	return true
+
+}
+
 // Add inserts an element into the set. It is considered a no-op if the element
 // already exists.
 func (s *Set[T]) Add(t T) {
@@ -54,39 +88,6 @@ func (s *Set[T]) Remove(t T) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.m, t)
-}
-
-// Equal compares the contents of two homogenous sets.
-func (s *Set[T]) Equal(other *Set[T]) bool {
-	if s == nil || other == nil {
-		return s == other
-	}
-
-	// We may be in a situation where multiple go-routines attempt to determine
-	// equality in different orders - e.g. a.Equal(b) in go-routine 1,
-	// b.Equal(a) in go-routine 2. Using their deterministic memory address
-	// avoids deadlocks.
-	first, second := s, other
-	if uintptr(unsafe.Pointer(second)) < uintptr(unsafe.Pointer(first)) {
-		first, second = second, first
-	}
-
-	first.mu.RLock()
-	second.mu.RLock()
-	defer first.mu.RUnlock()
-	defer second.mu.RUnlock()
-
-	if len(first.m) != len(second.m) {
-		return false
-	}
-
-	for k := range first.m {
-		if _, exists := second.m[k]; !exists {
-			return false
-		}
-	}
-
-	return true
 }
 
 // ForEach allows for iteration over the elements in the set. Iteration order
