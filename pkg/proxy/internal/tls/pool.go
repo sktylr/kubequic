@@ -4,11 +4,15 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
+	"fmt"
 	"sync/atomic"
 
 	"github.com/sktylr/kubequic/internal/maps"
 	"github.com/sktylr/kubequic/internal/sets"
 )
+
+var ErrVersionAlreadyApplied = errors.New("tls: version has already been applied")
 
 // A Config stores the ServerName (SNI), SubjectAltNames and the CA pool used
 // when connecting to a specific backend. The ServerName is always used as the
@@ -67,8 +71,10 @@ func (p *Pool) ConfigForHost(host string) (*tls.Config, bool) {
 // CompareAndSwapHosts atomically performs a wholesale swap of the host map for
 // this [Pool]. The swap will only happen if the existing stored pool has a
 // version strictly less than the provided version, and will exit if the
-// context expires, returning the error from [context.Context.Err]. The return
-// value is a [sets.Set] of the hosts whose TLS config was actually updated.
+// context expires, returning the error from [context.Context.Err]. If the
+// requested version is not strictly greater than the current version,
+// [ErrVersionAlreadyApplied] will be returned. The return value is a
+// [sets.Set] of the hosts whose TLS config was actually updated.
 func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw map[string]Config, version uint64) (sets.Set[string], error) {
 	next := &versionedHostMap{
 		m:       maps.NewReadonlyMap(raw),
@@ -84,8 +90,7 @@ func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw map[string]Config, v
 
 		old := p.hosts.Load()
 		if old != nil && old.version >= version {
-			// Change has already been applied, or is outdated
-			return sets.NewSimpleSet[string](), nil
+			return nil, fmt.Errorf("%w: current version = %d, requested version = %d", ErrVersionAlreadyApplied, old.version, version)
 		}
 
 		if curr != old {
