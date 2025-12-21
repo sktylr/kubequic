@@ -67,26 +67,56 @@ func (p *Pool) ConfigForHost(host string) (*tls.Config, bool) {
 // CompareAndSwapHosts atomically performs a wholesale swap of the host map for
 // this [Pool]. The swap will only happen if the existing stored pool has a
 // version strictly less than the provided version, and will exit if the
-// context expires, returning the error from [context.Context.Err].
-func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw map[string]Config, version uint64) error {
+// context expires, returning the error from [context.Context.Err]. The return
+// value is a [sets.Set] of the hosts whose TLS config was actually updated.
+func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw map[string]Config, version uint64) (sets.Set[string], error) {
 	next := &versionedHostMap{
 		m:       maps.NewReadonlyMap(raw),
 		version: version,
 	}
+	var changed sets.Set[string]
+	var curr *versionedHostMap
 
 	for {
-		if ctx.Err() != nil {
-			return ctx.Err()
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 
 		old := p.hosts.Load()
 		if old != nil && old.version >= version {
 			// Change has already been applied, or is outdated
-			return nil
+			return sets.NewSimpleSet[string](), nil
+		}
+
+		if curr != old {
+			changed = sets.NewSimpleSet[string]()
+			curr = old
+			seenHosts := sets.NewSimpleSet[string]()
+			curr.m.ForEach(func(host string, conf Config) {
+				seenHosts.Add(host)
+				newConf, exists := next.m.Get(host)
+				if !exists || !newConf.equal(conf) {
+					changed.Add(host)
+				}
+			})
+			next.m.ForEach(func(host string, conf Config) {
+				if seenHosts.Contains(host) {
+					return
+				}
+				changed.Add(host)
+			})
 		}
 
 		if p.hosts.CompareAndSwap(old, next) {
-			return nil
+			return changed, nil
 		}
 	}
+}
+
+// Determines whether two configs are equal. This is currently slightly
+// primitive, as it only checks for pointer equality with respect to the CA
+// certificate pools.
+func (c Config) equal(other Config) bool {
+	// TODO: improve to actually check the certificate contents.
+	return c.ServerName == other.ServerName && sets.Equal(c.SubjectAltNames, other.SubjectAltNames) && c.CAPool == other.CAPool
 }

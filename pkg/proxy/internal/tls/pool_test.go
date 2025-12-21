@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/sktylr/kubequic/internal/maps"
+	"github.com/sktylr/kubequic/internal/sets"
 )
 
 func TestConfigForHost(t *testing.T) {
@@ -68,9 +69,11 @@ func TestPoolCompareAndSwap(t *testing.T) {
 		name        string
 		initial     *versionedHostMap
 		nextVersion uint64
+		nextHosts   map[string]Config
 		ctx         func(context.Context) context.Context
 		wantErr     bool
 		wantVersion uint64
+		wantChanged sets.Set[string]
 	}{
 		{
 			name:        "nil base",
@@ -85,6 +88,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			nextVersion: 3,
 			wantErr:     false,
 			wantVersion: 3,
+			wantChanged: sets.NewSimpleSet[string](),
 		},
 		{
 			name:        "lower version",
@@ -92,13 +96,72 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			nextVersion: 1,
 			wantErr:     false,
 			wantVersion: 2,
+			wantChanged: sets.NewSimpleSet[string](),
 		},
 		{
-			name:        "higher version",
-			initial:     &versionedHostMap{version: 3},
+			name: "higher version",
+			initial: &versionedHostMap{
+				version: 3,
+				m: maps.NewReadonlyMap(map[string]Config{
+					"foo.bar": {ServerName: "foo.bar"},
+					"bar.baz": {ServerName: "bar.baz"},
+					"baz.qux": {SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")},
+				}),
+			},
+			nextHosts: map[string]Config{
+				"foo.bar": {ServerName: "foo.bar.baz"},
+				"bar.baz": {ServerName: "bar.baz"},
+				"baz.qux": {SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")},
+			},
 			nextVersion: 5,
 			wantErr:     false,
 			wantVersion: 5,
+			wantChanged: sets.NewSimpleSetOf("foo.bar"),
+		},
+		{
+			name: "included in changeset when deleted",
+			initial: &versionedHostMap{
+				version: 0,
+				m: maps.NewReadonlyMap(map[string]Config{
+					"foo.bar": {ServerName: "foo.bar"},
+				}),
+			},
+			nextHosts:   map[string]Config{},
+			nextVersion: 1,
+			wantErr:     false,
+			wantVersion: 1,
+			wantChanged: sets.NewSimpleSetOf("foo.bar"),
+		},
+		{
+			name: "included in changeset when created from empty",
+			initial: &versionedHostMap{
+				version: 0,
+				m:       maps.NewReadonlyMap(map[string]Config{}),
+			},
+			nextHosts: map[string]Config{
+				"foo.bar": {ServerName: "foo.bar"},
+			},
+			nextVersion: 1,
+			wantErr:     false,
+			wantVersion: 1,
+			wantChanged: sets.NewSimpleSetOf("foo.bar"),
+		},
+		{
+			name: "included in changeset when created from non-empty",
+			initial: &versionedHostMap{
+				version: 0,
+				m: maps.NewReadonlyMap(map[string]Config{
+					"foo.bar": {ServerName: "foo.bar"},
+				}),
+			},
+			nextHosts: map[string]Config{
+				"foo.bar": {ServerName: "foo.bar"},
+				"bar.baz": {ServerName: "bar.baz"},
+			},
+			nextVersion: 1,
+			wantErr:     false,
+			wantVersion: 1,
+			wantChanged: sets.NewSimpleSetOf("bar.baz"),
 		},
 		{
 			name:        "expired context",
@@ -117,15 +180,13 @@ func TestPoolCompareAndSwap(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := NewPool(nil)
 			pool.hosts.Store(tc.initial)
-			// We don't actually care about the contents of the map
-			nextHosts := map[string]Config{}
 
 			ctx := t.Context()
 			if tc.ctx != nil {
 				ctx = tc.ctx(ctx)
 			}
 
-			err := pool.CompareAndSwapHosts(ctx, nextHosts, tc.nextVersion)
+			changed, err := pool.CompareAndSwapHosts(ctx, tc.nextHosts, tc.nextVersion)
 
 			if (err != nil) != tc.wantErr {
 				t.Errorf(`err = %v, wanted? = %t`, err, tc.wantErr)
@@ -133,6 +194,9 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			version := pool.hosts.Load().version
 			if version != tc.wantVersion {
 				t.Errorf(`version = %d, wanted %d`, version, tc.wantVersion)
+			}
+			if !sets.Equal(changed, tc.wantChanged) {
+				t.Errorf(`changed = %+v, wanted %+v`, changed, tc.wantChanged)
 			}
 		})
 	}
