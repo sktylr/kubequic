@@ -39,21 +39,21 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			initial: map[namespacedName]TLSPolicy{
 				{Namespace: "default", Name: "svc1"}: {
 					Hostname:        "example.com",
-					SubjectAltNames: sets.NewConcurrentSetOf("a.example.com", "b.example.com"),
-					CACertificates:  sets.NewConcurrentSetOf(refA),
+					SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
+					CACertificates:  sets.NewSimpleSetOf(refA),
 				},
 			},
 			key: namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{
 				Hostname:        "example.com",
-				SubjectAltNames: sets.NewConcurrentSetOf("a.example.com", "b.example.com"),
-				CACertificates:  sets.NewConcurrentSetOf(refA),
+				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
+				CACertificates:  sets.NewSimpleSetOf(refA),
 			},
 			wantChanged: false,
 			wantFinalVal: TLSPolicy{
 				Hostname:        "example.com",
-				SubjectAltNames: sets.NewConcurrentSetOf("a.example.com", "b.example.com"),
-				CACertificates:  sets.NewConcurrentSetOf(refA),
+				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
+				CACertificates:  sets.NewSimpleSetOf(refA),
 			},
 		},
 		{
@@ -71,27 +71,27 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 		{
 			name: "subjectAltNames grows by 1 element",
 			initial: map[namespacedName]TLSPolicy{
-				{Namespace: "default", Name: "svc1"}: {SubjectAltNames: sets.NewConcurrentSetOf("a.example.com")},
+				{Namespace: "default", Name: "svc1"}: {SubjectAltNames: sets.NewSimpleSetOf("a.example.com")},
 			},
 			key: namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{
-				SubjectAltNames: sets.NewConcurrentSetOf("a.example.com", "b.example.com"),
+				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
 			},
 			wantChanged: true,
 			wantFinalVal: TLSPolicy{
-				SubjectAltNames: sets.NewConcurrentSetOf("a.example.com", "b.example.com"),
+				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
 			},
 		},
 		{
 			name: "CA certificates change changed",
 			initial: map[namespacedName]TLSPolicy{
-				{Namespace: "default", Name: "svc1"}: {CACertificates: sets.NewConcurrentSetOf(refA)},
+				{Namespace: "default", Name: "svc1"}: {CACertificates: sets.NewSimpleSetOf(refA)},
 			},
 			key:         namespacedName{Namespace: "default", Name: "svc1"},
-			newValue:    TLSPolicy{CACertificates: sets.NewConcurrentSetOf(refA, refB)},
+			newValue:    TLSPolicy{CACertificates: sets.NewSimpleSetOf(refA, refB)},
 			wantChanged: true,
 			wantFinalVal: TLSPolicy{
-				CACertificates: sets.NewConcurrentSetOf(refA, refB),
+				CACertificates: sets.NewSimpleSetOf(refA, refB),
 			},
 		},
 	}
