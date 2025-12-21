@@ -3,6 +3,7 @@ package tls
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"testing"
 
 	"github.com/sktylr/kubequic/internal/maps"
@@ -71,7 +72,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 		nextVersion uint64
 		nextHosts   map[string]Config
 		ctx         func(context.Context) context.Context
-		wantErr     bool
+		wantErr     error
 		wantVersion uint64
 		wantChanged sets.Set[string]
 	}{
@@ -79,24 +80,21 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name:        "nil base",
 			initial:     nil,
 			nextVersion: 1,
-			wantErr:     false,
 			wantVersion: 1,
 		},
 		{
 			name:        "same version",
 			initial:     &versionedHostMap{version: 3},
 			nextVersion: 3,
-			wantErr:     false,
 			wantVersion: 3,
-			wantChanged: sets.NewSimpleSet[string](),
+			wantErr:     ErrVersionAlreadyApplied,
 		},
 		{
 			name:        "lower version",
 			initial:     &versionedHostMap{version: 2},
 			nextVersion: 1,
-			wantErr:     false,
 			wantVersion: 2,
-			wantChanged: sets.NewSimpleSet[string](),
+			wantErr:     ErrVersionAlreadyApplied,
 		},
 		{
 			name: "higher version",
@@ -114,7 +112,6 @@ func TestPoolCompareAndSwap(t *testing.T) {
 				"baz.qux": {SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")},
 			},
 			nextVersion: 5,
-			wantErr:     false,
 			wantVersion: 5,
 			wantChanged: sets.NewSimpleSetOf("foo.bar"),
 		},
@@ -128,7 +125,6 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			},
 			nextHosts:   map[string]Config{},
 			nextVersion: 1,
-			wantErr:     false,
 			wantVersion: 1,
 			wantChanged: sets.NewSimpleSetOf("foo.bar"),
 		},
@@ -142,7 +138,6 @@ func TestPoolCompareAndSwap(t *testing.T) {
 				"foo.bar": {ServerName: "foo.bar"},
 			},
 			nextVersion: 1,
-			wantErr:     false,
 			wantVersion: 1,
 			wantChanged: sets.NewSimpleSetOf("foo.bar"),
 		},
@@ -159,7 +154,6 @@ func TestPoolCompareAndSwap(t *testing.T) {
 				"bar.baz": {ServerName: "bar.baz"},
 			},
 			nextVersion: 1,
-			wantErr:     false,
 			wantVersion: 1,
 			wantChanged: sets.NewSimpleSetOf("bar.baz"),
 		},
@@ -172,7 +166,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 				defer cancel()
 				return next
 			},
-			wantErr: true,
+			wantErr: context.Canceled,
 		},
 	}
 
@@ -188,9 +182,17 @@ func TestPoolCompareAndSwap(t *testing.T) {
 
 			changed, err := pool.CompareAndSwapHosts(ctx, tc.nextHosts, tc.nextVersion)
 
-			if (err != nil) != tc.wantErr {
-				t.Errorf(`err = %v, wanted? = %t`, err, tc.wantErr)
+			if err != nil {
+				if tc.wantErr == nil {
+					t.Fatalf(`got error = %v when not expected`, err)
+				}
+				if !errors.Is(err, tc.wantErr) {
+					t.Errorf("err = %v, wanted %v", err, tc.wantErr)
+				}
+			} else if tc.wantErr != nil {
+				t.Fatal("expected error, got none")
 			}
+
 			version := pool.hosts.Load().version
 			if version != tc.wantVersion {
 				t.Errorf(`version = %d, wanted %d`, version, tc.wantVersion)
