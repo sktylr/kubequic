@@ -81,7 +81,7 @@ func (t *Transport) Close() error {
 // greater than the current version the pool has, and will terminate if the
 // context supplied is cancelled.
 func (t *Transport) UpsertTLSPool(ctx context.Context, pool map[string]tls.Config, version uint64) error {
-	if err := t.tls.CompareAndSwapHosts(ctx, pool, version); err != nil {
+	if _, err := t.tls.CompareAndSwapHosts(ctx, pool, version); err != nil {
 		return err
 	}
 
