@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	stdtls "crypto/tls"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -101,7 +102,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 		input                map[string]tls.Config
 		version              uint64
 		ctx                  func(context.Context) context.Context
-		wantErr              bool
+		wantErr              error
 		wantCachedTransports []string
 	}{
 		{
@@ -169,7 +170,29 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 				defer cancel()
 				return next
 			},
-			wantErr: true,
+			wantErr: context.Canceled,
+		},
+		{
+			name: "requested version less than currently applied version",
+			setup: func(t *testing.T, tr *Transport) {
+				t.Helper()
+				simpleSetup(t, tr, []string{"foo.bar", "bar.baz"})
+			},
+			input:                map[string]tls.Config{},
+			version:              0,
+			wantCachedTransports: []string{"foo.bar", "bar.baz"},
+			wantErr:              tls.ErrVersionAlreadyApplied,
+		},
+		{
+			name: "requested version equal to currently applied version",
+			setup: func(t *testing.T, tr *Transport) {
+				t.Helper()
+				simpleSetup(t, tr, []string{"foo.bar", "bar.baz"})
+			},
+			input:                map[string]tls.Config{},
+			version:              1,
+			wantCachedTransports: []string{"foo.bar", "bar.baz"},
+			wantErr:              tls.ErrVersionAlreadyApplied,
 		},
 	}
 
@@ -187,11 +210,18 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 
 			err := tr.UpsertTLSPool(ctx, tc.input, tc.version)
 
-			if (err != nil) != tc.wantErr {
-				t.Errorf(`err = %v, wanted?= %t`, err, tc.wantErr)
+			if err != nil {
+				if tc.wantErr == nil {
+					t.Fatalf(`got error = %v when not expected`, err)
+				}
+				if !errors.Is(err, tc.wantErr) {
+					t.Errorf("err = %v, wanted %v", err, tc.wantErr)
+				}
+			} else if tc.wantErr != nil {
+				t.Fatal("expected error, got none")
 			}
 
-			if !tc.wantErr {
+			if tc.wantErr != nil {
 				for host := range tc.input {
 					_, isCustom := tr.tls.ConfigForHost(host)
 					// The fact a custom TLS config is used here is used as a
