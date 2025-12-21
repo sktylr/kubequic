@@ -81,16 +81,23 @@ func (t *Transport) Close() error {
 // greater than the current version the pool has, and will terminate if the
 // context supplied is cancelled.
 func (t *Transport) UpsertTLSPool(ctx context.Context, pool map[string]tls.Config, version uint64) error {
-	if _, err := t.tls.CompareAndSwapHosts(ctx, pool, version); err != nil {
+	changed, err := t.tls.CompareAndSwapHosts(ctx, pool, version)
+	if err != nil {
 		return err
+	}
+
+	if changed.Size() == 0 {
+		return nil
 	}
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	// TODO: this is currently a memory leak point, since we don't properly close the transports. Instead, they should be closed once they have completed all in-flight requests.
-	// TODO: ideally we would only remove clients whose TLS config has actually changed.
 	// TODO: this also has an inefficiency where we delete the transports if an older version is applied (e.g. if the TLS Pool rejects the change due to the version already being applied, we receive that as a nil error, which we then use to drop the transports)
-	t.transports = make(map[string]CloseableTransport, len(t.transports))
+	// TODO: see if we should swap to an atomic pointer here or similar, there is a possibility (e.g. the cluster wide CA certs are rotated) that ~all of the transports need to be deleted which might become expensive to perform over a single mutex lock.
+	changed.ForEach(func(host string) {
+		delete(t.transports, host)
+	})
 
 	return nil
 }

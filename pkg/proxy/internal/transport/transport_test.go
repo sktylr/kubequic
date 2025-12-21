@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quic-go/quic-go/http3"
+
+	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
 
@@ -76,12 +79,30 @@ func TestTransport_transportForRequest(t *testing.T) {
 }
 
 func TestTransportUpsertTLSPool(t *testing.T) {
+	simpleSetup := func(t *testing.T, tr *Transport, hosts []string) {
+		t.Helper()
+		toStore := make(map[string]tls.Config, len(hosts))
+		for _, host := range hosts {
+			toStore[host] = tls.Config{ServerName: host}
+		}
+		if _, err := tr.tls.CompareAndSwapHosts(t.Context(), toStore, 1); err != nil {
+			t.Fatalf("error while setting up store: %+v", err)
+		}
+		tr.mu.Lock()
+		for _, host := range hosts {
+			tr.transports[host] = &http3.Transport{}
+		}
+		tr.mu.Unlock()
+	}
+
 	tests := []struct {
-		name    string
-		input   map[string]tls.Config
-		version uint64
-		ctx     func(context.Context) context.Context
-		wantErr bool
+		name                 string
+		setup                func(*testing.T, *Transport)
+		input                map[string]tls.Config
+		version              uint64
+		ctx                  func(context.Context) context.Context
+		wantErr              bool
+		wantCachedTransports []string
 	}{
 		{
 			name: "empty starting pool",
@@ -89,6 +110,57 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 				"foo.bar": {ServerName: "foo.bar"},
 			},
 			version: 1,
+		},
+		{
+			name: "no changes for non-empty starting pool",
+			setup: func(t *testing.T, tr *Transport) {
+				t.Helper()
+				simpleSetup(t, tr, []string{"foo.bar", "bar.baz"})
+			},
+			input: map[string]tls.Config{
+				"foo.bar": {ServerName: "foo.bar"},
+				"bar.baz": {ServerName: "bar.baz"},
+			},
+			version:              2,
+			wantCachedTransports: []string{"foo.bar", "bar.baz"},
+		},
+		{
+			name: "populated starting pool, all deleted",
+			setup: func(t *testing.T, tr *Transport) {
+				t.Helper()
+				simpleSetup(t, tr, []string{"baz", "bar"})
+			},
+			input: map[string]tls.Config{
+				"foo.bar": {ServerName: "foo.bar"},
+			},
+			version:              2,
+			wantCachedTransports: []string{},
+		},
+		{
+			name: "populated starting pool, 1 mutated",
+			setup: func(t *testing.T, tr *Transport) {
+				t.Helper()
+				simpleSetup(t, tr, []string{"foo.bar", "bar.baz"})
+			},
+			input: map[string]tls.Config{
+				"foo.bar": {ServerName: "foo.bar"},
+				"bar.baz": {ServerName: "bar.baz", SubjectAltNames: sets.NewSimpleSetOf("bar.baz", "bar.baz.local")},
+			},
+			version:              2,
+			wantCachedTransports: []string{"foo.bar"},
+		},
+		{
+			name: "populated starting pool, none mutated",
+			setup: func(t *testing.T, tr *Transport) {
+				t.Helper()
+				simpleSetup(t, tr, []string{"foo.bar", "bar.baz"})
+			},
+			input: map[string]tls.Config{
+				"foo.bar": {ServerName: "foo.bar"},
+				"bar.baz": {ServerName: "bar.baz"},
+			},
+			version:              2,
+			wantCachedTransports: []string{"foo.bar", "bar.baz"},
 		},
 		{
 			name: "cancelled context",
@@ -104,14 +176,14 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			tr := NewTransport(&stdtls.Config{})
+			if tc.setup != nil {
+				tc.setup(t, tr)
+			}
 
 			ctx := t.Context()
 			if tc.ctx != nil {
 				ctx = tc.ctx(ctx)
 			}
-			tr.mu.RLock()
-			originalSize := len(tr.transports)
-			tr.mu.RUnlock()
 
 			err := tr.UpsertTLSPool(ctx, tc.input, tc.version)
 
@@ -131,13 +203,14 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 				}
 			}
 
-			wantSize := originalSize
-			if tc.wantErr {
-				wantSize = 0
-			}
 			tr.mu.Lock()
-			if len(tr.transports) != originalSize {
-				t.Errorf(`expected transports to have size %d, had size %d. %v`, wantSize, len(tr.transports), tr.transports)
+			if len(tr.transports) != len(tc.wantCachedTransports) {
+				t.Errorf(`expected transports to have size %d, had size %d. %v`, len(tc.wantCachedTransports), len(tr.transports), tr.transports)
+			}
+			for _, host := range tc.wantCachedTransports {
+				if _, exists := tr.transports[host]; !exists {
+					t.Errorf(`expected host [%s] to still be cached`, host)
+				}
 			}
 			tr.mu.Unlock()
 		})
