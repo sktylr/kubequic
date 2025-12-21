@@ -43,12 +43,15 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
+	usingSystem := tlsPol.Spec.Validation.WellKnownCACertificates != nil &&
+		*(tlsPol.Spec.Validation.WellKnownCACertificates) == gwv1.WellKnownCACertificatesSystem
 	tlsRef := tls.TLSPolicy{
-		CreatedAt:       tlsPol.CreationTimestamp.Time,
-		TargetRefs:      sets.NewSimpleSet[tls.TargetRef](),
-		CACertificates:  sets.NewSimpleSet[tls.CACertificateRef](),
-		SubjectAltNames: sets.NewSimpleSet[string](),
-		Hostname:        string(tlsPol.Spec.Validation.Hostname),
+		CreatedAt:             tlsPol.CreationTimestamp.Time,
+		TargetRefs:            sets.NewSimpleSet[tls.TargetRef](),
+		CACertificates:        sets.NewSimpleSet[tls.CACertificateRef](),
+		UseSystemCertificates: usingSystem,
+		SubjectAltNames:       sets.NewSimpleSet[string](),
+		Hostname:              string(tlsPol.Spec.Validation.Hostname),
 	}
 
 	// Target refs are currently restricted to only 1, however we can support
@@ -65,13 +68,15 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		})
 	}
 
-	for _, caCertRef := range tlsPol.Spec.Validation.CACertificateRefs {
-		tlsRef.CACertificates.Add(tls.CACertificateRef{
-			Namespace: tlsPol.Namespace,
-			Name:      string(caCertRef.Name),
-			Kind:      string(caCertRef.Kind),
-			Group:     string(caCertRef.Group),
-		})
+	if !usingSystem {
+		for _, caCertRef := range tlsPol.Spec.Validation.CACertificateRefs {
+			tlsRef.CACertificates.Add(tls.CACertificateRef{
+				Namespace: tlsPol.Namespace,
+				Name:      string(caCertRef.Name),
+				Kind:      string(caCertRef.Kind),
+				Group:     string(caCertRef.Group),
+			})
+		}
 	}
 
 	for _, san := range tlsPol.Spec.Validation.SubjectAltNames {

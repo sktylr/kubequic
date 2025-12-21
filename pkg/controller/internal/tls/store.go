@@ -33,6 +33,9 @@ type TLSPolicy struct {
 	// empty, we assume that the service should use the system CA to verify its
 	// identity, since TLS will be needed in any case.
 	CACertificates sets.Set[CACertificateRef]
+	// Determines whether the TLS policy should be based on the system CA
+	// certificates, or should start from an empty slate.
+	UseSystemCertificates bool
 	// The Server Name Indication (SNI) the Gateway should use when connecting
 	// to the backend. Where no SubjectAltNames are provided, this must also
 	// match the name of the server within the certificate presented by the
