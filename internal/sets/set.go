@@ -14,6 +14,11 @@ type Set[T comparable] interface {
 	// called multiple times with no ill-effect
 	Remove(T)
 
+	// ToSlice converts the set into a slice. The order of appearance in the
+	// slice will not necessarily match the order of insertion, but each
+	// element in the set will appear exactly once in the slice.
+	ToSlice() []T
+
 	// Size returns the total number of elements currently in the set.
 	Size() uint
 
