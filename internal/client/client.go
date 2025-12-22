@@ -1,0 +1,33 @@
+package client
+
+import "context"
+
+// Client defines the interface the control plane should use to push updates to
+// the data plane.
+type Client interface {
+	// UpsertTLSPool instructs the data plane to atomically swap the provided
+	// TLS configuration for the cluster's backend services to the provided TLS
+	// configuration.
+	UpsertTLSPool(context.Context, UpsertTLSPoolRequest) (UpsertTLSPoolResponse, error)
+}
+
+type UpsertTLSPoolRequest struct {
+	CertificatesByBackend []BackendTLS `json:"certificates_by_backend"`
+	Version               uint64       `json:"version"`
+}
+
+type UpsertTLSPoolResponse struct {
+	Success bool `json:"success"`
+}
+
+type BackendTLS struct {
+	Name                  string                  `json:"name"`
+	Namespace             string                  `json:"namespace"`
+	Port                  uint16                  `json:"port"`
+	Certificates          []BackendTLSCertificate `json:"certificates"`
+	UseSystemCertificates bool                    `json:"use_system_certificates"`
+	ServerName            string                  `json:"server_name"`
+	SubjectAltNames       []string                `json:"subject_alt_names"`
+}
+
+type BackendTLSCertificate []byte
