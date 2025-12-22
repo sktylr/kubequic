@@ -30,7 +30,8 @@ func NewInMemoryClient(r inMemoryReceiver) Client {
 
 func (c *inMemoryClient) UpsertTLSPool(ctx context.Context, req UpsertTLSPoolRequest) (UpsertTLSPoolResponse, error) {
 	if err := c.r.UpsertTLSPool(ctx, req); err != nil {
-		return UpsertTLSPoolResponse{Success: false}, fmt.Errorf("%w: UpsertTLSPool: %v", ErrInMemoryClientFailure, err)
+		err = fmt.Errorf("UpsertTLSPool: %w", err)
+		return UpsertTLSPoolResponse{Success: false}, errors.Join(ErrInMemoryClientFailure, err)
 	}
 
 	return UpsertTLSPoolResponse{Success: true}, nil
