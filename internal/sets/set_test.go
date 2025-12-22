@@ -338,3 +338,57 @@ func TestSetSize(t *testing.T) {
 		})
 	}
 }
+
+func TestSetToSlice(t *testing.T) {
+	for _, impl := range implementations[int]() {
+		t.Run(impl.name, func(t *testing.T) {
+			tests := []struct {
+				name string
+				set  Set[int]
+				want []int
+			}{
+				{
+					name: "empty",
+					set:  impl.newEmpty(),
+					want: []int{},
+				},
+				{
+					name: "singleton",
+					set:  impl.newOf(1),
+					want: []int{1},
+				},
+				{
+					name: "duplicates",
+					set:  impl.newOf(1, 1, 1),
+					want: []int{1},
+				},
+				{
+					name: "multiple unique elements",
+					set:  impl.newOf(1, 2, 3),
+					want: []int{1, 2, 3},
+				},
+				{
+					name: "contains deletions",
+					set: func() Set[int] {
+						s := impl.newOf(1, 2, 3)
+						s.Remove(2)
+						return s
+					}(),
+					want: []int{1, 3},
+				},
+			}
+
+			for _, tc := range tests {
+				t.Run(tc.name, func(t *testing.T) {
+					got := tc.set.ToSlice()
+
+					slices.Sort(got)
+					slices.Sort(tc.want)
+					if !slices.Equal(got, tc.want) {
+						t.Fatalf("got %+v, wanted %+v", got, tc.want)
+					}
+				})
+			}
+		})
+	}
+}

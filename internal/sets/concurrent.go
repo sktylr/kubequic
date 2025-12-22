@@ -48,6 +48,12 @@ func (s *concurrentSet[T]) Remove(t T) {
 	s.s.Remove(t)
 }
 
+func (s *concurrentSet[T]) ToSlice() []T {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.s.ToSlice()
+}
+
 func (s *concurrentSet[T]) ForEach(fn func(T)) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

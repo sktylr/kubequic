@@ -32,6 +32,14 @@ func (s *simpleSet[T]) Remove(t T) {
 	delete(s.m, t)
 }
 
+func (s *simpleSet[T]) ToSlice() []T {
+	res := make([]T, 0, len(s.m))
+	s.ForEach(func(t T) {
+		res = append(res, t)
+	})
+	return res
+}
+
 func (s *simpleSet[T]) ForEach(fn func(T)) {
 	for k := range s.m {
 		fn(k)
