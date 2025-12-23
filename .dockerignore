@@ -22,3 +22,8 @@ docker
 
 ### Coverage reports
 coverage
+
+### Tests
+**/*_test.go
+**/testdata/**
+**/testutil/**
