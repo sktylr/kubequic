@@ -100,6 +100,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := &MockAdapter{}
 			manager := &Manager{adapter: adapter, store: newTLSStore()}
+			manager.version.Store(0)
 
 			manager.store.mu.Lock()
 			maps.Copy(manager.store.policies, tc.initial)
@@ -110,6 +111,12 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			callbackInvoked := adapter.OnBackendChangeCalled == 1
 			if callbackInvoked != tc.wantChanged {
 				t.Fatalf("UpsertBackend callback invoked = %v, want %v", callbackInvoked, tc.wantChanged)
+			}
+			version := manager.version.Load()
+			if tc.wantChanged && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantChanged && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
 			}
 
 			manager.store.mu.RLock()
@@ -170,6 +177,7 @@ func TestManagerDeleteBackendPolicy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := &MockAdapter{}
 			manager := tc.initial(adapter)
+			manager.version.Store(0)
 			store := manager.store
 			callsBefore := adapter.OnBackendChangeCalled
 
@@ -178,6 +186,12 @@ func TestManagerDeleteBackendPolicy(t *testing.T) {
 			changed := adapter.OnBackendChangeCalled == callsBefore+1
 			if changed != tc.wantDeletion {
 				t.Errorf(`DeleteBackend(%s, %s) = %t, wanted %t`, tc.key.Namespace, tc.key.Name, changed, tc.wantDeletion)
+			}
+			version := manager.version.Load()
+			if tc.wantDeletion && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantDeletion && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
 			}
 
 			store.mu.RLock()
