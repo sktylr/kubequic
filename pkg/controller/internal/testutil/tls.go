@@ -1,0 +1,55 @@
+package testutil
+
+import "github.com/sktylr/kubequic/pkg/controller/internal/tls"
+
+type FakeTLSManager struct {
+	UpsertBackendCalls        []UpsertBackendPolicyArgs
+	DeleteBackendCalls        []DeleteBackendPolicyArgs
+	IsWatchedCertificateCalls []tls.CACertificateRef
+}
+
+type UpsertBackendPolicyArgs struct {
+	DeleteBackendPolicyArgs
+	Policy tls.TLSPolicy
+}
+
+type DeleteBackendPolicyArgs struct {
+	Namespace string
+	Name      string
+}
+
+// NewFakeTLSManager provides an implementation of [tls.Manager] that can be
+// used in unit tests. It exposes the arguments made in function calls in the
+// order they were made. It is not natively thread-safe so should be used
+// within caution in parallel tests.
+func NewFakeTLSManager() tls.Manager {
+	return &FakeTLSManager{
+		UpsertBackendCalls:        make([]UpsertBackendPolicyArgs, 0),
+		DeleteBackendCalls:        make([]DeleteBackendPolicyArgs, 0),
+		IsWatchedCertificateCalls: make([]tls.CACertificateRef, 0),
+	}
+}
+
+func (m *FakeTLSManager) UpsertBackendPolicy(ns, name string, pol tls.TLSPolicy) {
+	args := UpsertBackendPolicyArgs{
+		DeleteBackendPolicyArgs: DeleteBackendPolicyArgs{
+			Namespace: ns,
+			Name:      name,
+		},
+		Policy: pol,
+	}
+	m.UpsertBackendCalls = append(m.UpsertBackendCalls, args)
+}
+
+func (m *FakeTLSManager) DeleteBackendPolicy(ns, name string) {
+	args := DeleteBackendPolicyArgs{
+		Namespace: ns,
+		Name:      name,
+	}
+	m.DeleteBackendCalls = append(m.DeleteBackendCalls, args)
+}
+
+func (m *FakeTLSManager) IsWatchedCertificateRef(ref tls.CACertificateRef) bool {
+	m.IsWatchedCertificateCalls = append(m.IsWatchedCertificateCalls, ref)
+	return false
+}
