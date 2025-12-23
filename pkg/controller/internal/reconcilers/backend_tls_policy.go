@@ -21,10 +21,10 @@ var ErrBackendTLSPolicyReconcilerFailed = errors.New("backend tls policy reconci
 type BackendTLSPolicyReconciler struct {
 	c      client.Client
 	log    logr.Logger
-	tlsMgr *tls.Manager
+	tlsMgr tls.Manager
 }
 
-func NewBackendTLSPolicyReconciler(client client.Client, log logr.Logger, tlsMgr *tls.Manager) *BackendTLSPolicyReconciler {
+func NewBackendTLSPolicyReconciler(client client.Client, log logr.Logger, tlsMgr tls.Manager) *BackendTLSPolicyReconciler {
 	return &BackendTLSPolicyReconciler{c: client, log: log, tlsMgr: tlsMgr}
 }
 

@@ -17,9 +17,22 @@ type Adapter interface {
 	OnBackendChange()
 }
 
+type Manager interface {
+	// UpsertBackendPolicy atomically inserts or replaces the backend under the
+	// given namespace and string, invoking necessary callbacks if the contents
+	// did not exist or were different.
+	UpsertBackendPolicy(ns, name string, tls TLSPolicy)
+	// DeleteBackendPolicy atomically deletes a backend's entry in the store,
+	// invoking necessary callbacks if the object existed within the store.
+	DeleteBackendPolicy(ns, name string)
+	// IsWatchedCertificateRef indicates whether the given certificate ref is
+	// being tracked by the manager.
+	IsWatchedCertificateRef(ref CACertificateRef) bool
+}
+
 // A Manager tracks the state of TLS within the cluster, including tracking CA
 // certs and their association with the signing of service certs.
-type Manager struct {
+type manager struct {
 	log     logr.Logger
 	client  client.Client
 	store   *tlsStore
@@ -28,8 +41,8 @@ type Manager struct {
 }
 
 // NewTLSManager instantiates a new [Manager].
-func NewTLSManager(c client.Client, log logr.Logger, adapter Adapter) *Manager {
-	m := &Manager{client: c, log: log, store: newTLSStore(), adapter: adapter}
+func NewTLSManager(c client.Client, log logr.Logger, adapter Adapter) Manager {
+	m := &manager{client: c, log: log, store: newTLSStore(), adapter: adapter}
 	// We initialise the version with the current unix timestamp to avoid the
 	// version going backwards in case of process restarts. There is a slim
 	// chance due to clock skew that this could actually go backwards however
@@ -40,18 +53,13 @@ func NewTLSManager(c client.Client, log logr.Logger, adapter Adapter) *Manager {
 	return m
 }
 
-// UpsertBackendPolicy atomically inserts or replaces the backend under the
-// given namespace and string, invoking necessary callbacks if the contents did
-// not exist or were different.
-func (m *Manager) UpsertBackendPolicy(ns, name string, tls TLSPolicy) {
+func (m *manager) UpsertBackendPolicy(ns, name string, tls TLSPolicy) {
 	if m.store.UpsertBackendPolicy(ns, name, tls) {
 		m.onBackendChange()
 	}
 }
 
-// DeleteBackendPolicy atomically deletes a backend's entry in the store,
-// invoking necessary callbacks if the object existed within the store.
-func (m *Manager) DeleteBackendPolicy(ns, name string) {
+func (m *manager) DeleteBackendPolicy(ns, name string) {
 	_, didDelete := m.store.DeleteBackendPolicy(ns, name)
 	if !didDelete {
 		return
@@ -59,9 +67,7 @@ func (m *Manager) DeleteBackendPolicy(ns, name string) {
 	m.onBackendChange()
 }
 
-// IsWatchedCertificateRef indicates whether the given certificate ref is being
-// tracked by the manager.
-func (m *Manager) IsWatchedCertificateRef(ref CACertificateRef) bool {
+func (m *manager) IsWatchedCertificateRef(ref CACertificateRef) bool {
 	return m.store.IsWatchedCertificateRef(ref)
 }
 
@@ -69,7 +75,7 @@ func (m *Manager) IsWatchedCertificateRef(ref CACertificateRef) bool {
 // [Adapter.OnBackendChange] callback. The adapter will receive at least the
 // current version, though it may be incremented across multiple go-routines in
 // the meantime before it processes it.
-func (m *Manager) onBackendChange() {
+func (m *manager) onBackendChange() {
 	m.version.Add(1)
 	m.adapter.OnBackendChange()
 }

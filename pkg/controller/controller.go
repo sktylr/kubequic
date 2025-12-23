@@ -24,7 +24,7 @@ var ErrControllerConfigurationFailed = errors.New("controller configuration fail
 type Controller struct {
 	log    logr.Logger
 	mgr    ctrl.Manager
-	tlsMgr *tls.Manager
+	tlsMgr tls.Manager
 }
 
 func newScheme() *runtime.Scheme {
