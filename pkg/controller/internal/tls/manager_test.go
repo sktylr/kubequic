@@ -99,7 +99,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := &MockAdapter{}
-			manager := &Manager{adapter: adapter, store: newTLSStore()}
+			manager := &manager{adapter: adapter, store: newTLSStore()}
 			manager.version.Store(0)
 
 			manager.store.mu.Lock()
@@ -139,35 +139,35 @@ func TestManagerDeleteBackendPolicy(t *testing.T) {
 	tests := []struct {
 		name         string
 		key          namespacedName
-		initial      func(m *MockAdapter) *Manager
+		initial      func(m *MockAdapter) *manager
 		wantDeletion bool
 	}{
 		{
 			name: "empty store",
 			key:  namespacedName{Namespace: "ns", Name: "foo"},
-			initial: func(m *MockAdapter) *Manager {
-				return &Manager{adapter: m, store: newTLSStore()}
+			initial: func(m *MockAdapter) *manager {
+				return &manager{adapter: m, store: newTLSStore()}
 			},
 			wantDeletion: false,
 		},
 		{
 			name: "element already deleted",
 			key:  namespacedName{Namespace: "ns", Name: "foo"},
-			initial: func(m *MockAdapter) *Manager {
+			initial: func(m *MockAdapter) *manager {
 				s := newTLSStore()
 				s.UpsertBackendPolicy("ns", "foo", TLSPolicy{})
 				s.DeleteBackendPolicy("ns", "foo")
-				return &Manager{adapter: m, store: s}
+				return &manager{adapter: m, store: s}
 			},
 			wantDeletion: false,
 		},
 		{
 			name: "element successfully deleted",
 			key:  namespacedName{Namespace: "ns", Name: "foo"},
-			initial: func(m *MockAdapter) *Manager {
+			initial: func(m *MockAdapter) *manager {
 				s := newTLSStore()
 				s.UpsertBackendPolicy("ns", "foo", TLSPolicy{})
-				return &Manager{adapter: m, store: s}
+				return &manager{adapter: m, store: s}
 			},
 			wantDeletion: true,
 		},
@@ -253,7 +253,7 @@ func TestManagerIsWatchedCertificateRef(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			manager := &Manager{adapter: &MockAdapter{}, store: newTLSStore()}
+			manager := &manager{adapter: &MockAdapter{}, store: newTLSStore()}
 			manager.store.mu.Lock()
 			maps.Copy(manager.store.certs, tc.state)
 			manager.store.mu.Unlock()
