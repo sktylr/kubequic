@@ -74,6 +74,8 @@ func (s *concurrentSet[T]) equal(other *concurrentSet[T]) bool {
 	// b.Equal(a) in go-routine 2. Using their deterministic memory address
 	// avoids deadlocks.
 	first, second := s, other
+	// #nosec G103 - this is needed to deterministically decide on the order of
+	// locking.
 	if uintptr(unsafe.Pointer(second)) < uintptr(unsafe.Pointer(first)) {
 		first, second = second, first
 	}
