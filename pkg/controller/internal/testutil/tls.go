@@ -3,10 +3,11 @@ package testutil
 import "github.com/sktylr/kubequic/pkg/controller/internal/tls"
 
 type FakeTLSManager struct {
-	UpsertBackendCalls        []UpsertBackendPolicyArgs
-	DeleteBackendCalls        []DeleteBackendPolicyArgs
-	IsWatchedCertificateCalls []tls.CACertificateRef
-	UpsertCertificateCalls    []UpsertCertificateArgs
+	UpsertBackendCalls            []UpsertBackendPolicyArgs
+	DeleteBackendCalls            []DeleteBackendPolicyArgs
+	IsWatchedCertificateCalls     []tls.CACertificateRef
+	IsWatchedCertificateResponses []bool
+	UpsertCertificateCalls        []UpsertCertificateArgs
 }
 
 type UpsertBackendPolicyArgs struct {
@@ -30,10 +31,11 @@ type UpsertCertificateArgs struct {
 // within caution in parallel tests.
 func NewFakeTLSManager() tls.Manager {
 	return &FakeTLSManager{
-		UpsertBackendCalls:        make([]UpsertBackendPolicyArgs, 0),
-		DeleteBackendCalls:        make([]DeleteBackendPolicyArgs, 0),
-		IsWatchedCertificateCalls: make([]tls.CACertificateRef, 0),
-		UpsertCertificateCalls:    make([]UpsertCertificateArgs, 0),
+		UpsertBackendCalls:            make([]UpsertBackendPolicyArgs, 0),
+		DeleteBackendCalls:            make([]DeleteBackendPolicyArgs, 0),
+		IsWatchedCertificateCalls:     make([]tls.CACertificateRef, 0),
+		IsWatchedCertificateResponses: make([]bool, 0),
+		UpsertCertificateCalls:        make([]UpsertCertificateArgs, 0),
 	}
 }
 
@@ -58,7 +60,13 @@ func (m *FakeTLSManager) DeleteBackendPolicy(ns, name string) {
 
 func (m *FakeTLSManager) IsWatchedCertificateRef(ref tls.CACertificateRef) bool {
 	m.IsWatchedCertificateCalls = append(m.IsWatchedCertificateCalls, ref)
-	return false
+	if len(m.IsWatchedCertificateResponses) == 0 {
+		return false
+	}
+
+	next := m.IsWatchedCertificateResponses[0]
+	m.IsWatchedCertificateResponses = m.IsWatchedCertificateResponses[1:]
+	return next
 }
 
 func (m *FakeTLSManager) UpsertCertificate(ref tls.CACertificateRef, raw []byte) {
