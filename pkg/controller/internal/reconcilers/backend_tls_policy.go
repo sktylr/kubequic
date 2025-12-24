@@ -39,7 +39,11 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	l.Info("Reconciling BackendTLSPolicy object...")
 	if err := r.c.Get(ctx, req.NamespacedName, &tlsPol); err != nil {
 		l.Error(err, "unable to fetch BackendTLSPolicy")
-		// TODO: need to properly handle deletions here
+		if err = client.IgnoreNotFound(err); err != nil {
+			return ctrl.Result{}, nil
+		}
+		l.Info("deleting BackendTLSPolicy")
+		r.tlsMgr.DeleteBackendPolicy(req.Namespace, req.Name)
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
