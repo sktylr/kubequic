@@ -1,6 +1,7 @@
 package tls
 
 import (
+	"strings"
 	"time"
 
 	"github.com/sktylr/kubequic/internal/sets"
@@ -54,4 +55,26 @@ type ref struct {
 	Name      string
 	Kind      string
 	Group     string
+}
+
+// policyHasGreaterPrecedence determines whether the first policy ("a") has
+// strictly greater precedence than the second policy ("b"). This is done per
+// the GEP-1897 guidelines (https://gateway-api.sigs.k8s.io/geps/gep-1897/#api)
+// and first compares the creation timestamp of the policies. If "a" has a
+// creation timestamp strictly less than "b", then "a" has greater precedence
+// than "b". If both creation timestamps are the same, we then compare the
+// policies' names. "a" must have a name that appears before "b" when sorted
+// lexicographically.
+func policyHasGreaterPrecedence(nameA string, polA TLSPolicy, nameB string, polB TLSPolicy) bool {
+	if polA.CreatedAt.Before(polB.CreatedAt) {
+		return true
+	}
+	if polA.CreatedAt.After(polB.CreatedAt) {
+		return false
+	}
+	// Kubernetes enforces lower-case object names conforming to DNS-1123
+	// (https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#dns-subdomain-names),
+	// so both nameA and nameB should be lowercase already. However, we ensure
+	// they are before comparing to be safe.
+	return strings.ToLower(nameA) < strings.ToLower(nameB)
 }
