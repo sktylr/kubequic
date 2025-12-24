@@ -223,7 +223,7 @@ func TestStoreDeleteBackendPolicy(t *testing.T) {
 func TestStoreIsWatchedCertificateRef(t *testing.T) {
 	tests := []struct {
 		name  string
-		state map[CACertificateRef]*Certificate
+		state map[CACertificateRef]Certificate
 		ref   CACertificateRef
 		want  bool
 	}{
@@ -234,7 +234,7 @@ func TestStoreIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "single element in cert store, matches",
-			state: map[CACertificateRef]*Certificate{
+			state: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
 			},
 			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
@@ -242,7 +242,7 @@ func TestStoreIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "single element in cert store, no match",
-			state: map[CACertificateRef]*Certificate{
+			state: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
 			},
 			ref:  CACertificateRef{Namespace: "default", Name: "other-secret", Kind: "Secret"},
@@ -250,7 +250,7 @@ func TestStoreIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "multiple elements in cert store, matches",
-			state: map[CACertificateRef]*Certificate{
+			state: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
 				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
 			},
@@ -259,7 +259,7 @@ func TestStoreIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "multiple elements in cert store, no match",
-			state: map[CACertificateRef]*Certificate{
+			state: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
 				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
 			},
@@ -284,49 +284,60 @@ func TestStoreIsWatchedCertificateRef(t *testing.T) {
 	}
 }
 
-func TestStoreGetOrCreateCertificate(t *testing.T) {
+func TestStoreUpsertCertificate(t *testing.T) {
 	tests := []struct {
-		name         string
-		initial      map[CACertificateRef]*Certificate
-		wantCreated  bool
-		wantContents []byte
+		name        string
+		initial     map[CACertificateRef]Certificate
+		raw         []byte
+		wantChanged bool
 	}{
 		{
 			name:        "empty store",
-			initial:     map[CACertificateRef]*Certificate{},
-			wantCreated: true,
+			raw:         []byte("hello"),
+			initial:     map[CACertificateRef]Certificate{},
+			wantChanged: true,
 		},
 		{
 			name: "single element, match",
-			initial: map[CACertificateRef]*Certificate{
+			raw:  []byte("hello"),
+			initial: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}: {raw: []byte("hello")},
 			},
-			wantCreated:  false,
-			wantContents: []byte("hello"),
+			wantChanged: false,
 		},
 		{
 			name: "single element, no match",
-			initial: map[CACertificateRef]*Certificate{
+			raw:  []byte("new"),
+			initial: map[CACertificateRef]Certificate{
 				{Namespace: "custom", Name: "ca-secret", Kind: "Secret", Group: "core"}: {raw: []byte("hello")},
 			},
-			wantCreated: true,
+			wantChanged: true,
 		},
 		{
 			name: "multiple elements, 1 match",
-			initial: map[CACertificateRef]*Certificate{
+			raw:  []byte("hello"),
+			initial: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}:  {raw: []byte("hello")},
 				{Namespace: "custom", Name: "ca-secret-2", Kind: "Secret", Group: "core"}: {raw: []byte("other")},
 			},
-			wantCreated:  false,
-			wantContents: []byte("hello"),
+			wantChanged: false,
+		},
+		{
+			name: "multiple elements, 1 match with different value",
+			raw:  []byte("new value"),
+			initial: map[CACertificateRef]Certificate{
+				{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}:  {raw: []byte("hello")},
+				{Namespace: "custom", Name: "ca-secret-2", Kind: "Secret", Group: "core"}: {raw: []byte("other")},
+			},
+			wantChanged: true,
 		},
 		{
 			name: "multiple elements, no match",
-			initial: map[CACertificateRef]*Certificate{
+			initial: map[CACertificateRef]Certificate{
 				{Namespace: "custom", Name: "ca-secret", Kind: "Secret", Group: "core"}:   {raw: []byte("hello")},
 				{Namespace: "custom", Name: "ca-secret-2", Kind: "Secret", Group: "core"}: {raw: []byte("other")},
 			},
-			wantCreated: true,
+			wantChanged: true,
 		},
 	}
 
@@ -338,16 +349,20 @@ func TestStoreGetOrCreateCertificate(t *testing.T) {
 			s.mu.Unlock()
 
 			ref := CACertificateRef{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}
-			cert, created := s.GetOrCreateCertificate(ref)
+			changed := s.UpsertCertificate(ref, tc.raw)
 
-			if created != tc.wantCreated {
-				t.Errorf(`created = %t, wanted %t`, created, tc.wantCreated)
+			s.mu.RLock()
+			cert, ok := s.certs[ref]
+			s.mu.RUnlock()
+
+			if !ok {
+				t.Fatal("cert was not inserted into map")
 			}
-			if cert == nil {
-				t.Fatal("cert was nil, this should never happen")
+			if changed != tc.wantChanged {
+				t.Errorf(`changed = %t, wanted %t`, changed, tc.wantChanged)
 			}
-			if !bytes.Equal(cert.raw, tc.wantContents) {
-				t.Errorf(`cert contents = %v, wanted %v`, cert.raw, tc.wantContents)
+			if !bytes.Equal(cert.raw, tc.raw) {
+				t.Errorf(`cert contents = %v, wanted %v`, cert.raw, tc.raw)
 			}
 		})
 	}

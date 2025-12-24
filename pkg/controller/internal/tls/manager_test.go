@@ -206,7 +206,7 @@ func TestManagerDeleteBackendPolicy(t *testing.T) {
 func TestManagerIsWatchedCertificateRef(t *testing.T) {
 	tests := []struct {
 		name  string
-		state map[CACertificateRef]*Certificate
+		state map[CACertificateRef]Certificate
 		ref   CACertificateRef
 		want  bool
 	}{
@@ -217,7 +217,7 @@ func TestManagerIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "single element in cert store, matches",
-			state: map[CACertificateRef]*Certificate{
+			state: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
 			},
 			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
@@ -225,7 +225,7 @@ func TestManagerIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "single element in cert store, no match",
-			state: map[CACertificateRef]*Certificate{
+			state: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
 			},
 			ref:  CACertificateRef{Namespace: "default", Name: "other-secret", Kind: "Secret"},
@@ -233,7 +233,7 @@ func TestManagerIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "multiple elements in cert store, matches",
-			state: map[CACertificateRef]*Certificate{
+			state: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
 				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
 			},
@@ -242,7 +242,7 @@ func TestManagerIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "multiple elements in cert store, no match",
-			state: map[CACertificateRef]*Certificate{
+			state: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
 				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
 			},
