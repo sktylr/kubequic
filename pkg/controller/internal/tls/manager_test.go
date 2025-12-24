@@ -1,11 +1,17 @@
 package tls
 
 import (
+	"bytes"
+	_ "embed"
+	"encoding/base64"
 	"maps"
 	"testing"
 
 	"github.com/sktylr/kubequic/internal/sets"
 )
+
+//go:embed testdata/ca.pem
+var validCACertificate []byte
 
 type MockAdapter struct {
 	OnBackendChangeCalled     uint
@@ -267,6 +273,163 @@ func TestManagerIsWatchedCertificateRef(t *testing.T) {
 
 			if got != tc.want {
 				t.Errorf(`IsWatchedCertificate(...) = %t, wanted %t`, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestManagerUpsertCertificate(t *testing.T) {
+	tests := []struct {
+		name        string
+		initial     map[CACertificateRef]Certificate
+		ref         CACertificateRef
+		newValue    []byte
+		wantChanged bool
+		wantExists  bool
+	}{
+		{
+			name:        "empty starting state, valid CA certificate",
+			initial:     map[CACertificateRef]Certificate{},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			newValue:    validCACertificate,
+			wantChanged: true,
+			wantExists:  true,
+		},
+		{
+			name:        "empty starting state, invalid CA certificate",
+			initial:     map[CACertificateRef]Certificate{},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			newValue:    []byte("invalid-cert"),
+			wantChanged: false,
+			wantExists:  false,
+		},
+		{
+			name: "singleton starting state with overwrite, valid CA certificate",
+			initial: map[CACertificateRef]Certificate{
+				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
+			},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			newValue:    validCACertificate,
+			wantChanged: true,
+			wantExists:  true,
+		},
+		{
+			name: "singleton starting state with overwrite, invalid CA certificate",
+			initial: map[CACertificateRef]Certificate{
+				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
+			},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			newValue:    []byte("invalid-cert"),
+			wantChanged: false,
+			wantExists:  true,
+		},
+		{
+			name: "singleton starting state with insertion, valid CA certificate",
+			initial: map[CACertificateRef]Certificate{
+				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
+			},
+			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default"},
+			newValue:    validCACertificate,
+			wantChanged: true,
+			wantExists:  true,
+		},
+		{
+			name: "singleton starting state with insertion, invalid CA certificate",
+			initial: map[CACertificateRef]Certificate{
+				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
+			},
+			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default"},
+			newValue:    []byte("invalid-cert"),
+			wantChanged: false,
+			wantExists:  false,
+		},
+		{
+			name: "multi-value starting state with overwrite, valid CA certificate",
+			initial: map[CACertificateRef]Certificate{
+				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
+				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
+			},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			newValue:    validCACertificate,
+			wantChanged: true,
+			wantExists:  true,
+		},
+		{
+			name: "multi-value starting state with overwrite, invalid CA certificate",
+			initial: map[CACertificateRef]Certificate{
+				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
+				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
+			},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			newValue:    []byte("invalid-cert"),
+			wantChanged: false,
+			wantExists:  true,
+		},
+		{
+			name: "multi-value starting state with insertion, valid CA certificate",
+			initial: map[CACertificateRef]Certificate{
+				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
+				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
+			},
+			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default"},
+			newValue:    validCACertificate,
+			wantChanged: true,
+			wantExists:  true,
+		},
+		{
+			name: "multi-value starting state with insertion, invalid CA certificate",
+			initial: map[CACertificateRef]Certificate{
+				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
+				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
+			},
+			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default"},
+			newValue:    []byte("invalid-cert"),
+			wantChanged: false,
+			wantExists:  false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := &MockAdapter{}
+			manager := &manager{adapter: adapter, store: newTLSStore()}
+			manager.version.Store(0)
+
+			manager.store.mu.Lock()
+			maps.Copy(manager.store.certs, tc.initial)
+			original := tc.initial[tc.ref]
+			manager.store.mu.Unlock()
+
+			b64 := []byte(base64.StdEncoding.EncodeToString(tc.newValue))
+			manager.UpsertCertificate(tc.ref, b64)
+
+			callbackInvoked := adapter.OnCertificateChangeCalled == 1
+			if callbackInvoked != tc.wantChanged {
+				t.Fatalf("UpsertBackend callback invoked = %v, want %v", callbackInvoked, tc.wantChanged)
+			}
+			version := manager.version.Load()
+			if tc.wantChanged && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantChanged && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
+			}
+
+			manager.store.mu.RLock()
+			got, ok := manager.store.certs[tc.ref]
+			manager.store.mu.RUnlock()
+
+			if !ok && !tc.wantExists {
+				return
+			}
+			if !ok {
+				t.Fatalf("expected certificate to exist at key %q", tc.ref)
+			}
+			want := b64
+			if !tc.wantChanged {
+				want = original.raw
+			}
+			if !bytes.Equal(got.raw, want) {
+				t.Errorf(`got = %+v, wanted %+v`, got.raw, want)
 			}
 		})
 	}
