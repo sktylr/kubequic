@@ -8,11 +8,16 @@ import (
 )
 
 type MockAdapter struct {
-	OnBackendChangeCalled uint
+	OnBackendChangeCalled     uint
+	OnCertificateChangeCalled uint
 }
 
 func (m *MockAdapter) OnBackendChange() {
 	m.OnBackendChangeCalled++
+}
+
+func (m *MockAdapter) OnCertificateChange() {
+	m.OnCertificateChangeCalled++
 }
 
 func TestManagerUpsertBackendPolicy(t *testing.T) {

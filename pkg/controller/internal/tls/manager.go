@@ -15,6 +15,9 @@ type Adapter interface {
 	// configuration is changed. This includes insertions and deletions
 	// alongside content modifications.
 	OnBackendChange()
+	// OnCertificateChange is triggered whenever one or more CA certificates
+	// are modified in any way, such as creation, deletion or modification.
+	OnCertificateChange()
 }
 
 type Manager interface {

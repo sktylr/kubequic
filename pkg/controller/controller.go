@@ -71,8 +71,14 @@ type TLSAdapter struct {
 	log logr.Logger
 }
 
-// OnBackendChange is called whenever a backend's TLS setup changes per
-// our internal TLS store.
+// OnBackendChange is called whenever a backend's TLS setup changes per our
+// internal TLS store.
 func (a *TLSAdapter) OnBackendChange() {
 	a.log.Info("Backend TLS change noticed, doing nothing ...")
+}
+
+// OnBackendChange is called whenever a CA certificate is modified by our
+// internal TLS store.
+func (a *TLSAdapter) OnCertificateChange() {
+	a.log.Info("CA Certificate change noticed, doing nothing ...")
 }
