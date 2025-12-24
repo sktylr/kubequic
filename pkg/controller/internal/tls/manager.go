@@ -1,6 +1,7 @@
 package tls
 
 import (
+	"encoding/base64"
 	"sync/atomic"
 	"time"
 
@@ -31,6 +32,12 @@ type Manager interface {
 	// IsWatchedCertificateRef indicates whether the given certificate ref is
 	// being tracked by the manager.
 	IsWatchedCertificateRef(ref CACertificateRef) bool
+	// UpsertCertificate atomically inserts or replaces the certificate under
+	// the given ref. If an insert or update takes place, the necessary
+	// callbacks are invoked and the version number is increased atomically.
+	// The raw value is expected to be base64 encoded and will be verified
+	// before being inserted.
+	UpsertCertificate(ref CACertificateRef, raw []byte)
 }
 
 // A Manager tracks the state of TLS within the cluster, including tracking CA
@@ -74,6 +81,21 @@ func (m *manager) IsWatchedCertificateRef(ref CACertificateRef) bool {
 	return m.store.IsWatchedCertificateRef(ref)
 }
 
+func (m *manager) UpsertCertificate(ref CACertificateRef, raw []byte) {
+	decoded := make([]byte, base64.StdEncoding.DecodedLen(len(raw)))
+	if _, err := base64.StdEncoding.Decode(decoded, raw); err != nil {
+		m.log.Error(err, "Failed to base64 decode certificate for validity check", "ref", ref)
+		return
+	}
+	if !IsCACertificateValid(decoded) {
+		m.log.Info("Invalid CA certificate", "ref", ref)
+		return
+	}
+	if m.store.UpsertCertificate(ref, raw) {
+		m.onCertificateChange()
+	}
+}
+
 // onBackendChange atomically increments the current version and calls the
 // [Adapter.OnBackendChange] callback. The adapter will receive at least the
 // current version, though it may be incremented across multiple go-routines in
@@ -81,4 +103,13 @@ func (m *manager) IsWatchedCertificateRef(ref CACertificateRef) bool {
 func (m *manager) onBackendChange() {
 	m.version.Add(1)
 	m.adapter.OnBackendChange()
+}
+
+// onCertificateChange atomically increments the current version and calls the
+// [Adapter.OnCertificateChange] callback. The adapter will receive at least
+// the current version, though it may be incremented across multiple
+// go-routines in the meantime before it processes it.
+func (m *manager) onCertificateChange() {
+	m.version.Add(1)
+	m.adapter.OnCertificateChange()
 }
