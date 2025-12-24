@@ -6,6 +6,7 @@ type FakeTLSManager struct {
 	UpsertBackendCalls        []UpsertBackendPolicyArgs
 	DeleteBackendCalls        []DeleteBackendPolicyArgs
 	IsWatchedCertificateCalls []tls.CACertificateRef
+	UpsertCertificateCalls    []UpsertCertificateArgs
 }
 
 type UpsertBackendPolicyArgs struct {
@@ -18,6 +19,11 @@ type DeleteBackendPolicyArgs struct {
 	Name      string
 }
 
+type UpsertCertificateArgs struct {
+	Ref tls.CACertificateRef
+	Raw []byte
+}
+
 // NewFakeTLSManager provides an implementation of [tls.Manager] that can be
 // used in unit tests. It exposes the arguments made in function calls in the
 // order they were made. It is not natively thread-safe so should be used
@@ -27,6 +33,7 @@ func NewFakeTLSManager() tls.Manager {
 		UpsertBackendCalls:        make([]UpsertBackendPolicyArgs, 0),
 		DeleteBackendCalls:        make([]DeleteBackendPolicyArgs, 0),
 		IsWatchedCertificateCalls: make([]tls.CACertificateRef, 0),
+		UpsertCertificateCalls:    make([]UpsertCertificateArgs, 0),
 	}
 }
 
@@ -52,4 +59,12 @@ func (m *FakeTLSManager) DeleteBackendPolicy(ns, name string) {
 func (m *FakeTLSManager) IsWatchedCertificateRef(ref tls.CACertificateRef) bool {
 	m.IsWatchedCertificateCalls = append(m.IsWatchedCertificateCalls, ref)
 	return false
+}
+
+func (m *FakeTLSManager) UpsertCertificate(ref tls.CACertificateRef, raw []byte) {
+	args := UpsertCertificateArgs{
+		Ref: ref,
+		Raw: raw,
+	}
+	m.UpsertCertificateCalls = append(m.UpsertCertificateCalls, args)
 }
