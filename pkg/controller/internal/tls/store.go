@@ -1,6 +1,7 @@
 package tls
 
 import (
+	"bytes"
 	"sync"
 
 	"github.com/sktylr/kubequic/internal/sets"
@@ -12,7 +13,7 @@ import (
 type tlsStore struct {
 	mu       sync.RWMutex
 	policies map[namespacedName]TLSPolicy
-	certs    map[CACertificateRef]*Certificate
+	certs    map[CACertificateRef]Certificate
 	services map[TargetRef]sets.Set[namespacedName]
 }
 
@@ -20,7 +21,7 @@ type tlsStore struct {
 func newTLSStore() *tlsStore {
 	return &tlsStore{
 		policies: make(map[namespacedName]TLSPolicy),
-		certs:    make(map[CACertificateRef]*Certificate),
+		certs:    make(map[CACertificateRef]Certificate),
 		services: make(map[TargetRef]sets.Set[namespacedName]),
 	}
 }
@@ -72,20 +73,26 @@ func (s *tlsStore) IsWatchedCertificateRef(ref CACertificateRef) bool {
 	return exists
 }
 
-// GetOrCreateCertificate returns an existing [Certificate] if present,
-// creating one under the given ref if not. The created certificate has no
-// content. When a default is created, the second return value will be true.
-func (s *tlsStore) GetOrCreateCertificate(ref CACertificateRef) (*Certificate, bool) {
+// UpsertCertificate atomically creates or updates a certificate with the given
+// ref. If the certificate is created, or an existing certificate contains a
+// different value to the one provided, the return value is true, otherwise
+// false.
+func (s *tlsStore) UpsertCertificate(ref CACertificateRef, raw []byte) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	changed := true
 	cert, exists := s.certs[ref]
 	if !exists {
-		cert = &Certificate{}
-		s.certs[ref] = cert
+		cert = Certificate{raw: raw}
+	} else if !bytes.Equal(cert.raw, raw) {
+		cert.raw = raw
+	} else {
+		changed = false
 	}
 
-	return cert, !exists
+	s.certs[ref] = cert
+	return changed
 }
 
 // Equal compares two [TLSPolicy] objects for equality by value. A
