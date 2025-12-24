@@ -11,9 +11,14 @@ import (
 // returning an error if any setups fail. When an error is returned, it is the
 // first error that was caused.
 func ConfigureReconcilers(mgr ctrl.Manager, l logr.Logger, tlsMgr tls.Manager) error {
-	betp := NewBackendTLSPolicyReconciler(mgr.GetClient(), l.WithName("BackendTLSPolicy"), tlsMgr)
+	client := mgr.GetClient()
+	tlsPol := NewBackendTLSPolicyReconciler(client, l.WithName("BackendTLSPolicy"), tlsMgr)
+	secret := NewSecretReconciler(client, l.WithName("Secret"), tlsMgr)
 
-	if err := betp.SetupWithManager(mgr); err != nil {
+	if err := tlsPol.SetupWithManager(mgr); err != nil {
+		return err
+	}
+	if err := secret.SetupWithManager(mgr); err != nil {
 		return err
 	}
 

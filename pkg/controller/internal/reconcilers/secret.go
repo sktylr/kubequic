@@ -12,7 +12,10 @@ import (
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
-var errCACertKeyMissing = errors.New(`reconciler/secrets: expected key "ca.crt" is missing`)
+var (
+	ErrSecretReconcilerSetupFailed = errors.New("reconciler/secrets: failed to setup reconciler")
+	errCACertKeyMissing            = errors.New(`reconciler/secrets: expected key "ca.crt" is missing`)
+)
 
 type SecretReconciler struct {
 	c       client.Client
@@ -70,4 +73,12 @@ func (r *SecretReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 	l.Info("Pushed certificate to CA store")
 
 	return ctrl.Result{}, nil
+}
+
+// SetupWithManager wires up the controller
+func (r *SecretReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := ctrl.NewControllerManagedBy(mgr).For(&corev1.Secret{}).Complete(r); err != nil {
+		return errors.Join(ErrSecretReconcilerSetupFailed, err)
+	}
+	return nil
 }
