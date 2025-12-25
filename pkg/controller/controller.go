@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-logr/logr"
 
+	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/config"
 	"github.com/sktylr/kubequic/pkg/controller/internal/reconcilers"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
@@ -22,6 +23,7 @@ import (
 var ErrControllerConfigurationFailed = errors.New("controller configuration failed")
 
 type Controller struct {
+	client client.Client
 	log    logr.Logger
 	mgr    ctrl.Manager
 	tlsMgr tls.Manager
@@ -34,8 +36,8 @@ func newScheme() *runtime.Scheme {
 	return scheme
 }
 
-func NewController() *Controller {
-	return &Controller{}
+func NewController(client client.Client) *Controller {
+	return &Controller{client: client}
 }
 
 func (c *Controller) Configure() error {
