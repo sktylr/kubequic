@@ -17,12 +17,14 @@ import (
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/sktylr/kubequic/internal/config"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/events"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/transport"
 )
 
 type Proxy struct {
-	tr      transport.CloseableTransport
-	baseTls *tls.Config
+	receiver *events.EventReceiver
+	tr       transport.CloseableTransport
+	baseTls  *tls.Config
 }
 
 func NewProxy() *Proxy {
@@ -40,8 +42,9 @@ func NewProxy() *Proxy {
 		MinVersion:   tls.VersionTLS13,
 	}
 	tr := transport.NewTransport(baseTls)
+	receiver := events.NewEventReceiver(tr)
 
-	return &Proxy{tr: tr, baseTls: baseTls}
+	return &Proxy{receiver: receiver, tr: tr, baseTls: baseTls}
 }
 
 func (p *Proxy) Serve() error {
@@ -63,6 +66,12 @@ func (p *Proxy) Serve() error {
 	}
 
 	return server.ListenAndServe()
+}
+
+// Receiver returns the [events.EventReceiver] used by the proxy to handle
+// events pushed by the control plane.
+func (p *Proxy) Receiver() *events.EventReceiver {
+	return p.receiver
 }
 
 func generateCertificate() (tls.Certificate, error) {
