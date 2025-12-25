@@ -1,6 +1,9 @@
 package client
 
-import "context"
+import (
+	"context"
+	"encoding/base64"
+)
 
 // Client defines the interface the control plane should use to push updates to
 // the data plane.
@@ -31,3 +34,13 @@ type BackendTLS struct {
 }
 
 type BackendTLSCertificate []byte
+
+// Decode decodes the TLS certificate to a PEM-encoded byte slice.
+func (b BackendTLSCertificate) Decode() ([]byte, error) {
+	res := make([]byte, base64.StdEncoding.DecodedLen(len(b)))
+	if _, err := base64.StdEncoding.Decode(res, b); err != nil {
+		return nil, err
+	}
+
+	return res, nil
+}
