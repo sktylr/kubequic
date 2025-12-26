@@ -1,5 +1,7 @@
 package maps
 
+import "maps"
+
 // A ReadonlyMap is an immutable structure that stores key-value pairs. Once
 // created, entries cannot be added, modified nor removed. If a value's pointer
 // is modified, this will have the desired effect of changing the value. This
@@ -8,9 +10,11 @@ type ReadonlyMap[K comparable, V any] struct {
 	m map[K]V
 }
 
-// NewReadonlyMap creates a readonly map from the given mutable source.
+// NewReadonlyMap creates a readonly map from the given mutable source. Only a
+// shallow copy is performed, so care must be taken where keys or values
+// themselves can be mutated.
 func NewReadonlyMap[K comparable, V any](m map[K]V) *ReadonlyMap[K, V] {
-	return &ReadonlyMap[K, V]{m: m}
+	return &ReadonlyMap[K, V]{m: maps.Clone(m)}
 }
 
 // Get looks a key up in the map, returning the value and a boolean indicating
