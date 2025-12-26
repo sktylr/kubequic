@@ -32,3 +32,8 @@ func (m *ReadonlyMap[K, V]) ForEach(fn func(K, V)) {
 		fn(k, v)
 	}
 }
+
+// Size returns the map's size.
+func (m *ReadonlyMap[K, V]) Size() uint {
+	return uint(len(m.m))
+}
