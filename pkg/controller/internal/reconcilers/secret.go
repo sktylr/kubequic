@@ -14,7 +14,7 @@ import (
 
 var (
 	ErrSecretReconcilerSetupFailed = errors.New("reconciler/secrets: failed to setup reconciler")
-	errCACertKeyMissing            = errors.New(`reconciler/secrets: expected key "ca.crt" is missing`)
+	errSecretCACertKeyMissing      = errors.New(`reconciler/secrets: expected key "ca.crt" is missing`)
 )
 
 type SecretReconciler struct {
@@ -62,7 +62,7 @@ func (r *SecretReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 
 	cert, exists := secret.Data["ca.crt"]
 	if !exists {
-		l.Error(errCACertKeyMissing, "Unable to extract CA cert from secret")
+		l.Error(errSecretCACertKeyMissing, "Unable to extract CA cert from secret")
 		// Although this is an error state, we return no error since this is
 		// not a state the system can recover from naturally. It will require
 		// manual intervention to store the data under the "ca.crt" key, which
