@@ -1,6 +1,10 @@
 package maps
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/sktylr/kubequic/internal/sets"
+)
 
 func TestReadonlyGet(t *testing.T) {
 	tests := []struct {
@@ -155,6 +159,59 @@ func TestReadonlySize(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.m.Size() != tc.want {
 				t.Errorf(`Size() = %d, wanted %d`, tc.m.Size(), tc.want)
+			}
+		})
+	}
+}
+
+func TestReadonlyKeys(t *testing.T) {
+	tests := []struct {
+		name string
+		in   map[string]string
+		want sets.Set[string]
+	}{
+		{
+			name: "empty",
+			in:   map[string]string{},
+			want: sets.NewSimpleSet[string](),
+		},
+		{
+			name: "single element",
+			in: map[string]string{
+				"key": "value",
+			},
+			want: sets.NewSimpleSetOf("key"),
+		},
+		{
+			name: "duplicate insertions",
+			in: func() map[string]string {
+				m := make(map[string]string, 2)
+				m["key1"] = "value1"
+				m["key2"] = "value2"
+				m["key1"] = "value1"
+				return m
+			}(),
+			want: sets.NewSimpleSetOf("key1", "key2"),
+		},
+		{
+			name: "multiple elements",
+			in: map[string]string{
+				"k1": "v1",
+				"k2": "v2",
+				"k3": "k4",
+			},
+			want: sets.NewSimpleSetOf("k1", "k2", "k3"),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := NewReadonlyMap(tc.in)
+
+			keys := m.Keys()
+
+			if !sets.Equal(tc.want, keys) {
+				t.Fatalf(`keys = %+v, wanted %+v`, keys, tc.want)
 			}
 		})
 	}

@@ -1,6 +1,10 @@
 package maps
 
-import "maps"
+import (
+	"maps"
+
+	"github.com/sktylr/kubequic/internal/sets"
+)
 
 // A ReadonlyMap is an immutable structure that stores key-value pairs. Once
 // created, entries cannot be added, modified nor removed. If a value's pointer
@@ -36,4 +40,13 @@ func (m *ReadonlyMap[K, V]) ForEach(fn func(K, V)) {
 // Size returns the map's size.
 func (m *ReadonlyMap[K, V]) Size() uint {
 	return uint(len(m.m))
+}
+
+// Keys returns a [sets.Set] containing all of the keys of the map.
+func (m *ReadonlyMap[K, V]) Keys() sets.Set[K] {
+	keys := sets.NewSimpleSet[K]()
+	m.ForEach(func(k K, _ V) {
+		keys.Add(k)
+	})
+	return keys
 }
