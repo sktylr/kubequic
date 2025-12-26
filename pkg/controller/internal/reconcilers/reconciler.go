@@ -14,11 +14,15 @@ func ConfigureReconcilers(mgr ctrl.Manager, l logr.Logger, tlsMgr tls.Manager) e
 	client := mgr.GetClient()
 	tlsPol := NewBackendTLSPolicyReconciler(client, l.WithName("BackendTLSPolicy"), tlsMgr)
 	secret := NewSecretReconciler(client, l.WithName("Secret"), tlsMgr)
+	configmap := NewConfigMapReconciler(client, l.WithName("ConfigMap"), tlsMgr)
 
 	if err := tlsPol.SetupWithManager(mgr); err != nil {
 		return err
 	}
 	if err := secret.SetupWithManager(mgr); err != nil {
+		return err
+	}
+	if err := configmap.SetupWithManager(mgr); err != nil {
 		return err
 	}
 

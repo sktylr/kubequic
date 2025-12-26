@@ -12,7 +12,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-var errConfigMapCACertKeyMissing = errors.New(`reconciler/configmaps: expected key "ca.crt" is missing`)
+var (
+	ErrConfigMapReconcilerSetupFailed = errors.New("reconciler/configmaps: failed to setup reconciler")
+	errConfigMapCACertKeyMissing      = errors.New(`reconciler/configmaps: expected key "ca.crt" is missing`)
+)
 
 type ConfigMapReconciler struct {
 	c       client.Client
@@ -70,4 +73,12 @@ func (r *ConfigMapReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	l.Info("Pushed certificate to CA store")
 
 	return ctrl.Result{}, nil
+}
+
+// SetupWithManager wires up the controller
+func (r *ConfigMapReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := ctrl.NewControllerManagedBy(mgr).For(&corev1.ConfigMap{}).Complete(r); err != nil {
+		return errors.Join(ErrConfigMapReconcilerSetupFailed, err)
+	}
+	return nil
 }
