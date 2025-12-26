@@ -16,7 +16,7 @@ import (
 
 func TestTransport_transportForRequest(t *testing.T) {
 	baseTLS := &stdtls.Config{MinVersion: stdtls.VersionTLS13}
-	buildPool := func(base *stdtls.Config, hosts map[string]tls.Config) *tls.Pool {
+	buildPool := func(base *stdtls.Config, hosts tls.ConfigForHost) *tls.Pool {
 		t.Helper()
 		p := tls.NewPool(base)
 		p.CompareAndSwapHosts(t.Context(), hosts, uint64(time.Now().UnixNano()))
@@ -41,7 +41,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 		tr := NewTransport(baseTLS)
 		tr.tls = buildPool(
 			baseTLS,
-			map[string]tls.Config{
+			tls.ConfigForHost{
 				"custom.example": {ServerName: "custom.example"},
 			},
 		)
@@ -62,7 +62,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 
 	t.Run("custom transport cached and reused on subsequent calls", func(t *testing.T) {
 		tr := NewTransport(baseTLS)
-		tr.tls = buildPool(baseTLS, map[string]tls.Config{
+		tr.tls = buildPool(baseTLS, tls.ConfigForHost{
 			"reused.example": {ServerName: "reused.example"},
 		})
 		req, _ := http.NewRequest("GET", "https://reused.example", nil)
@@ -84,7 +84,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 		name                 string
 		setup                func(*testing.T, *Transport)
 		initialHosts         []string
-		input                map[string]tls.Config
+		input                tls.ConfigForHost
 		version              uint64
 		ctx                  func(context.Context) context.Context
 		wantErr              error
@@ -92,7 +92,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 	}{
 		{
 			name: "empty starting pool",
-			input: map[string]tls.Config{
+			input: tls.ConfigForHost{
 				"foo.bar": {ServerName: "foo.bar"},
 			},
 			version: 1,
@@ -100,7 +100,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 		{
 			name:         "no changes for non-empty starting pool",
 			initialHosts: []string{"foo.bar", "bar.baz"},
-			input: map[string]tls.Config{
+			input: tls.ConfigForHost{
 				"foo.bar": {ServerName: "foo.bar"},
 				"bar.baz": {ServerName: "bar.baz"},
 			},
@@ -110,7 +110,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 		{
 			name:         "populated starting pool, all deleted",
 			initialHosts: []string{"bar", "baz"},
-			input: map[string]tls.Config{
+			input: tls.ConfigForHost{
 				"foo.bar": {ServerName: "foo.bar"},
 			},
 			version:              2,
@@ -119,7 +119,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 		{
 			name:         "populated starting pool, 1 mutated",
 			initialHosts: []string{"foo.bar", "bar.baz"},
-			input: map[string]tls.Config{
+			input: tls.ConfigForHost{
 				"foo.bar": {ServerName: "foo.bar"},
 				"bar.baz": {ServerName: "bar.baz", SubjectAltNames: sets.NewSimpleSetOf("bar.baz", "bar.baz.local")},
 			},
@@ -129,7 +129,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 		{
 			name:         "populated starting pool, none mutated",
 			initialHosts: []string{"foo.bar", "bar.baz"},
-			input: map[string]tls.Config{
+			input: tls.ConfigForHost{
 				"foo.bar": {ServerName: "foo.bar"},
 				"bar.baz": {ServerName: "bar.baz"},
 			},
@@ -148,7 +148,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 		{
 			name:                 "requested version less than currently applied version",
 			initialHosts:         []string{"foo.bar", "bar.baz"},
-			input:                map[string]tls.Config{},
+			input:                tls.ConfigForHost{},
 			version:              0,
 			wantCachedTransports: []string{"foo.bar", "bar.baz"},
 			wantErr:              tls.ErrVersionAlreadyApplied,
@@ -156,7 +156,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 		{
 			name:                 "requested version equal to currently applied version",
 			initialHosts:         []string{"foo.bar", "bar.baz"},
-			input:                map[string]tls.Config{},
+			input:                tls.ConfigForHost{},
 			version:              1,
 			wantCachedTransports: []string{"foo.bar", "bar.baz"},
 			wantErr:              tls.ErrVersionAlreadyApplied,
@@ -167,7 +167,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tr := NewTransport(&stdtls.Config{})
 			if len(tc.initialHosts) > 0 {
-				toStore := make(map[string]tls.Config, len(tc.initialHosts))
+				toStore := make(tls.ConfigForHost, len(tc.initialHosts))
 				for _, host := range tc.initialHosts {
 					toStore[host] = tls.Config{ServerName: host}
 				}

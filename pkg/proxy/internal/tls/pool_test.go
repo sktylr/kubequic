@@ -13,26 +13,26 @@ import (
 func TestConfigForHost(t *testing.T) {
 	tests := []struct {
 		name       string
-		hosts      map[string]Config
+		hosts      ConfigForHost
 		host       string
 		wantSN     string
 		wantCustom bool
 	}{
 		{
 			name:  "empty hosts should return base",
-			hosts: map[string]Config{},
+			hosts: ConfigForHost{},
 			host:  "example.com:443",
 		},
 		{
 			name: "multiple hosts but no match should return base",
-			hosts: map[string]Config{
+			hosts: ConfigForHost{
 				"example.com:80": {ServerName: "example.com"},
 			},
 			host: "example.com:443",
 		},
 		{
 			name: "valid host should return custom",
-			hosts: map[string]Config{
+			hosts: ConfigForHost{
 				"example.com:80": {ServerName: "example.com"},
 			},
 			host:       "example.com:80",
@@ -70,7 +70,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 		name        string
 		initial     *versionedHostMap
 		nextVersion uint64
-		nextHosts   map[string]Config
+		nextHosts   ConfigForHost
 		ctx         func(context.Context) context.Context
 		wantErr     error
 		wantVersion uint64
@@ -100,13 +100,13 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "higher version",
 			initial: &versionedHostMap{
 				version: 3,
-				m: maps.NewReadonlyMap(map[string]Config{
+				m: maps.NewReadonlyMap(ConfigForHost{
 					"foo.bar": {ServerName: "foo.bar"},
 					"bar.baz": {ServerName: "bar.baz"},
 					"baz.qux": {SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")},
 				}),
 			},
-			nextHosts: map[string]Config{
+			nextHosts: ConfigForHost{
 				"foo.bar": {ServerName: "foo.bar.baz"},
 				"bar.baz": {ServerName: "bar.baz"},
 				"baz.qux": {SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")},
@@ -119,11 +119,11 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "included in changeset when deleted",
 			initial: &versionedHostMap{
 				version: 0,
-				m: maps.NewReadonlyMap(map[string]Config{
+				m: maps.NewReadonlyMap(ConfigForHost{
 					"foo.bar": {ServerName: "foo.bar"},
 				}),
 			},
-			nextHosts:   map[string]Config{},
+			nextHosts:   ConfigForHost{},
 			nextVersion: 1,
 			wantVersion: 1,
 			wantChanged: sets.NewSimpleSetOf("foo.bar"),
@@ -132,9 +132,9 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "included in changeset when created from empty",
 			initial: &versionedHostMap{
 				version: 0,
-				m:       maps.NewReadonlyMap(map[string]Config{}),
+				m:       maps.NewReadonlyMap(ConfigForHost{}),
 			},
-			nextHosts: map[string]Config{
+			nextHosts: ConfigForHost{
 				"foo.bar": {ServerName: "foo.bar"},
 			},
 			nextVersion: 1,
@@ -145,11 +145,11 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "included in changeset when created from non-empty",
 			initial: &versionedHostMap{
 				version: 0,
-				m: maps.NewReadonlyMap(map[string]Config{
+				m: maps.NewReadonlyMap(ConfigForHost{
 					"foo.bar": {ServerName: "foo.bar"},
 				}),
 			},
-			nextHosts: map[string]Config{
+			nextHosts: ConfigForHost{
 				"foo.bar": {ServerName: "foo.bar"},
 				"bar.baz": {ServerName: "bar.baz"},
 			},

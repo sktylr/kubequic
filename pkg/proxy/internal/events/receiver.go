@@ -26,7 +26,7 @@ type EventReceiver struct {
 }
 
 type tlsReceiver interface {
-	UpsertTLSPool(context.Context, map[string]tls.Config, uint64) error
+	UpsertTLSPool(context.Context, tls.ConfigForHost, uint64) error
 }
 
 func NewEventReceiver(tlsRec tlsReceiver) *EventReceiver {
@@ -43,7 +43,7 @@ func NewEventReceiver(tlsRec tlsReceiver) *EventReceiver {
 }
 
 func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSPoolRequest) error {
-	hosts := make(map[string]tls.Config, len(req.CertificatesByBackend))
+	hosts := make(tls.ConfigForHost, len(req.CertificatesByBackend))
 	for _, backendConf := range req.CertificatesByBackend {
 		tlsConf := tls.Config{}
 		if backendConf.UseSystemCertificates {

@@ -80,7 +80,7 @@ func (t *Transport) Close() error {
 // transport. The swap will only take place if the version number supplied is
 // greater than the current version the pool has, and will terminate if the
 // context supplied is cancelled.
-func (t *Transport) UpsertTLSPool(ctx context.Context, pool map[string]tls.Config, version uint64) error {
+func (t *Transport) UpsertTLSPool(ctx context.Context, pool tls.ConfigForHost, version uint64) error {
 	changed, err := t.tls.CompareAndSwapHosts(ctx, pool, version)
 	if err != nil {
 		return err

@@ -24,6 +24,8 @@ type Config struct {
 	CAPool          *x509.CertPool
 }
 
+type ConfigForHost map[string]Config
+
 type versionedHostMap struct {
 	m       *maps.ReadonlyMap[string, Config]
 	version uint64
@@ -37,7 +39,7 @@ type Pool struct {
 
 func NewPool(base *tls.Config) *Pool {
 	pool := &Pool{base: base}
-	pool.hosts.Store(&versionedHostMap{version: 0, m: maps.NewReadonlyMap(make(map[string]Config))})
+	pool.hosts.Store(&versionedHostMap{version: 0, m: maps.NewReadonlyMap(make(ConfigForHost))})
 	return pool
 }
 
@@ -75,7 +77,7 @@ func (p *Pool) ConfigForHost(host string) (*tls.Config, bool) {
 // requested version is not strictly greater than the current version,
 // [ErrVersionAlreadyApplied] will be returned. The return value is a
 // [sets.Set] of the hosts whose TLS config was actually updated.
-func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw map[string]Config, version uint64) (sets.Set[string], error) {
+func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw ConfigForHost, version uint64) (sets.Set[string], error) {
 	next := &versionedHostMap{
 		m:       maps.NewReadonlyMap(raw),
 		version: version,
