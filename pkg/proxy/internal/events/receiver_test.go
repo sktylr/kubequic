@@ -16,12 +16,12 @@ var validPEMCert []byte
 
 type mockTLSReceiver struct {
 	called  bool
-	hosts   map[string]tls.Config
+	hosts   tls.ConfigForHost
 	version uint64
 	err     error
 }
 
-func (m *mockTLSReceiver) UpsertTLSPool(_ context.Context, hosts map[string]tls.Config, version uint64) error {
+func (m *mockTLSReceiver) UpsertTLSPool(_ context.Context, hosts tls.ConfigForHost, version uint64) error {
 	m.called = true
 	m.hosts = hosts
 	m.version = version
@@ -33,7 +33,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 		name          string
 		req           client.UpsertTLSPoolRequest
 		wantErr       error
-		validateHosts func(t *testing.T, hosts map[string]tls.Config)
+		validateHosts func(t *testing.T, hosts tls.ConfigForHost)
 	}{
 		{
 			name: "system cert pool success",
@@ -50,7 +50,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 					},
 				},
 			},
-			validateHosts: func(t *testing.T, hosts map[string]tls.Config) {
+			validateHosts: func(t *testing.T, hosts tls.ConfigForHost) {
 				conf, exists := hosts["svc.default:443"]
 				if !exists {
 					t.Fatalf(`expected "svc.default:443" to be present in %+v`, hosts)
@@ -90,7 +90,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 					},
 				},
 			},
-			validateHosts: func(t *testing.T, hosts map[string]tls.Config) {
+			validateHosts: func(t *testing.T, hosts tls.ConfigForHost) {
 				cfg := hosts["svc.default:443"]
 				if cfg.CAPool == nil {
 					t.Fatal("expected custom cert pool")
