@@ -120,3 +120,42 @@ func TestReadonlyMapForEach(t *testing.T) {
 		})
 	}
 }
+
+func TestReadonlySize(t *testing.T) {
+	tests := []struct {
+		name string
+		m    *ReadonlyMap[string, int]
+		want uint
+	}{
+		{
+			name: "empty map",
+			m:    NewReadonlyMap(map[string]int{}),
+			want: 0,
+		},
+		{
+			name: "singleton map",
+			m: NewReadonlyMap(map[string]int{
+				"key": 0,
+			}),
+			want: 1,
+		},
+		{
+			name: "multiple elements",
+			m: NewReadonlyMap(map[string]int{
+				"key1": 1,
+				"key2": 2,
+				"key3": 3,
+				"key4": 4,
+			}),
+			want: 4,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.m.Size() != tc.want {
+				t.Errorf(`Size() = %d, wanted %d`, tc.m.Size(), tc.want)
+			}
+		})
+	}
+}
