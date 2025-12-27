@@ -107,6 +107,9 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			client:       func(cb *fake.ClientBuilder) client.Client { return cb.Build() },
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
+			wantCerts: map[CACertificateRef]Certificate{
+				secretRef: {raw: []byte{}},
+			},
 		},
 		{
 			name:         "insert new backend with certificate fetch for configmap not found",
@@ -116,6 +119,9 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			client:       func(cb *fake.ClientBuilder) client.Client { return cb.Build() },
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
+			wantCerts: map[CACertificateRef]Certificate{
+				configMapRef: {raw: []byte{}},
+			},
 		},
 		{
 			name:         "insert new backend with system certificates",
@@ -141,6 +147,9 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
+			wantCerts: map[CACertificateRef]Certificate{
+				secretRef: {raw: []byte{}},
+			},
 		},
 		{
 			name:     `insert new backend with certificate fetch from configmap, missing "ca.crt" key`,
@@ -157,6 +166,9 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
+			wantCerts: map[CACertificateRef]Certificate{
+				configMapRef: {raw: []byte{}},
+			},
 		},
 		{
 			name:     "insert new backend with certificate fetch from secrets, invalid certificate (not CA)",
@@ -176,6 +188,9 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
+			wantCerts: map[CACertificateRef]Certificate{
+				secretRef: {raw: []byte{}},
+			},
 		},
 		{
 			name:     "insert new backend with certificate fetch from secrets, invalid certificate (not base64 encoded)",
@@ -195,6 +210,9 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
+			wantCerts: map[CACertificateRef]Certificate{
+				secretRef: {raw: []byte{}},
+			},
 		},
 		{
 			name:     "insert new backend with certificate fetch from configmap, invalid certificate",
@@ -214,6 +232,9 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
+			wantCerts: map[CACertificateRef]Certificate{
+				configMapRef: {raw: []byte{}},
+			},
 		},
 		{
 			name: "no change when all fields identical",
