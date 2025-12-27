@@ -55,7 +55,8 @@ func (r *SecretReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 			l.Error(err, "Unable to fetch secret")
 			return ctrl.Result{}, err
 		}
-		// TODO: need to properly handle deletions here
+		l.Info("Deleting Secret")
+		r.manager.DeleteCertificate(ref)
 		return ctrl.Result{}, nil
 	}
 

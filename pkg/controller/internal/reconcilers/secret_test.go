@@ -22,14 +22,16 @@ func TestSecretReconcilerReconcile(t *testing.T) {
 		secret          *corev1.Secret
 		isWatched       []bool
 		wantUpsertCalls []testutil.UpsertCertificateArgs
+		wantDeleteCalls []tls.CACertificateRef
 	}{
 		{
 			name:      "secret not watched",
 			isWatched: []bool{false},
 		},
 		{
-			name:      "secret not found",
-			isWatched: []bool{true},
+			name:            "secret not found",
+			isWatched:       []bool{true},
+			wantDeleteCalls: []tls.CACertificateRef{{Namespace: "default", Name: "foo", Kind: "Secret", Group: "core"}},
 		},
 		{
 			name: "secret missing `ca.crt`",
@@ -92,6 +94,11 @@ func TestSecretReconcilerReconcile(t *testing.T) {
 					return a.Ref == b.Ref && bytes.Equal(a.Raw, b.Raw)
 				}) {
 					t.Fatalf(`upsert calls = %+v, wanted %+v`, tlsMgr.UpsertCertificateCalls, tc.wantUpsertCalls)
+				}
+			}
+			if tc.wantDeleteCalls != nil {
+				if !slices.Equal(tlsMgr.DeleteCertificateCalls, tc.wantDeleteCalls) {
+					t.Fatalf(`delete calls = %+v, wanted %+v`, tlsMgr.DeleteCertificateCalls, tc.wantDeleteCalls)
 				}
 			}
 		})
