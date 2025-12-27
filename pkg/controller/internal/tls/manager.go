@@ -38,6 +38,9 @@ type Manager interface {
 	// The raw value is expected to be base64 encoded and will be verified
 	// before being inserted.
 	UpsertCertificate(ref CACertificateRef, raw []byte)
+	// DeleteCertificate atomically deletes a certificate entry from the store,
+	// invoking necessary callbacks if the object existed within the store.
+	DeleteCertificate(ref CACertificateRef)
 }
 
 // A Manager tracks the state of TLS within the cluster, including tracking CA
@@ -94,6 +97,13 @@ func (m *manager) UpsertCertificate(ref CACertificateRef, raw []byte) {
 	if m.store.UpsertCertificate(ref, raw) {
 		m.onCertificateChange()
 	}
+}
+
+func (m *manager) DeleteCertificate(ref CACertificateRef) {
+	if _, deleted := m.store.DeleteCertificate(ref); !deleted {
+		return
+	}
+	m.onCertificateChange()
 }
 
 // onBackendChange atomically increments the current version and calls the

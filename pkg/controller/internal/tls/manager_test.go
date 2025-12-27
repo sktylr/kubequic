@@ -434,3 +434,71 @@ func TestManagerUpsertCertificate(t *testing.T) {
 		})
 	}
 }
+
+func TestManagerDeleteCertificate(t *testing.T) {
+	tests := []struct {
+		name         string
+		ref          CACertificateRef
+		initial      func(m *MockAdapter) *manager
+		wantDeletion bool
+	}{
+		{
+			name: "empty store",
+			ref:  CACertificateRef{Namespace: "ns", Name: "foo"},
+			initial: func(m *MockAdapter) *manager {
+				return &manager{adapter: m, store: newTLSStore()}
+			},
+			wantDeletion: false,
+		},
+		{
+			name: "element already deleted",
+			ref:  CACertificateRef{Namespace: "ns", Name: "foo"},
+			initial: func(m *MockAdapter) *manager {
+				s := newTLSStore()
+				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("certificate"))
+				s.DeleteCertificate(CACertificateRef{Namespace: "ns", Name: "foo"})
+				return &manager{adapter: m, store: s}
+			},
+			wantDeletion: false,
+		},
+		{
+			name: "element successfully deleted",
+			ref:  CACertificateRef{Namespace: "ns", Name: "foo"},
+			initial: func(m *MockAdapter) *manager {
+				s := newTLSStore()
+				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("certificate"))
+				return &manager{adapter: m, store: s}
+			},
+			wantDeletion: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := &MockAdapter{}
+			manager := tc.initial(adapter)
+			manager.version.Store(0)
+			store := manager.store
+			callsBefore := adapter.OnCertificateChangeCalled
+
+			manager.DeleteCertificate(tc.ref)
+
+			changed := adapter.OnCertificateChangeCalled == callsBefore+1
+			if changed != tc.wantDeletion {
+				t.Errorf(`DeleteCertificate(%+v) = %t, wanted %t`, tc.ref, changed, tc.wantDeletion)
+			}
+			version := manager.version.Load()
+			if tc.wantDeletion && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantDeletion && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
+			}
+
+			store.mu.RLock()
+			if _, exists := store.certs[tc.ref]; exists {
+				t.Errorf(`Expected [%v] to be deleted, was still present`, tc.ref)
+			}
+			store.mu.RUnlock()
+		})
+	}
+}
