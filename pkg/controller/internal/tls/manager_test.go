@@ -8,10 +8,8 @@ import (
 	"testing"
 
 	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/internal/testdata"
 )
-
-//go:embed testdata/ca.pem
-var validCACertificate []byte
 
 type MockAdapter struct {
 	OnBackendChangeCalled     uint
@@ -291,7 +289,7 @@ func TestManagerUpsertCertificate(t *testing.T) {
 			name:        "empty starting state, valid CA certificate",
 			initial:     map[CACertificateRef]Certificate{},
 			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
-			newValue:    validCACertificate,
+			newValue:    testdata.CACertificatePEM,
 			wantChanged: true,
 			wantExists:  true,
 		},
@@ -309,7 +307,7 @@ func TestManagerUpsertCertificate(t *testing.T) {
 				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
 			},
 			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
-			newValue:    validCACertificate,
+			newValue:    testdata.CACertificatePEM,
 			wantChanged: true,
 			wantExists:  true,
 		},
@@ -329,7 +327,7 @@ func TestManagerUpsertCertificate(t *testing.T) {
 				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
 			},
 			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default"},
-			newValue:    validCACertificate,
+			newValue:    testdata.CACertificatePEM,
 			wantChanged: true,
 			wantExists:  true,
 		},
@@ -350,7 +348,7 @@ func TestManagerUpsertCertificate(t *testing.T) {
 				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
 			},
 			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
-			newValue:    validCACertificate,
+			newValue:    testdata.CACertificatePEM,
 			wantChanged: true,
 			wantExists:  true,
 		},
@@ -372,7 +370,7 @@ func TestManagerUpsertCertificate(t *testing.T) {
 				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
 			},
 			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default"},
-			newValue:    validCACertificate,
+			newValue:    testdata.CACertificatePEM,
 			wantChanged: true,
 			wantExists:  true,
 		},
