@@ -8,6 +8,7 @@ type FakeTLSManager struct {
 	IsWatchedCertificateCalls     []tls.CACertificateRef
 	IsWatchedCertificateResponses []bool
 	UpsertCertificateCalls        []UpsertCertificateArgs
+	DeleteCertificateCalls        []tls.CACertificateRef
 }
 
 type UpsertBackendPolicyArgs struct {
@@ -36,6 +37,7 @@ func NewFakeTLSManager() tls.Manager {
 		IsWatchedCertificateCalls:     make([]tls.CACertificateRef, 0),
 		IsWatchedCertificateResponses: make([]bool, 0),
 		UpsertCertificateCalls:        make([]UpsertCertificateArgs, 0),
+		DeleteCertificateCalls:        make([]tls.CACertificateRef, 0),
 	}
 }
 
@@ -75,4 +77,8 @@ func (m *FakeTLSManager) UpsertCertificate(ref tls.CACertificateRef, raw []byte)
 		Raw: raw,
 	}
 	m.UpsertCertificateCalls = append(m.UpsertCertificateCalls, args)
+}
+
+func (m *FakeTLSManager) DeleteCertificate(ref tls.CACertificateRef) {
+	m.DeleteCertificateCalls = append(m.DeleteCertificateCalls, ref)
 }
