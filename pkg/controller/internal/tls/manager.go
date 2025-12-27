@@ -1,11 +1,14 @@
 package tls
 
 import (
+	"context"
 	"encoding/base64"
 	"sync/atomic"
 	"time"
 
 	"github.com/go-logr/logr"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -68,6 +71,7 @@ func NewTLSManager(c client.Client, log logr.Logger, adapter Adapter) Manager {
 
 func (m *manager) UpsertBackendPolicy(ns, name string, tls TLSPolicy) {
 	if m.store.UpsertBackendPolicy(ns, name, tls) {
+		m.fetchMissingCertificates(ns, name, tls)
 		m.onBackendChange()
 	}
 }
@@ -85,13 +89,7 @@ func (m *manager) IsWatchedCertificateRef(ref CACertificateRef) bool {
 }
 
 func (m *manager) UpsertCertificate(ref CACertificateRef, raw []byte) {
-	decoded := make([]byte, base64.StdEncoding.DecodedLen(len(raw)))
-	if _, err := base64.StdEncoding.Decode(decoded, raw); err != nil {
-		m.log.Error(err, "Failed to base64 decode certificate for validity check", "ref", ref)
-		return
-	}
-	if !IsCACertificateValid(decoded) {
-		m.log.Info("Invalid CA certificate", "ref", ref)
+	if !m.validateCertificate(ref, raw) {
 		return
 	}
 	if m.store.UpsertCertificate(ref, raw) {
@@ -122,4 +120,81 @@ func (m *manager) onBackendChange() {
 func (m *manager) onCertificateChange() {
 	m.version.Add(1)
 	m.adapter.OnCertificateChange()
+}
+
+// fetchMissingCertificates makes a best effort attempt to fetch certificates
+// that are referenced by the given [TLSPolicy] that are not currently tracked
+// by the TLS store. Where the [CACertificateRef] is invalid, or the
+// certificate is malformed or stored incorrectly, we will silently fail to
+// abide by Kubernetes' eventual consistency model.
+func (m *manager) fetchMissingCertificates(ns, name string, tls TLSPolicy) {
+	if tls.UseSystemCertificates {
+		return
+	}
+	tls.CACertificates.ForEach(func(certRef CACertificateRef) {
+		if m.IsWatchedCertificateRef(certRef) {
+			return
+		}
+		m.log.Info("Attempting to fetch certificate for TLS policy", "cert", certRef, "namespace", ns, "name", name)
+
+		var raw []byte
+		nsName := types.NamespacedName{Namespace: certRef.Namespace, Name: certRef.Name}
+		switch certRef.Kind {
+		case "Secret":
+			var secret corev1.Secret
+			// TODO: could be good to thread the context through here
+			if err := m.client.Get(context.Background(), nsName, &secret); err != nil {
+				m.log.Error(err, "Failed to fetch secret", "secret", nsName)
+				return
+			}
+
+			cert, exists := secret.Data["ca.crt"]
+			if !exists {
+				m.log.Info(`Secret does not contain "ca.crt" key`)
+				return
+			}
+			raw = cert
+		case "ConfigMap":
+			var cm corev1.ConfigMap
+			if err := m.client.Get(context.Background(), nsName, &cm); err != nil {
+				m.log.Error(err, "Failed to fetch configmap", "configmap", nsName)
+				return
+			}
+
+			cert, exists := cm.Data["ca.crt"]
+			if !exists {
+				m.log.Info(`ConfigMap does not contain "ca.crt" key`)
+				return
+			}
+			raw = make([]byte, base64.StdEncoding.EncodedLen(len(cert)))
+			base64.StdEncoding.Encode(raw, []byte(cert))
+		default:
+			m.log.Info("Certificate has unsupported kind", "cert", certRef)
+			return
+		}
+
+		if !m.validateCertificate(certRef, raw) {
+			return
+		}
+
+		// TODO: think about this more - should we check the certificate is not watched again?
+		m.store.UpsertCertificate(certRef, raw)
+	})
+}
+
+// validCertificate determines whether the given base64-encoded byte stream
+// of a PEM-encoded certificate is a valid CA certificate. If any part of
+// decoding fails, or if the certificate itself is not a CA certificate or is
+// otherwise malformed, this method will return false.
+func (m *manager) validateCertificate(ref CACertificateRef, raw []byte) bool {
+	decoded := make([]byte, base64.StdEncoding.DecodedLen(len(raw)))
+	if _, err := base64.StdEncoding.Decode(decoded, raw); err != nil {
+		m.log.Error(err, "Failed to base64 decode certificate for validity check", "ref", ref)
+		return false
+	}
+	if !IsCACertificateValid(decoded) {
+		m.log.Info("Invalid CA certificate", "ref", ref)
+		return false
+	}
+	return true
 }
