@@ -3,16 +3,13 @@ package events
 import (
 	"context"
 	_ "embed"
-	"encoding/base64"
 	"errors"
 	"testing"
 
 	"github.com/sktylr/kubequic/internal/client"
+	"github.com/sktylr/kubequic/internal/testdata"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
-
-//go:embed testdata/ca.pem
-var validPEMCert []byte
 
 type mockTLSReceiver struct {
 	called  bool
@@ -86,7 +83,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 						Namespace: "default",
 						Port:      443,
 						Certificates: []client.BackendTLSCertificate{
-							client.BackendTLSCertificate(base64.StdEncoding.EncodeToString(validPEMCert))},
+							client.BackendTLSCertificate(testdata.CACertificateBase64)},
 					},
 				},
 			},
