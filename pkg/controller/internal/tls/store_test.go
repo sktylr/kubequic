@@ -2,7 +2,7 @@ package tls
 
 import (
 	"bytes"
-	"maps"
+	stdmaps "maps"
 	"testing"
 	"time"
 
@@ -113,7 +113,7 @@ func TestStoreUpsertBackendPolicy(t *testing.T) {
 			}
 
 			store.mu.Lock()
-			maps.Copy(store.policies, tc.initial)
+			stdmaps.Copy(store.policies, tc.initial)
 			store.mu.Unlock()
 
 			changed := store.UpsertBackendPolicy(tc.key.Namespace, tc.key.Name, tc.newValue)
@@ -272,7 +272,7 @@ func TestStoreIsWatchedCertificateRef(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newTLSStore()
 			store.mu.Lock()
-			maps.Copy(store.certs, tc.state)
+			stdmaps.Copy(store.certs, tc.state)
 			store.mu.Unlock()
 
 			got := store.IsWatchedCertificateRef(tc.ref)
@@ -345,7 +345,7 @@ func TestStoreUpsertCertificate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTLSStore()
 			s.mu.Lock()
-			maps.Copy(s.certs, tc.initial)
+			stdmaps.Copy(s.certs, tc.initial)
 			s.mu.Unlock()
 
 			ref := CACertificateRef{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}
@@ -419,6 +419,104 @@ func TestStoreDeleteCertificate(t *testing.T) {
 				t.Errorf(`Expected [%+v] to be deleted, was still present`, tc.ref)
 			}
 			store.mu.RUnlock()
+		})
+	}
+}
+
+func TestStoreReadonlyClone(t *testing.T) {
+	tests := []struct {
+		name   string
+		setup  func(*tlsStore)
+		mutate func(*tlsStore)
+		assert func(t *testing.T, clone readonlyTLSStore)
+	}{
+		{
+			name:  "empty store remains empty after mutation",
+			setup: func(s *tlsStore) {},
+			mutate: func(s *tlsStore) {
+				s.mu.Lock()
+				s.policies[namespacedName{Name: "a", Namespace: "ns"}] = TLSPolicy{}
+				s.mu.Unlock()
+			},
+			assert: func(t *testing.T, clone readonlyTLSStore) {
+				if keys := clone.policies.Keys(); keys.Size() != 0 {
+					t.Fatalf("expected empty policies clone, got %v", keys)
+				}
+			},
+		},
+		{
+			name: "single policy snapshot is immutable",
+			setup: func(s *tlsStore) {
+				s.mu.Lock()
+				s.policies[namespacedName{Name: "backend", Namespace: "default"}] = TLSPolicy{
+					CreatedAt: time.Unix(100, 0),
+					Hostname:  "example.com",
+				}
+				s.mu.Unlock()
+			},
+			mutate: func(s *tlsStore) {
+				s.mu.Lock()
+				delete(s.policies, namespacedName{Name: "backend", Namespace: "default"})
+				s.policies[namespacedName{Name: "other", Namespace: "default"}] = TLSPolicy{
+					Hostname: "mutated.com",
+				}
+				s.mu.Unlock()
+			},
+			assert: func(t *testing.T, clone readonlyTLSStore) {
+				keys := clone.policies.Keys()
+				want := []namespacedName{{Name: "backend", Namespace: "default"}}
+				if keys.Size() != uint(len(want)) {
+					t.Fatalf(`unexpected clone: got %+v, wanted %+v`, keys, want)
+				}
+				for _, key := range want {
+					if !keys.Contains(key) {
+						t.Fatalf(`expected key %s to be present`, key)
+					}
+				}
+
+				p, ok := clone.policies.Get(want[0])
+				if !ok {
+					t.Fatal("expected policy to exist in clone")
+				}
+				if p.Hostname != "example.com" {
+					t.Fatalf("clone was mutated: hostname = %q", p.Hostname)
+				}
+			},
+		},
+		{
+			name: "services map is independently cloned",
+			setup: func(s *tlsStore) {
+				s.mu.Lock()
+				tr := TargetRef{Namespace: "default", Name: "svc", Kind: "Service"}
+				s.services[tr] = sets.NewSimpleSetOf(
+					namespacedName{Name: "backend", Namespace: "default"},
+				)
+				s.mu.Unlock()
+			},
+			mutate: func(s *tlsStore) {
+				s.mu.Lock()
+				tr := TargetRef{Namespace: "default", Name: "svc", Kind: "Service"}
+				delete(s.services, tr)
+				s.services[TargetRef{Name: "other"}] = sets.NewSimpleSet[namespacedName]()
+				s.mu.Unlock()
+			},
+			assert: func(t *testing.T, clone readonlyTLSStore) {
+				keys := clone.services.Keys()
+				ref := TargetRef{Namespace: "default", Name: "svc", Kind: "Service"}
+				if keys.Size() != 1 || !keys.Contains(ref) {
+					t.Fatalf("services clone mutated: %v", keys)
+				}
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newTLSStore()
+			tc.setup(store)
+			clone := store.ReadonlyClone()
+			tc.mutate(store)
+			tc.assert(t, clone)
 		})
 	}
 }

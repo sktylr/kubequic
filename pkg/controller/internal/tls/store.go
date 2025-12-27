@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"sync"
 
+	"github.com/sktylr/kubequic/internal/maps"
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
@@ -15,6 +16,15 @@ type tlsStore struct {
 	policies map[namespacedName]TLSPolicy
 	certs    map[CACertificateRef]Certificate
 	services map[TargetRef]sets.Set[namespacedName]
+}
+
+// readonlyTLSStore is a store with similar structure to the [tlsStore], except
+// it does not support writes or modifications. It can be considered a snapshot
+// of the store at a given point in time.
+type readonlyTLSStore struct {
+	policies *maps.ReadonlyMap[namespacedName, TLSPolicy]
+	certs    *maps.ReadonlyMap[CACertificateRef, Certificate]
+	services *maps.ReadonlyMap[TargetRef, sets.Set[namespacedName]]
 }
 
 // newTLSStore instantiates a new [tlsStore] object.
@@ -112,6 +122,18 @@ func (s *tlsStore) DeleteCertificate(ref CACertificateRef) (Certificate, bool) {
 
 	delete(s.certs, ref)
 	return cert, true
+}
+
+// ReadonlyClone creates an immutable copy of the [tlsStore] in its current
+// state.
+func (s *tlsStore) ReadonlyClone() readonlyTLSStore {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return readonlyTLSStore{
+		policies: maps.NewReadonlyMap(s.policies),
+		certs:    maps.NewReadonlyMap(s.certs),
+		services: maps.NewReadonlyMap(s.services),
+	}
 }
 
 // Equal compares two [TLSPolicy] objects for equality by value. A
