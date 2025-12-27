@@ -367,3 +367,58 @@ func TestStoreUpsertCertificate(t *testing.T) {
 		})
 	}
 }
+
+func TestStoreDeleteCertificate(t *testing.T) {
+	tests := []struct {
+		name         string
+		ref          CACertificateRef
+		initial      *tlsStore
+		wantDeletion bool
+	}{
+		{
+			name:         "empty store",
+			ref:          CACertificateRef{Namespace: "ns", Name: "foo"},
+			initial:      newTLSStore(),
+			wantDeletion: false,
+		},
+		{
+			name: "element already deleted",
+			ref:  CACertificateRef{Namespace: "ns", Name: "foo"},
+			initial: func() *tlsStore {
+				s := newTLSStore()
+				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("raw"))
+				s.DeleteCertificate(CACertificateRef{Namespace: "ns", Name: "foo"})
+				return s
+			}(),
+			wantDeletion: false,
+		},
+		{
+			name: "element successfully deleted",
+			ref:  CACertificateRef{Namespace: "ns", Name: "foo"},
+			initial: func() *tlsStore {
+				s := newTLSStore()
+				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("raw"))
+				return s
+			}(),
+			wantDeletion: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := tc.initial
+
+			_, changed := store.DeleteCertificate(tc.ref)
+
+			if changed != tc.wantDeletion {
+				t.Errorf(`DeleteCertificate(%+v) = %t, wanted %t`, tc.ref, changed, tc.wantDeletion)
+			}
+
+			store.mu.RLock()
+			if _, exists := store.certs[tc.ref]; exists {
+				t.Errorf(`Expected [%+v] to be deleted, was still present`, tc.ref)
+			}
+			store.mu.RUnlock()
+		})
+	}
+}

@@ -95,6 +95,25 @@ func (s *tlsStore) UpsertCertificate(ref CACertificateRef, raw []byte) bool {
 	return changed
 }
 
+// DeleteCertificate atomically deletes the certificate under the given ref if
+// it exists. There is no ill-effect in calling this function multiple times
+// with the same ref. The return value is the certificate that was deleted and
+// a boolean value indicating whether it was deleted in this action or not.
+// Where the boolean value is false, the certificate return value is always a
+// zero-value certificate.
+func (s *tlsStore) DeleteCertificate(ref CACertificateRef) (Certificate, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cert, exists := s.certs[ref]
+	if !exists {
+		return cert, false
+	}
+
+	delete(s.certs, ref)
+	return cert, true
+}
+
 // Equal compares two [TLSPolicy] objects for equality by value. A
 // [TLSPolicy] object is equal to another if they share the hostname, CA
 // certificates and subject alternate names.
