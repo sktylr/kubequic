@@ -3,6 +3,7 @@ package tls
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"sync/atomic"
 	"time"
 
@@ -10,6 +11,12 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+var (
+	errUnsupportedCertificateKind = errors.New(`controller/tls: unsupported certificate "Kind"`)
+	errMissingCACertKey           = errors.New(`controller/tls: missing required key "ca.crt"`)
+	errFailedToFetchCertificate   = errors.New("controller/tls: failed to fetch certificate")
 )
 
 // An Adapter is used whenever an update in the store causes a change that an
@@ -137,49 +144,64 @@ func (m *manager) fetchMissingCertificates(ns, name string, tls TLSPolicy) {
 		}
 		m.log.Info("Attempting to fetch certificate for TLS policy", "cert", certRef, "namespace", ns, "name", name)
 
-		var raw []byte
-		nsName := types.NamespacedName{Namespace: certRef.Namespace, Name: certRef.Name}
-		switch certRef.Kind {
-		case "Secret":
-			var secret corev1.Secret
-			// TODO: could be good to thread the context through here
-			if err := m.client.Get(context.Background(), nsName, &secret); err != nil {
-				m.log.Error(err, "Failed to fetch secret", "secret", nsName)
-				return
-			}
-
-			cert, exists := secret.Data["ca.crt"]
-			if !exists {
-				m.log.Info(`Secret does not contain "ca.crt" key`)
-				return
-			}
-			raw = cert
-		case "ConfigMap":
-			var cm corev1.ConfigMap
-			if err := m.client.Get(context.Background(), nsName, &cm); err != nil {
-				m.log.Error(err, "Failed to fetch configmap", "configmap", nsName)
-				return
-			}
-
-			cert, exists := cm.Data["ca.crt"]
-			if !exists {
-				m.log.Info(`ConfigMap does not contain "ca.crt" key`)
-				return
-			}
-			raw = make([]byte, base64.StdEncoding.EncodedLen(len(cert)))
-			base64.StdEncoding.Encode(raw, []byte(cert))
-		default:
-			m.log.Info("Certificate has unsupported kind", "cert", certRef)
+		// Regardless of whether the certificate ref points to a valid
+		// certificate, we want to make sure we store the ref. This means that
+		// if we fail to fetch it now, we will respond to any changes made to
+		// the object via our reconcilers later since it has been inserted into
+		// the store. The only exception to this is when the ref has an invalid
+		// kind.
+		raw, err := m.fetchMissingCertificate(certRef)
+		if errors.Is(err, errUnsupportedCertificateKind) {
 			return
 		}
-
-		if !m.validateCertificate(certRef, raw) {
-			return
+		if err != nil || !m.validateCertificate(certRef, raw) {
+			raw = nil
 		}
 
 		// TODO: think about this more - should we check the certificate is not watched again?
 		m.store.UpsertCertificate(certRef, raw)
 	})
+}
+
+// fetchMissingCertificate attempts to fetch a certificate and return its byte
+// content (base64 PEM-encoded). If the certificate cannot be fetched, an error
+// will be returned indicating the reason for failure.
+func (m *manager) fetchMissingCertificate(certRef CACertificateRef) ([]byte, error) {
+	nsName := types.NamespacedName{Namespace: certRef.Namespace, Name: certRef.Name}
+	switch certRef.Kind {
+	case "Secret":
+		var secret corev1.Secret
+		// TODO: could be good to thread the context through here
+		if err := m.client.Get(context.Background(), nsName, &secret); err != nil {
+			m.log.Error(err, "Failed to fetch secret", "secret", nsName)
+			return nil, errors.Join(err, errFailedToFetchCertificate)
+		}
+
+		cert, exists := secret.Data["ca.crt"]
+		if !exists {
+			m.log.Info(`Secret does not contain "ca.crt" key`)
+			return nil, errMissingCACertKey
+		}
+		return cert, nil
+	case "ConfigMap":
+		var cm corev1.ConfigMap
+		if err := m.client.Get(context.Background(), nsName, &cm); err != nil {
+			m.log.Error(err, "Failed to fetch configmap", "configmap", nsName)
+			return nil, errors.Join(err, errFailedToFetchCertificate)
+		}
+
+		cert, exists := cm.Data["ca.crt"]
+		if !exists {
+			m.log.Info(`ConfigMap does not contain "ca.crt" key`)
+			return nil, errMissingCACertKey
+		}
+		b64 := make([]byte, base64.StdEncoding.EncodedLen(len(cert)))
+		base64.StdEncoding.Encode(b64, []byte(cert))
+		return b64, nil
+	default:
+		m.log.Info("Certificate has unsupported kind", "cert", certRef)
+		return nil, errUnsupportedCertificateKind
+	}
 }
 
 // validCertificate determines whether the given base64-encoded byte stream
