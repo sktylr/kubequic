@@ -15,10 +15,17 @@ func main() {
 
 	proxy := proxy.NewProxy()
 	client := client.NewInMemoryClient(proxy.Receiver())
+	defer func() {
+		if err := proxy.Close(); err != nil {
+			log.Fatalf("failed to close proxy: %+v", err)
+		}
+	}()
 
 	go func() {
 		defer wg.Done()
-		log.Fatal(proxy.Serve())
+		if err := proxy.Serve(); err != nil {
+			log.Fatal(err)
+		}
 	}()
 
 	go func() {
