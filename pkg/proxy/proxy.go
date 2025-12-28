@@ -48,8 +48,6 @@ func NewProxy() *Proxy {
 }
 
 func (p *Proxy) Serve() error {
-	defer p.tr.Close()
-
 	proxy := &httputil.ReverseProxy{
 		Director: func(req *http.Request) {
 			fmt.Printf("Received request: %s %s\n", req.Method, req.URL)
@@ -66,6 +64,12 @@ func (p *Proxy) Serve() error {
 	}
 
 	return server.ListenAndServe()
+}
+
+// Close cleans up the proxy. Once closed, the proxy can no longer forward
+// requests to backends.
+func (p *Proxy) Close() error {
+	return p.tr.Close()
 }
 
 // Receiver returns the [events.EventReceiver] used by the proxy to handle
