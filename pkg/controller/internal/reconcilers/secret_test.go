@@ -6,14 +6,15 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
-	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
-	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 	corev1 "k8s.io/api/core/v1"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 func TestSecretReconcilerReconcile(t *testing.T) {
