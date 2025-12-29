@@ -58,7 +58,7 @@ func (c *Controller) Configure() error {
 	}
 
 	c.log = ctrl.Log.WithName("controllers")
-	c.tlsMgr = tls.NewTLSManager(mgr.GetClient(), c.log, &TLSAdapter{log: c.log})
+	c.tlsMgr = tls.NewTLSManager(mgr.GetClient(), c.log, &tlsAdapter{log: c.log})
 	if err = reconcilers.ConfigureReconcilers(mgr, c.log, c.tlsMgr); err != nil {
 		return err
 	}
@@ -69,20 +69,4 @@ func (c *Controller) Configure() error {
 
 func (c *Controller) Start() error {
 	return c.mgr.Start(ctrl.SetupSignalHandler())
-}
-
-type TLSAdapter struct {
-	log logr.Logger
-}
-
-// OnBackendChange is called whenever a backend's TLS setup changes per our
-// internal TLS store.
-func (a *TLSAdapter) OnBackendChange() {
-	a.log.Info("Backend TLS change noticed, doing nothing ...")
-}
-
-// OnBackendChange is called whenever a CA certificate is modified by our
-// internal TLS store.
-func (a *TLSAdapter) OnCertificateChange() {
-	a.log.Info("CA Certificate change noticed, doing nothing ...")
 }
