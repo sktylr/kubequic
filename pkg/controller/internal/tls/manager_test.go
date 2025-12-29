@@ -5,16 +5,19 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"maps"
+	"slices"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/go-logr/logr"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client"
+	kclient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
+	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/internal/testdata"
 )
@@ -41,7 +44,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 		setup        func(*manager)
 		key          namespacedName
 		newValue     TLSPolicy
-		client       func(*fake.ClientBuilder) client.Client
+		client       func(*fake.ClientBuilder) kclient.Client
 		wantChanged  bool
 		wantFinalVal TLSPolicy
 		wantCerts    map[CACertificateRef]Certificate
@@ -51,7 +54,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			setup:    func(m *manager) {},
 			key:      namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
-			client: func(cb *fake.ClientBuilder) client.Client {
+			client: func(cb *fake.ClientBuilder) kclient.Client {
 				return cb.WithObjects(&corev1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      "caA",
@@ -73,7 +76,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			setup:    func(m *manager) {},
 			key:      namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
-			client: func(cb *fake.ClientBuilder) client.Client {
+			client: func(cb *fake.ClientBuilder) kclient.Client {
 				return cb.WithObjects(&corev1.ConfigMap{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      "caB",
@@ -95,7 +98,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			setup:        func(m *manager) {},
 			key:          namespacedName{Namespace: "default", Name: "svc1"},
 			newValue:     TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(invalidRef)},
-			client:       func(cb *fake.ClientBuilder) client.Client { return cb.Build() },
+			client:       func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(invalidRef)},
 		},
@@ -104,7 +107,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			setup:        func(m *manager) {},
 			key:          namespacedName{Namespace: "default", Name: "svc1"},
 			newValue:     TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
-			client:       func(cb *fake.ClientBuilder) client.Client { return cb.Build() },
+			client:       func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
 			wantCerts: map[CACertificateRef]Certificate{
@@ -116,7 +119,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			setup:        func(m *manager) {},
 			key:          namespacedName{Namespace: "default", Name: "svc1"},
 			newValue:     TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
-			client:       func(cb *fake.ClientBuilder) client.Client { return cb.Build() },
+			client:       func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
 			wantCerts: map[CACertificateRef]Certificate{
@@ -128,7 +131,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			setup:        func(m *manager) {},
 			key:          namespacedName{Namespace: "default", Name: "svc1"},
 			newValue:     TLSPolicy{Hostname: "example.com", UseSystemCertificates: true},
-			client:       func(cb *fake.ClientBuilder) client.Client { return cb.Build() },
+			client:       func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			wantChanged:  true,
 			wantFinalVal: TLSPolicy{Hostname: "example.com", UseSystemCertificates: true},
 		},
@@ -137,7 +140,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			setup:    func(m *manager) {},
 			key:      namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
-			client: func(cb *fake.ClientBuilder) client.Client {
+			client: func(cb *fake.ClientBuilder) kclient.Client {
 				return cb.WithObjects(&corev1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      "caA",
@@ -156,7 +159,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			setup:    func(m *manager) {},
 			key:      namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
-			client: func(cb *fake.ClientBuilder) client.Client {
+			client: func(cb *fake.ClientBuilder) kclient.Client {
 				return cb.WithObjects(&corev1.ConfigMap{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      "caB",
@@ -175,7 +178,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			setup:    func(m *manager) {},
 			key:      namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
-			client: func(cb *fake.ClientBuilder) client.Client {
+			client: func(cb *fake.ClientBuilder) kclient.Client {
 				return cb.WithObjects(&corev1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      "caA",
@@ -197,7 +200,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			setup:    func(m *manager) {},
 			key:      namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
-			client: func(cb *fake.ClientBuilder) client.Client {
+			client: func(cb *fake.ClientBuilder) kclient.Client {
 				return cb.WithObjects(&corev1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      "caA",
@@ -219,7 +222,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			setup:    func(m *manager) {},
 			key:      namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
-			client: func(cb *fake.ClientBuilder) client.Client {
+			client: func(cb *fake.ClientBuilder) kclient.Client {
 				return cb.WithObjects(&corev1.ConfigMap{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      "caB",
@@ -255,7 +258,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
 				CACertificates:  sets.NewSimpleSetOf(secretRef),
 			},
-			client:      func(cb *fake.ClientBuilder) client.Client { return cb.Build() },
+			client:      func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			wantChanged: false,
 			wantFinalVal: TLSPolicy{
 				Hostname:        "example.com",
@@ -283,7 +286,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
 				CACertificates:  sets.NewSimpleSetOf(secretRef),
 			},
-			client:      func(cb *fake.ClientBuilder) client.Client { return cb.Build() },
+			client:      func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			wantChanged: true,
 			wantFinalVal: TLSPolicy{
 				Hostname:        "example.com",
@@ -303,7 +306,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			key:         namespacedName{Namespace: "default", Name: "svc1"},
 			newValue:    TLSPolicy{Hostname: "new.example.com", CACertificates: sets.NewSimpleSet[CACertificateRef]()},
-			client:      func(cb *fake.ClientBuilder) client.Client { return cb.Build() },
+			client:      func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			wantChanged: true,
 			wantFinalVal: TLSPolicy{
 				Hostname:       "new.example.com",
@@ -324,7 +327,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
 				CACertificates:  sets.NewSimpleSet[CACertificateRef](),
 			},
-			client:      func(cb *fake.ClientBuilder) client.Client { return cb.Build() },
+			client:      func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			wantChanged: true,
 			wantFinalVal: TLSPolicy{
 				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
@@ -342,7 +345,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			key:      namespacedName{Namespace: "default", Name: "svc1"},
 			newValue: TLSPolicy{CACertificates: sets.NewSimpleSetOf(secretRef, configMapRef)},
-			client: func(cb *fake.ClientBuilder) client.Client {
+			client: func(cb *fake.ClientBuilder) kclient.Client {
 				secret := corev1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      "caA",
@@ -775,4 +778,126 @@ func TestManagerDeleteCertificate(t *testing.T) {
 			store.mu.RUnlock()
 		})
 	}
+}
+
+func TestManagerSnapshotToRequest(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(*manager)
+		want  client.UpsertTLSPoolRequest
+	}{
+		{
+			name:  "empty store",
+			setup: func(m *manager) {},
+			want:  client.UpsertTLSPoolRequest{Version: 0, CertificatesByBackend: []client.BackendTLS{}},
+		},
+		{
+			name: "simple single server",
+			setup: func(m *manager) {
+				m.version.Store(100)
+				certRef := CACertificateRef{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}
+				m.UpsertBackendPolicy("default", "tlspol1", TLSPolicy{
+					CreatedAt:       time.Now(),
+					TargetRefs:      sets.NewSimpleSetOf(TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core"}),
+					CACertificates:  sets.NewSimpleSetOf(certRef),
+					Hostname:        "svc1.default",
+					SubjectAltNames: sets.NewSimpleSetOf("svc1.default", "svc1.default.local"),
+				})
+				m.UpsertCertificate(certRef, testdata.CACertificateBase64)
+			},
+			want: client.UpsertTLSPoolRequest{
+				Version: 102,
+				CertificatesByBackend: []client.BackendTLS{
+					{
+						Name:                  "svc1",
+						Namespace:             "default",
+						Port:                  8443,
+						Certificates:          []client.BackendTLSCertificate{testdata.CACertificateBase64},
+						UseSystemCertificates: false,
+						ServerName:            "svc1.default",
+						SubjectAltNames:       []string{"svc1.default", "svc1.default.local"},
+					},
+				},
+			},
+		},
+		{
+			name: "multiple services, no conflicts",
+			setup: func(m *manager) {
+				certRef := CACertificateRef{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}
+				m.UpsertBackendPolicy("default", "tlspol1", TLSPolicy{
+					CreatedAt:       time.Now(),
+					TargetRefs:      sets.NewSimpleSetOf(TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core"}),
+					CACertificates:  sets.NewSimpleSetOf(certRef),
+					Hostname:        "svc1.default",
+					SubjectAltNames: sets.NewSimpleSet[string](),
+				})
+				m.UpsertBackendPolicy("default", "tlspol2", TLSPolicy{
+					CreatedAt:             time.Now(),
+					TargetRefs:            sets.NewSimpleSetOf(TargetRef{Namespace: "default", Name: "svc2", Kind: "Service", Group: "core"}),
+					UseSystemCertificates: true,
+					Hostname:              "svc2.default",
+					SubjectAltNames:       sets.NewSimpleSetOf("svc2.default", "svc2.default.local"),
+				})
+				m.UpsertCertificate(certRef, testdata.CACertificateBase64)
+			},
+			want: client.UpsertTLSPoolRequest{
+				Version: 3,
+				CertificatesByBackend: []client.BackendTLS{
+					{
+						Name:                  "svc1",
+						Namespace:             "default",
+						Port:                  8443,
+						Certificates:          []client.BackendTLSCertificate{testdata.CACertificateBase64},
+						UseSystemCertificates: false,
+						ServerName:            "svc1.default",
+						SubjectAltNames:       []string{},
+					},
+					{
+						Name:                  "svc2",
+						Namespace:             "default",
+						Port:                  8443,
+						Certificates:          []client.BackendTLSCertificate{},
+						UseSystemCertificates: true,
+						ServerName:            "svc2.default",
+						SubjectAltNames:       []string{"svc2.default", "svc2.default.local"},
+					},
+				},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := NewTLSManager(fake.NewFakeClient(), logr.Discard(), &MockAdapter{}).(*manager)
+			mgr.version.Store(0)
+			tc.setup(mgr)
+
+			req := mgr.SnapshotToRequest()
+
+			if req.Version != tc.want.Version {
+				t.Errorf("version = %d, wanted %d", req.Version, tc.want.Version)
+			}
+			if !slices.EqualFunc(req.CertificatesByBackend, tc.want.CertificatesByBackend, backendTLSEqual) {
+				t.Fatalf(`certificates by backend = %+v, wanted %+v`, req.CertificatesByBackend, tc.want.CertificatesByBackend)
+			}
+		})
+	}
+}
+
+func backendTLSEqual(a, b client.BackendTLS) bool {
+	slices.SortFunc(a.Certificates, func(certA, certB client.BackendTLSCertificate) int {
+		return bytes.Compare(certA, certB)
+	})
+	slices.SortFunc(b.Certificates, func(certA, certB client.BackendTLSCertificate) int {
+		return bytes.Compare(certA, certB)
+	})
+	return a.Name == b.Name &&
+		a.Namespace == b.Namespace &&
+		a.Port == b.Port &&
+		a.UseSystemCertificates == b.UseSystemCertificates &&
+		a.ServerName == b.ServerName &&
+		slices.EqualFunc(a.Certificates, b.Certificates, func(certA, certB client.BackendTLSCertificate) bool {
+			return bytes.Equal(certA, certB)
+		}) &&
+		sets.Equal(sets.NewSimpleSetOf(a.SubjectAltNames...), sets.NewSimpleSetOf(b.SubjectAltNames...))
 }

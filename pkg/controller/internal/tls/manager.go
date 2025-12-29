@@ -10,7 +10,11 @@ import (
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
-	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	kclient "sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/sktylr/kubequic/internal/client"
+	"github.com/sktylr/kubequic/internal/sets"
 )
 
 var (
@@ -57,14 +61,14 @@ type Manager interface {
 // certs and their association with the signing of service certs.
 type manager struct {
 	log     logr.Logger
-	client  client.Client
+	client  kclient.Client
 	store   *tlsStore
 	adapter Adapter
 	version atomic.Uint64
 }
 
 // NewTLSManager instantiates a new [Manager].
-func NewTLSManager(c client.Client, log logr.Logger, adapter Adapter) Manager {
+func NewTLSManager(c kclient.Client, log logr.Logger, adapter Adapter) Manager {
 	m := &manager{client: c, log: log, store: newTLSStore(), adapter: adapter}
 	// We initialise the version with the current unix timestamp to avoid the
 	// version going backwards in case of process restarts. There is a slim
@@ -109,6 +113,53 @@ func (m *manager) DeleteCertificate(ref CACertificateRef) {
 		return
 	}
 	m.onCertificateChange()
+}
+
+func (m *manager) SnapshotToRequest() client.UpsertTLSPoolRequest {
+	// We load the version before cloning the TLS pool. In theory, a write may
+	// sneak in between these two actions, however if we take the version after
+	// making the clone, there is a risk of us using a newer version with an
+	// older snapshot. In such cases, we could end up rejecting the newer
+	// snapshot on the dataplane when we push it later on, as the version
+	// number will be equal and it will therefore be refused.
+	version := m.version.Load()
+	clone := m.store.ReadonlyClone()
+
+	backends := make([]client.BackendTLS, 0, clone.services.Size())
+	clone.services.ForEach(func(ref TargetRef, policies sets.Set[namespacedName]) {
+		if policies.Size() == 1 {
+			tlsPol, exists := clone.policies.Get(policies.ToSlice()[0])
+			if !exists {
+				// TODO: will probs want to mark as invalid here
+				return
+			}
+			backend := client.BackendTLS{
+				Name:      ref.Name,
+				Namespace: ref.Namespace,
+				// TODO: this is hardcoded
+				Port:            8443,
+				ServerName:      tlsPol.Hostname,
+				SubjectAltNames: tlsPol.SubjectAltNames.ToSlice(),
+			}
+			if tlsPol.UseSystemCertificates {
+				backend.UseSystemCertificates = true
+			} else {
+				backend.Certificates = make([]client.BackendTLSCertificate, 0, tlsPol.CACertificates.Size())
+				tlsPol.CACertificates.ForEach(func(certRef CACertificateRef) {
+					cert, exists := clone.certs.Get(certRef)
+					if !exists {
+						// TODO: we will want to mark this as invalid in the future
+						return
+					}
+					backend.Certificates = append(backend.Certificates, cert.raw)
+				})
+			}
+			backends = append(backends, backend)
+		}
+		// TODO: handle different policy sizes + conflicts
+	})
+
+	return client.UpsertTLSPoolRequest{Version: version, CertificatesByBackend: backends}
 }
 
 // onBackendChange atomically increments the current version and calls the
