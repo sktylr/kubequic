@@ -55,6 +55,10 @@ type Manager interface {
 	// DeleteCertificate atomically deletes a certificate entry from the store,
 	// invoking necessary callbacks if the object existed within the store.
 	DeleteCertificate(ref CACertificateRef)
+	// SnapshotToRequest takes a snapshot of the current TLS state and
+	// transfers it into a [client.UpsertTLSPoolRequest] for use in
+	// control<>data plane communication.
+	SnapshotToRequest() client.UpsertTLSPoolRequest
 }
 
 // A Manager tracks the state of TLS within the cluster, including tracking CA
