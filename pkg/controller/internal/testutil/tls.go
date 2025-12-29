@@ -1,6 +1,9 @@
 package testutil
 
-import "github.com/sktylr/kubequic/pkg/controller/internal/tls"
+import (
+	"github.com/sktylr/kubequic/internal/client"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
+)
 
 type FakeTLSManager struct {
 	UpsertBackendCalls            []UpsertBackendPolicyArgs
@@ -9,6 +12,7 @@ type FakeTLSManager struct {
 	IsWatchedCertificateResponses []bool
 	UpsertCertificateCalls        []UpsertCertificateArgs
 	DeleteCertificateCalls        []tls.CACertificateRef
+	SnapshotToRequestResponses    []client.UpsertTLSPoolRequest
 }
 
 type UpsertBackendPolicyArgs struct {
@@ -81,4 +85,14 @@ func (m *FakeTLSManager) UpsertCertificate(ref tls.CACertificateRef, raw []byte)
 
 func (m *FakeTLSManager) DeleteCertificate(ref tls.CACertificateRef) {
 	m.DeleteCertificateCalls = append(m.DeleteCertificateCalls, ref)
+}
+
+func (m *FakeTLSManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
+	if len(m.SnapshotToRequestResponses) == 0 {
+		return client.UpsertTLSPoolRequest{}
+	}
+
+	next := m.SnapshotToRequestResponses[0]
+	m.SnapshotToRequestResponses = m.SnapshotToRequestResponses[1:]
+	return next
 }
