@@ -2,7 +2,6 @@ package reconcilers
 
 import (
 	"bytes"
-	"encoding/base64"
 	"slices"
 	"testing"
 
@@ -69,7 +68,7 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 						Kind:      "ConfigMap",
 						Group:     "core",
 					},
-					Raw: []byte(base64.StdEncoding.EncodeToString([]byte("secret certificate"))),
+					Raw: []byte("secret certificate"),
 				},
 			},
 		},
