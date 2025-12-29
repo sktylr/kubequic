@@ -2,7 +2,6 @@ package reconcilers
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 
 	"github.com/go-logr/logr"
@@ -68,9 +67,7 @@ func (r *ConfigMapReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, nil
 	}
 
-	b64 := make([]byte, base64.StdEncoding.EncodedLen(len(cert)))
-	base64.StdEncoding.Encode(b64, []byte(cert))
-	r.manager.UpsertCertificate(ref, b64)
+	r.manager.UpsertCertificate(ref, []byte(cert))
 	l.Info("Pushed certificate to CA store")
 
 	return ctrl.Result{}, nil
