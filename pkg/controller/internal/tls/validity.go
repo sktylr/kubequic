@@ -3,30 +3,33 @@ package tls
 import (
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"time"
 )
 
-// IsCACertificateValid determines whether a raw PEM encoded certificate is
+var ErrCACertificateInvalid = errors.New("controller/tls: CA certificate is invalid")
+
+// ValidateCACertificate determines whether a raw PEM encoded certificate is
 // well-formed, within valid issuing bounds and is an actual CA certificate.
-func IsCACertificateValid(raw []byte) bool {
+func ValidateCACertificate(raw []byte) error {
 	block, _ := pem.Decode(raw)
 	if block == nil {
-		return false
+		return ErrCACertificateInvalid
 	}
 
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return false
+		return errors.Join(ErrCACertificateInvalid, err)
 	}
 
 	now := time.Now()
 	if now.Before(cert.NotBefore) || now.After(cert.NotAfter) {
-		return false
+		return ErrCACertificateInvalid
 	}
 
 	if !cert.IsCA || !cert.BasicConstraintsValid {
-		return false
+		return ErrCACertificateInvalid
 	}
 
-	return true
+	return nil
 }

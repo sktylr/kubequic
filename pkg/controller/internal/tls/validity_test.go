@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func TestIsCACertificateValid(t *testing.T) {
+func TestValidateCACertificate(t *testing.T) {
 	makeTestCert := func(isCA bool, notBefore, notAfter time.Time) []byte {
 		priv, _ := rsa.GenerateKey(rand.Reader, 2048)
 		template := &x509.Certificate{
@@ -78,9 +78,9 @@ func TestIsCACertificateValid(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := IsCACertificateValid(tc.raw)
-			if got != tc.expected {
-				t.Fatalf("IsCACertificateValid(...) = %v; want %v", got, tc.expected)
+			err := ValidateCACertificate(tc.raw)
+			if (err == nil) != tc.expected {
+				t.Fatalf("ValidateCACertificate(...) = %v; want %v", err, tc.expected)
 			}
 		})
 	}

@@ -287,8 +287,8 @@ func (m *manager) validateCertificate(ref CACertificateRef, raw []byte) bool {
 		m.log.Error(err, "Failed to base64 decode certificate for validity check", "ref", ref)
 		return false
 	}
-	if !IsCACertificateValid(decoded) {
-		m.log.Info("Invalid CA certificate", "ref", ref)
+	if err := ValidateCACertificate(decoded); err != nil {
+		m.log.Error(err, "Invalid CA certificate", "ref", ref)
 		return false
 	}
 	return true
