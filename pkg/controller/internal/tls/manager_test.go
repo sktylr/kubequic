@@ -62,7 +62,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 						Namespace: "ns1",
 					},
 					Data: map[string][]byte{
-						"ca.crt": testdata.CACertificateBase64,
+						"ca.crt": testdata.CACertificatePEM,
 					},
 				}).Build()
 			},
@@ -353,7 +353,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 						Namespace: "ns1",
 					},
 					Data: map[string][]byte{
-						"ca.crt": testdata.CACertificateBase64,
+						"ca.crt": testdata.CACertificatePEM,
 					},
 				}
 				cm := corev1.ConfigMap{
@@ -418,7 +418,7 @@ func TestManagerUpsertBackendPolicy(t *testing.T) {
 			if !maps.EqualFunc(certs, tc.wantCerts, func(a, b Certificate) bool {
 				return bytes.Equal(a.raw, b.raw)
 			}) {
-				t.Fatalf("expected %+v to equal %+v", certs, tc.wantCerts)
+				t.Fatalf("expected %s to equal %s", certs, tc.wantCerts)
 			}
 		})
 	}
@@ -678,8 +678,7 @@ func TestManagerUpsertCertificate(t *testing.T) {
 			original := tc.initial[tc.ref]
 			manager.store.mu.Unlock()
 
-			b64 := []byte(base64.StdEncoding.EncodeToString(tc.newValue))
-			manager.UpsertCertificate(tc.ref, b64)
+			manager.UpsertCertificate(tc.ref, tc.newValue)
 
 			callbackInvoked := adapter.OnCertificateChangeCalled == 1
 			if callbackInvoked != tc.wantChanged {
@@ -702,12 +701,12 @@ func TestManagerUpsertCertificate(t *testing.T) {
 			if !ok {
 				t.Fatalf("expected certificate to exist at key %q", tc.ref)
 			}
-			want := b64
+			want := []byte(base64.StdEncoding.EncodeToString(tc.newValue))
 			if !tc.wantChanged {
 				want = original.raw
 			}
 			if !bytes.Equal(got.raw, want) {
-				t.Errorf(`got = %+v, wanted %+v`, got.raw, want)
+				t.Errorf(`got = %s, wanted %s`, got.raw, want)
 			}
 		})
 	}
@@ -804,7 +803,7 @@ func TestManagerSnapshotToRequest(t *testing.T) {
 					Hostname:        "svc1.default",
 					SubjectAltNames: sets.NewSimpleSetOf("svc1.default", "svc1.default.local"),
 				})
-				m.UpsertCertificate(certRef, testdata.CACertificateBase64)
+				m.UpsertCertificate(certRef, testdata.CACertificatePEM)
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 102,
@@ -839,7 +838,7 @@ func TestManagerSnapshotToRequest(t *testing.T) {
 					Hostname:              "svc2.default",
 					SubjectAltNames:       sets.NewSimpleSetOf("svc2.default", "svc2.default.local"),
 				})
-				m.UpsertCertificate(certRef, testdata.CACertificateBase64)
+				m.UpsertCertificate(certRef, testdata.CACertificatePEM)
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 3,
@@ -877,7 +876,7 @@ func TestManagerSnapshotToRequest(t *testing.T) {
 					Hostname:        "svc.default",
 					SubjectAltNames: sets.NewSimpleSet[string](),
 				})
-				m.UpsertCertificate(validRef, testdata.CACertificateBase64)
+				m.UpsertCertificate(validRef, testdata.CACertificatePEM)
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 2,
@@ -913,7 +912,7 @@ func TestManagerSnapshotToRequest(t *testing.T) {
 					Hostname:              "pick.this",
 					SubjectAltNames:       sets.NewSimpleSetOf("pick.this"),
 				})
-				m.UpsertCertificate(certRef, testdata.CACertificateBase64)
+				m.UpsertCertificate(certRef, testdata.CACertificatePEM)
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 3,

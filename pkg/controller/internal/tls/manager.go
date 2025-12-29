@@ -49,8 +49,8 @@ type Manager interface {
 	// UpsertCertificate atomically inserts or replaces the certificate under
 	// the given ref. If an insert or update takes place, the necessary
 	// callbacks are invoked and the version number is increased atomically.
-	// The raw value is expected to be base64 encoded and will be verified
-	// before being inserted.
+	// The raw value is expected to be PEM encoded and will be verified before
+	// being inserted.
 	UpsertCertificate(ref CACertificateRef, raw []byte)
 	// DeleteCertificate atomically deletes a certificate entry from the store,
 	// invoking necessary callbacks if the object existed within the store.
@@ -104,10 +104,13 @@ func (m *manager) IsWatchedCertificateRef(ref CACertificateRef) bool {
 }
 
 func (m *manager) UpsertCertificate(ref CACertificateRef, raw []byte) {
-	if !m.validateCertificate(ref, raw) {
+	if err := ValidateCACertificate(raw); err != nil {
+		m.log.Error(err, "Failed to upsert certificate", "ref", ref)
 		return
 	}
-	if m.store.UpsertCertificate(ref, raw) {
+	b64 := make([]byte, base64.StdEncoding.EncodedLen(len(raw)))
+	base64.StdEncoding.Encode(b64, raw)
+	if m.store.UpsertCertificate(ref, b64) {
 		m.onCertificateChange()
 	}
 }
@@ -227,12 +230,20 @@ func (m *manager) fetchMissingCertificates(ns, name string, tls TLSPolicy) {
 		if errors.Is(err, errUnsupportedCertificateKind) {
 			return
 		}
-		if err != nil || !m.validateCertificate(certRef, raw) {
-			raw = nil
+		var toStore []byte
+		if err != nil {
+			m.log.Error(err, "Failed to pre-fetch certificate", "ref", certRef)
+			toStore = nil
+		} else if err = ValidateCACertificate(raw); err != nil {
+			m.log.Error(err, "Failed to pre-fetch certificate", "ref", certRef)
+			toStore = nil
+		} else {
+			toStore = make([]byte, base64.StdEncoding.EncodedLen(len(raw)))
+			base64.StdEncoding.Encode(toStore, raw)
 		}
 
 		// TODO: think about this more - should we check the certificate is not watched again?
-		m.store.UpsertCertificate(certRef, raw)
+		m.store.UpsertCertificate(certRef, toStore)
 	})
 }
 
@@ -268,28 +279,9 @@ func (m *manager) fetchMissingCertificate(certRef CACertificateRef) ([]byte, err
 			m.log.Info(`ConfigMap does not contain "ca.crt" key`)
 			return nil, errMissingCACertKey
 		}
-		b64 := make([]byte, base64.StdEncoding.EncodedLen(len(cert)))
-		base64.StdEncoding.Encode(b64, []byte(cert))
-		return b64, nil
+		return []byte(cert), nil
 	default:
 		m.log.Info("Certificate has unsupported kind", "cert", certRef)
 		return nil, errUnsupportedCertificateKind
 	}
-}
-
-// validCertificate determines whether the given base64-encoded byte stream
-// of a PEM-encoded certificate is a valid CA certificate. If any part of
-// decoding fails, or if the certificate itself is not a CA certificate or is
-// otherwise malformed, this method will return false.
-func (m *manager) validateCertificate(ref CACertificateRef, raw []byte) bool {
-	decoded := make([]byte, base64.StdEncoding.DecodedLen(len(raw)))
-	if _, err := base64.StdEncoding.Decode(decoded, raw); err != nil {
-		m.log.Error(err, "Failed to base64 decode certificate for validity check", "ref", ref)
-		return false
-	}
-	if err := ValidateCACertificate(decoded); err != nil {
-		m.log.Error(err, "Invalid CA certificate", "ref", ref)
-		return false
-	}
-	return true
 }
