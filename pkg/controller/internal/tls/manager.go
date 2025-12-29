@@ -127,36 +127,54 @@ func (m *manager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 
 	backends := make([]client.BackendTLS, 0, clone.services.Size())
 	clone.services.ForEach(func(ref TargetRef, policies sets.Set[namespacedName]) {
-		if policies.Size() == 1 {
+		var policy TLSPolicy
+		if policies.Size() == 0 {
+			// TODO: determine what to do here
+			return
+		} else if policies.Size() == 1 {
 			tlsPol, exists := clone.policies.Get(policies.ToSlice()[0])
 			if !exists {
 				// TODO: will probs want to mark as invalid here
 				return
 			}
-			backend := client.BackendTLS{
-				Name:      ref.Name,
-				Namespace: ref.Namespace,
-				// TODO: this is hardcoded
-				Port:            8443,
-				ServerName:      tlsPol.Hostname,
-				SubjectAltNames: tlsPol.SubjectAltNames.ToSlice(),
-			}
-			if tlsPol.UseSystemCertificates {
-				backend.UseSystemCertificates = true
-			} else {
-				backend.Certificates = make([]client.BackendTLSCertificate, 0, tlsPol.CACertificates.Size())
-				tlsPol.CACertificates.ForEach(func(certRef CACertificateRef) {
-					cert, exists := clone.certs.Get(certRef)
-					if !exists {
-						// TODO: we will want to mark this as invalid in the future
-						return
-					}
-					backend.Certificates = append(backend.Certificates, cert.raw)
-				})
-			}
-			backends = append(backends, backend)
+			policy = tlsPol
+		} else {
+			var currentName namespacedName
+			policies.ForEach(func(policyName namespacedName) {
+				tlsPol, exists := clone.policies.Get(policyName)
+				if !exists {
+					return
+				}
+				if policy == (TLSPolicy{}) ||
+					policyHasGreaterPrecedence(policyName.Name, tlsPol, currentName.Name, policy) {
+					policy = tlsPol
+					currentName = policyName
+				}
+			})
 		}
-		// TODO: handle different policy sizes + conflicts
+
+		backend := client.BackendTLS{
+			Name:      ref.Name,
+			Namespace: ref.Namespace,
+			// TODO: this is hardcoded
+			Port:            8443,
+			ServerName:      policy.Hostname,
+			SubjectAltNames: policy.SubjectAltNames.ToSlice(),
+		}
+		if policy.UseSystemCertificates {
+			backend.UseSystemCertificates = true
+		} else {
+			backend.Certificates = make([]client.BackendTLSCertificate, 0, policy.CACertificates.Size())
+			policy.CACertificates.ForEach(func(certRef CACertificateRef) {
+				cert, exists := clone.certs.Get(certRef)
+				if !exists {
+					// TODO: we will want to mark this as invalid in the future
+					return
+				}
+				backend.Certificates = append(backend.Certificates, cert.raw)
+			})
+		}
+		backends = append(backends, backend)
 	})
 
 	return client.UpsertTLSPoolRequest{Version: version, CertificatesByBackend: backends}

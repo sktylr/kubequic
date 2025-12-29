@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -864,6 +865,118 @@ func TestManagerSnapshotToRequest(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "policy with missing CA certificate",
+			setup: func(m *manager) {
+				validRef := CACertificateRef{Namespace: "default", Name: "valid", Kind: "Secret", Group: "core"}
+				missingRef := CACertificateRef{Namespace: "default", Name: "missing", Kind: "Secret", Group: "core"}
+				m.UpsertBackendPolicy("default", "tlspol", TLSPolicy{
+					CreatedAt:       time.Now(),
+					TargetRefs:      sets.NewSimpleSetOf(TargetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}),
+					CACertificates:  sets.NewSimpleSetOf(validRef, missingRef),
+					Hostname:        "svc.default",
+					SubjectAltNames: sets.NewSimpleSet[string](),
+				})
+				m.UpsertCertificate(validRef, testdata.CACertificateBase64)
+			},
+			want: client.UpsertTLSPoolRequest{
+				Version: 2,
+				CertificatesByBackend: []client.BackendTLS{
+					{
+						Name:         "svc",
+						Namespace:    "default",
+						Port:         8443,
+						ServerName:   "svc.default",
+						Certificates: []client.BackendTLSCertificate{testdata.CACertificateBase64, {}},
+					},
+				},
+			},
+		},
+		{
+			name: "single service with conflicts",
+			setup: func(m *manager) {
+				certRef := CACertificateRef{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}
+				serviceRef := TargetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}
+				m.UpsertBackendPolicy("default", "policy1", TLSPolicy{
+					CreatedAt:       time.Date(2025, time.December, 12, 13, 14, 15, 16, time.UTC),
+					TargetRefs:      sets.NewSimpleSetOf(serviceRef),
+					CACertificates:  sets.NewSimpleSetOf(certRef),
+					Hostname:        "dont.pick.this",
+					SubjectAltNames: sets.NewSimpleSetOf("dont.pick.this"),
+				})
+				// This second policy has a "later" name but an earlier
+				// creation time so will be chosen for the given service.
+				m.UpsertBackendPolicy("default", "policy2", TLSPolicy{
+					CreatedAt:             time.Date(2025, time.December, 12, 13, 14, 15, 15, time.UTC),
+					UseSystemCertificates: true,
+					TargetRefs:            sets.NewSimpleSetOf(serviceRef),
+					Hostname:              "pick.this",
+					SubjectAltNames:       sets.NewSimpleSetOf("pick.this"),
+				})
+				m.UpsertCertificate(certRef, testdata.CACertificateBase64)
+			},
+			want: client.UpsertTLSPoolRequest{
+				Version: 3,
+				CertificatesByBackend: []client.BackendTLS{
+					{
+						Name:                  "svc",
+						Namespace:             "default",
+						Port:                  8443,
+						Certificates:          []client.BackendTLSCertificate{},
+						UseSystemCertificates: true,
+						ServerName:            "pick.this",
+						SubjectAltNames:       []string{"pick.this"},
+					},
+				},
+			},
+		},
+		{
+			name: "multiple services each with conflicting policies",
+			setup: func(m *manager) {
+				svc1 := TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core"}
+				svc2 := TargetRef{Namespace: "default", Name: "svc2", Kind: "Service", Group: "core"}
+				m.UpsertBackendPolicy("default", "p1", TLSPolicy{
+					CreatedAt:             time.Date(2025, time.January, 1, 0, 0, 0, 0, time.UTC),
+					TargetRefs:            sets.NewSimpleSetOf(svc1),
+					UseSystemCertificates: true,
+					SubjectAltNames:       sets.NewSimpleSet[string](),
+					Hostname:              "svc1.old",
+				})
+				m.UpsertBackendPolicy("default", "p2", TLSPolicy{
+					CreatedAt:             time.Date(2025, time.January, 2, 0, 0, 0, 0, time.UTC),
+					TargetRefs:            sets.NewSimpleSetOf(svc1),
+					UseSystemCertificates: true,
+					SubjectAltNames:       sets.NewSimpleSet[string](),
+					Hostname:              "svc1.new",
+				})
+				m.UpsertBackendPolicy("default", "p3", TLSPolicy{
+					CreatedAt:             time.Date(2025, time.January, 3, 0, 0, 0, 0, time.UTC),
+					TargetRefs:            sets.NewSimpleSetOf(svc2),
+					UseSystemCertificates: true,
+					SubjectAltNames:       sets.NewSimpleSet[string](),
+					Hostname:              "svc2.only",
+				})
+			},
+			want: client.UpsertTLSPoolRequest{
+				Version: 3,
+				CertificatesByBackend: []client.BackendTLS{
+					{
+						Name:                  "svc1",
+						Namespace:             "default",
+						Port:                  8443,
+						ServerName:            "svc1.old",
+						UseSystemCertificates: true,
+					},
+					{
+						Name:                  "svc2",
+						Namespace:             "default",
+						Port:                  8443,
+						ServerName:            "svc2.only",
+						UseSystemCertificates: true,
+					},
+				},
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -877,11 +990,22 @@ func TestManagerSnapshotToRequest(t *testing.T) {
 			if req.Version != tc.want.Version {
 				t.Errorf("version = %d, wanted %d", req.Version, tc.want.Version)
 			}
+			sortBackendTLS(req.CertificatesByBackend)
+			sortBackendTLS(tc.want.CertificatesByBackend)
 			if !slices.EqualFunc(req.CertificatesByBackend, tc.want.CertificatesByBackend, backendTLSEqual) {
 				t.Fatalf(`certificates by backend = %+v, wanted %+v`, req.CertificatesByBackend, tc.want.CertificatesByBackend)
 			}
 		})
 	}
+}
+
+func sortBackendTLS(backends []client.BackendTLS) {
+	slices.SortFunc(backends, func(a, b client.BackendTLS) int {
+		if a.Namespace != b.Namespace {
+			return strings.Compare(a.Namespace, b.Namespace)
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
 }
 
 func backendTLSEqual(a, b client.BackendTLS) bool {
