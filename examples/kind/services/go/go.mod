@@ -2,7 +2,10 @@ module github.com/sktylr/kubequic/examples/kind/go
 
 go 1.25.4
 
-require github.com/quic-go/quic-go v0.57.1
+require (
+	github.com/fsnotify/fsnotify v1.9.0
+	github.com/quic-go/quic-go v0.57.1
+)
 
 require (
 	github.com/quic-go/qpack v0.6.0 // indirect
