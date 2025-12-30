@@ -76,6 +76,18 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 			wantErr: ErrInvalidCertificate,
 		},
 		{
+			name: "certificate index out of bounds",
+			req: client.UpsertTLSPoolRequest{
+				Backends: []client.BackendTLS{
+					{
+						Certificates: []uint{0},
+					},
+				},
+				Certificates: []client.BackendTLSCertificate{},
+			},
+			wantErr: ErrCertificateIndexOutOfBounds,
+		},
+		{
 			name: "custom certificate success",
 			req: client.UpsertTLSPoolRequest{
 				Backends: []client.BackendTLS{

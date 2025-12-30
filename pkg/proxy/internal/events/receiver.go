@@ -13,8 +13,9 @@ import (
 )
 
 var (
-	ErrSystemCertPoolFailed = errors.New("receiver: failed to load system cert pool")
-	ErrInvalidCertificate   = errors.New("receiver: invalid certificate")
+	ErrSystemCertPoolFailed        = errors.New("receiver: failed to load system cert pool")
+	ErrInvalidCertificate          = errors.New("receiver: invalid certificate")
+	ErrCertificateIndexOutOfBounds = errors.New("receiver: certificate index is out of bounds")
 )
 
 // EventReceiver handles events pushed from the control plane to the data
@@ -57,8 +58,7 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 			tlsConf.CAPool = x509.NewCertPool()
 			for _, certIndex := range backendConf.Certificates {
 				if certIndex >= totalCerts {
-					// TODO: should probably fail harder here
-					continue
+					return fmt.Errorf("%w: index %d in %d", ErrCertificateIndexOutOfBounds, certIndex, totalCerts)
 				}
 				cert := req.Certificates[certIndex]
 				pem, err := cert.Decode()
