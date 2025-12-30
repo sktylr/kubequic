@@ -132,6 +132,8 @@ func (m *manager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 	version := m.version.Load()
 	clone := m.store.ReadonlyClone()
 
+	certsToIndex := make(map[CACertificateRef]uint, clone.certs.Size())
+	certs := make([]client.BackendTLSCertificate, 0, clone.certs.Size())
 	backends := make([]client.BackendTLS, 0, clone.services.Size())
 	clone.services.ForEach(func(ref TargetRef, policies sets.Set[namespacedName]) {
 		var policy TLSPolicy
@@ -171,20 +173,26 @@ func (m *manager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 		if policy.UseSystemCertificates {
 			backend.UseSystemCertificates = true
 		} else {
-			backend.Certificates = make([]client.BackendTLSCertificate, 0, policy.CACertificates.Size())
+			backend.Certificates = make([]uint, 0, policy.CACertificates.Size())
 			policy.CACertificates.ForEach(func(certRef CACertificateRef) {
 				cert, exists := clone.certs.Get(certRef)
 				if !exists {
 					// TODO: we will want to mark this as invalid in the future
 					return
 				}
-				backend.Certificates = append(backend.Certificates, cert.raw)
+				index, ok := certsToIndex[certRef]
+				if !ok {
+					index = uint(len(certs))
+					certsToIndex[certRef] = index
+					certs = append(certs, cert.raw)
+				}
+				backend.Certificates = append(backend.Certificates, index)
 			})
 		}
 		backends = append(backends, backend)
 	})
 
-	return client.UpsertTLSPoolRequest{Version: version, CertificatesByBackend: backends}
+	return client.UpsertTLSPoolRequest{Version: version, Backends: backends, Certificates: certs}
 }
 
 // onBackendChange atomically increments the current version and calls the

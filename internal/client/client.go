@@ -15,8 +15,9 @@ type Client interface {
 }
 
 type UpsertTLSPoolRequest struct {
-	CertificatesByBackend []BackendTLS `json:"certificates_by_backend"`
-	Version               uint64       `json:"version"`
+	Backends     []BackendTLS            `json:"backends"`
+	Version      uint64                  `json:"version"`
+	Certificates []BackendTLSCertificate `json:"certificates"`
 }
 
 type UpsertTLSPoolResponse struct {
@@ -24,13 +25,15 @@ type UpsertTLSPoolResponse struct {
 }
 
 type BackendTLS struct {
-	Name                  string                  `json:"name"`
-	Namespace             string                  `json:"namespace"`
-	Port                  uint16                  `json:"port"`
-	Certificates          []BackendTLSCertificate `json:"certificates"`
-	UseSystemCertificates bool                    `json:"use_system_certificates"`
-	ServerName            string                  `json:"server_name"`
-	SubjectAltNames       []string                `json:"subject_alt_names"`
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+	Port      uint16 `json:"port"`
+	// Certificates represents the index of the certificate object within
+	// [UpsertTLSPoolRequest.Certificates]
+	Certificates          []uint   `json:"certificates"`
+	UseSystemCertificates bool     `json:"use_system_certificates"`
+	ServerName            string   `json:"server_name"`
+	SubjectAltNames       []string `json:"subject_alt_names"`
 }
 
 type BackendTLSCertificate []byte
