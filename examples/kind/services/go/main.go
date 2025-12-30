@@ -1,79 +1,121 @@
 package main
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
+	"errors"
 	"log"
-	"math/big"
 	"net/http"
+	"path/filepath"
+	"sync/atomic"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
 	"github.com/quic-go/quic-go/http3"
 )
 
+const (
+	certFile = "/etc/tls/tls.crt"
+	keyFile  = "/etc/tls/tls.key"
+)
+
+var currentCert atomic.Value
+
 func main() {
-	cert, err := generateCertificate()
-	if err != nil {
-		log.Fatal(err)
+	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
+	log.Println("starting HTTP/3 server")
+
+	if err := loadCertificate(); err != nil {
+		log.Fatal("initial TLS cert load failed:", err)
 	}
+
+	go watchCertificates(certFile)
 
 	srv := &http3.Server{
 		Addr: ":8443",
 		TLSConfig: &tls.Config{
-			MinVersion:   tls.VersionTLS13,
-			NextProtos:   []string{http3.NextProtoH3},
-			Certificates: []tls.Certificate{cert},
+			MinVersion: tls.VersionTLS13,
+			NextProtos: []string{http3.NextProtoH3},
+			GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+				c := currentCert.Load()
+				if c == nil {
+					return nil, errors.New("TLS certificate not available")
+				}
+				return c.(*tls.Certificate), nil
+			},
 		},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Write([]byte("Hello, QUIC World!\n"))
 		}),
 	}
 
+	log.Println("listening on :8443")
 	log.Fatal(srv.ListenAndServe())
 }
 
-func generateCertificate() (tls.Certificate, error) {
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+// loadCertificate loads the TLS cert/key from disk and swaps it atomically.
+func loadCertificate() error {
+	start := time.Now()
+
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
-		return tls.Certificate{}, err
+		return err
 	}
 
-	template := x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject: pkix.Name{
-			CommonName:   "backend-service",
-			Organization: []string{"Example Co"},
-		},
-		NotBefore:             time.Now(),
-		NotAfter:              time.Now().Add(24 * time.Hour),
-		KeyUsage:              x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		BasicConstraintsValid: true,
-		DNSNames: []string{
-			"localhost",
-			"backend-service",
-			"backend-service.default",
-			"backend-service.svc.cluster.local",
-			"backend-service.default.svc.cluster.local",
-		},
-	}
+	currentCert.Store(&cert)
+	log.Printf("TLS certificate loaded (cert=%s key=%s, took=%s)", certFile, keyFile, time.Since(start))
 
-	derBytes, err := x509.CreateCertificate(rand.Reader, &template, &template, &priv.PublicKey, priv)
+	return nil
+}
+
+func watchCertificates(certPath string) {
+	dir := filepath.Dir(certPath)
+
+	log.Printf("watching TLS directory: %s", dir)
+
+	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
-		return tls.Certificate{}, err
+		log.Println("fsnotify init failed:", err)
+		return
+	}
+	defer watcher.Close()
+
+	if err := watcher.Add(dir); err != nil {
+		log.Println("fsnotify add failed:", err)
+		return
 	}
 
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
-	keyBytes, err := x509.MarshalECPrivateKey(priv)
-	if err != nil {
-		return tls.Certificate{}, err
-	}
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyBytes})
+	var lastReload time.Time
 
-	return tls.X509KeyPair(certPEM, keyPEM)
+	for {
+		select {
+		case event, ok := <-watcher.Events:
+			if !ok {
+				log.Println("fsnotify events channel closed")
+				return
+			}
+
+			log.Printf("fsnotify event: %s (%s)", event.Name, event.Op)
+
+			if event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) == 0 {
+				continue
+			}
+			if time.Since(lastReload) < time.Second {
+				continue
+			}
+			lastReload = time.Now()
+
+			if err := loadCertificate(); err != nil {
+				log.Println("TLS cert reload failed:", err)
+			} else {
+				log.Println("TLS cert reloaded successfully")
+			}
+
+		case err, ok := <-watcher.Errors:
+			if !ok {
+				log.Println("fsnotify errors channel closed")
+				return
+			}
+			log.Println("fsnotify error:", err)
+		}
+	}
 }
