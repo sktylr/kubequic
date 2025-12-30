@@ -43,7 +43,6 @@ type Transport struct {
 // [tls.Config].
 func NewTransport(base *stdtls.Config) *Transport {
 	tlsConf := base.Clone()
-	tlsConf.InsecureSkipVerify = true
 	return &Transport{
 		tls:        tls.NewPool(tlsConf),
 		transports: make(map[string]CloseableTransport),
