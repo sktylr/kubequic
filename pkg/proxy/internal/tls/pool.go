@@ -55,7 +55,10 @@ func (p *Pool) ConfigForHost(host string) (*tls.Config, bool) {
 	custom := p.base.Clone()
 	custom.ServerName = config.ServerName
 	custom.RootCAs = config.CAPool
-	custom.InsecureSkipVerify = false
+	// We have to ensure InsecureSkipVerify is true here to disable the default
+	// verification that takes place. This does not disable VerifyConnection
+	// and ensures the verification does not prematurely exit.
+	custom.InsecureSkipVerify = true
 	custom.VerifyConnection = func(cs tls.ConnectionState) error {
 		leaf := cs.PeerCertificates[0]
 		var err error
