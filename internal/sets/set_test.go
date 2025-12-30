@@ -392,3 +392,85 @@ func TestSetToSlice(t *testing.T) {
 		})
 	}
 }
+
+func TestSetCloneToSimple(t *testing.T) {
+	tests := []struct {
+		name    string
+		initial []int
+	}{
+		{
+			name:    "empty",
+			initial: []int{},
+		},
+		{
+			name:    "singleton",
+			initial: []int{1},
+		},
+		{
+			name:    "multiple elements",
+			initial: []int{1, 2, 3},
+		},
+		{
+			name:    "duplicates in input",
+			initial: []int{1, 1, 2, 2},
+		},
+	}
+
+	for _, impl := range implementations[int]() {
+		t.Run(impl.name, func(t *testing.T) {
+			for _, tc := range tests {
+				t.Run(tc.name, func(t *testing.T) {
+					original := impl.newOf(tc.initial...)
+
+					clone := CloneToSimple(original)
+
+					if clone == nil {
+						t.Fatalf("clone is nil")
+					}
+					if _, ok := clone.(*simpleSet[int]); !ok {
+						t.Fatalf("clone is %T, want *simpleSet[int]", clone)
+					}
+
+					origSlice := original.ToSlice()
+					cloneSlice := clone.ToSlice()
+					slices.Sort(origSlice)
+					slices.Sort(cloneSlice)
+					if !slices.Equal(origSlice, cloneSlice) {
+						t.Fatalf("initial clone mismatch: original=%v clone=%v", original, clone)
+					}
+
+					original.Add(99)
+					original.Remove(1)
+					if clone.Contains(99) {
+						t.Errorf("clone contains element added to original")
+					}
+					for _, v := range cloneSlice {
+						if !clone.Contains(v) {
+							t.Errorf("clone lost element %v after original mutation", v)
+						}
+					}
+
+					clone.Add(123)
+					clone.Remove(2)
+					if original.Contains(123) {
+						t.Errorf("original contains element added to clone")
+					}
+				})
+			}
+		})
+	}
+
+	t.Run("nil input", func(t *testing.T) {
+		clone := CloneToSimple[int](nil)
+
+		if clone == nil {
+			t.Fatalf("clone is nil")
+		}
+		if _, ok := clone.(*simpleSet[int]); !ok {
+			t.Fatalf("clone is %T, want *simpleSet[int]", clone)
+		}
+		if clone.Size() != 0 {
+			t.Errorf("clone size = %d, want 0", clone.Size())
+		}
+	})
+}
