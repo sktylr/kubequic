@@ -1,5 +1,7 @@
 package sets
 
+import "maps"
+
 // Type Set is a data structure that allows for O(1) lookup, insertion and
 // deletion in the average case, and stores homogenous data.
 type Set[T comparable] interface {
@@ -50,4 +52,25 @@ func Equal[T comparable](a, b Set[T]) bool {
 	default:
 		return false
 	}
+}
+
+// CloneToSimple takes a set as input and perform a shallow clone to a new
+// simple set.
+func CloneToSimple[T comparable](in Set[T]) Set[T] {
+	if in == nil {
+		return NewSimpleSet[T]()
+	}
+
+	var original map[T]struct{}
+	switch in := in.(type) {
+	case *simpleSet[T]:
+		original = in.m
+	case *concurrentSet[T]:
+		in.mu.RLock()
+		defer in.mu.RUnlock()
+		original = in.s.m
+	}
+
+	next := maps.Clone(original)
+	return &simpleSet[T]{m: next}
 }
