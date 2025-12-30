@@ -36,7 +36,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 			name: "system cert pool success",
 			req: client.UpsertTLSPoolRequest{
 				Version: 1,
-				CertificatesByBackend: []client.BackendTLS{
+				Backends: []client.BackendTLS{
 					{
 						Name:                  "svc",
 						Namespace:             "default",
@@ -66,25 +66,28 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 		{
 			name: "invalid custom certificate",
 			req: client.UpsertTLSPoolRequest{
-				CertificatesByBackend: []client.BackendTLS{
+				Backends: []client.BackendTLS{
 					{
-						Certificates: []client.BackendTLSCertificate{[]byte("not base64")},
+						Certificates: []uint{0},
 					},
 				},
+				Certificates: []client.BackendTLSCertificate{[]byte("not base64")},
 			},
 			wantErr: ErrInvalidCertificate,
 		},
 		{
 			name: "custom certificate success",
 			req: client.UpsertTLSPoolRequest{
-				CertificatesByBackend: []client.BackendTLS{
+				Backends: []client.BackendTLS{
 					{
-						Name:      "svc",
-						Namespace: "default",
-						Port:      443,
-						Certificates: []client.BackendTLSCertificate{
-							client.BackendTLSCertificate(testdata.CACertificateBase64)},
+						Name:         "svc",
+						Namespace:    "default",
+						Port:         443,
+						Certificates: []uint{0},
 					},
+				},
+				Certificates: []client.BackendTLSCertificate{
+					client.BackendTLSCertificate(testdata.CACertificateBase64),
 				},
 			},
 			validateHosts: func(t *testing.T, hosts tls.ConfigForHost) {

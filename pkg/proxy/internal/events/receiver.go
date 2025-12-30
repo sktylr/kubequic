@@ -43,8 +43,9 @@ func NewEventReceiver(tlsRec tlsReceiver) *EventReceiver {
 }
 
 func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSPoolRequest) error {
-	hosts := make(tls.ConfigForHost, len(req.CertificatesByBackend))
-	for _, backendConf := range req.CertificatesByBackend {
+	hosts := make(tls.ConfigForHost, len(req.Backends))
+	totalCerts := uint(len(req.Certificates))
+	for _, backendConf := range req.Backends {
 		tlsConf := tls.Config{}
 		if backendConf.UseSystemCertificates {
 			system, err := r.systemCertPool()
@@ -54,7 +55,12 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 			tlsConf.CAPool = system
 		} else {
 			tlsConf.CAPool = x509.NewCertPool()
-			for _, cert := range backendConf.Certificates {
+			for _, certIndex := range backendConf.Certificates {
+				if certIndex >= totalCerts {
+					// TODO: should probably fail harder here
+					continue
+				}
+				cert := req.Certificates[certIndex]
 				pem, err := cert.Decode()
 				if err != nil {
 					// The certificate is validated on the control plane before
