@@ -1,0 +1,22 @@
+.PHONY: ca backend-service refresh clean
+
+ca:
+	openssl req -x509 -nodes -days 365 \
+		-newkey rsa:2048 \
+		-keyout ca.key \
+		-out ca.crt \
+		-subj "/CN=kubequic Kind Example CA"
+
+backend-service:
+	openssl req -new -nodes -days 365 \
+		-newkey rsa:2048 \
+		-keyout backend-service.key \
+		-subj "/CN=backend-service/O=backend-service" \
+		-addext "subjectAltName=DNS:backend-service,DNS:backend-service.default,DNS:backend-service.default.svc,DNS:backend-service.default.svc.cluster.local" \
+	| openssl x509 -req -CA ca.crt -CAkey ca.key -CAcreateserial \
+		-out backend-service.crt -days 365 -sha256
+
+refresh: ca backend-service clean
+
+clean:
+	rm -rf *.csr *.srl
