@@ -107,13 +107,14 @@ func (t *Transport) UpsertTLSPool(ctx context.Context, pool tls.ConfigForHost, v
 // create a new one and insert it.
 func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 	t.mu.RLock()
-	tr, ok := t.transports[req.Host]
+	host := req.URL.Host
+	tr, ok := t.transports[host]
 	t.mu.RUnlock()
 	if ok {
 		return tr
 	}
 
-	tls, hasCustom := t.tls.ConfigForHost(req.Host)
+	tls, hasCustom := t.tls.ConfigForHost(host)
 	if !hasCustom {
 		return t.core
 	}
@@ -121,12 +122,12 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	if tr, ok := t.transports[req.Host]; ok {
+	if tr, ok := t.transports[host]; ok {
 		// A write may have occurred since
 		return tr
 	}
 
 	tr = &http3.Transport{TLSClientConfig: tls}
-	t.transports[req.Host] = tr
+	t.transports[host] = tr
 	return tr
 }
