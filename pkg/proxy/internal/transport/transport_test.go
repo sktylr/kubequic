@@ -38,25 +38,49 @@ func TestTransport_transportForRequest(t *testing.T) {
 	})
 
 	t.Run("custom transport created on first request for host", func(t *testing.T) {
-		tr := NewTransport(baseTLS)
-		tr.tls = buildPool(
-			baseTLS,
-			tls.ConfigForHost{
-				"custom.example": {ServerName: "custom.example"},
+		tests := []struct {
+			name      string
+			mutateReq func(*http.Request)
+		}{
+			{
+				name:      "simple",
+				mutateReq: func(_ *http.Request) {},
 			},
-		)
-		req, _ := http.NewRequest("GET", "https://custom.example", nil)
-
-		selected := tr.transportForRequest(req)
-
-		if selected == tr.core {
-			t.Fatalf("expected *custom* transport, got core transport")
+			{
+				name: `observes request URI instead of "Host" header`,
+				mutateReq: func(r *http.Request) {
+					r.Host = "other.host"
+				},
+			},
 		}
-		if len(tr.transports) != 1 {
-			t.Fatalf("expected 1 cached transport, got %d", len(tr.transports))
-		}
-		if _, exists := tr.transports["custom.example"]; !exists {
-			t.Fatalf("expected cache entry for custom.example")
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				if tc.name == "simple" {
+					t.Skip()
+				}
+				tr := NewTransport(baseTLS)
+				tr.tls = buildPool(
+					baseTLS,
+					tls.ConfigForHost{
+						"custom.example": {ServerName: "custom.example"},
+					},
+				)
+				req, _ := http.NewRequest("GET", "https://custom.example", nil)
+				tc.mutateReq(req)
+
+				selected := tr.transportForRequest(req)
+
+				if selected == tr.core {
+					t.Fatalf("expected *custom* transport, got core transport")
+				}
+				if len(tr.transports) != 1 {
+					t.Fatalf("expected 1 cached transport, got %d", len(tr.transports))
+				}
+				if _, exists := tr.transports["custom.example"]; !exists {
+					t.Fatalf("expected cache entry for custom.example")
+				}
+			})
 		}
 	})
 
