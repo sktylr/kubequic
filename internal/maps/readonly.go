@@ -18,7 +18,14 @@ type ReadonlyMap[K comparable, V any] struct {
 // shallow copy is performed, so care must be taken where keys or values
 // themselves can be mutated.
 func NewReadonlyMap[K comparable, V any](m map[K]V) *ReadonlyMap[K, V] {
-	return &ReadonlyMap[K, V]{m: maps.Clone(m)}
+	return NewReadonlyMapFunc(m, maps.Clone)
+}
+
+// NewReadonlyMapFunc creates a new [ReadonlyMap] using a custom cloning
+// operation. This should be used in place of [NewReadonlyMap] where a shallow
+// clone is not sufficient.
+func NewReadonlyMapFunc[K comparable, V any](m map[K]V, clone func(map[K]V) map[K]V) *ReadonlyMap[K, V] {
+	return &ReadonlyMap[K, V]{m: clone(m)}
 }
 
 // Get looks a key up in the map, returning the value and a boolean indicating
