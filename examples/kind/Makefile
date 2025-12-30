@@ -1,4 +1,4 @@
-.PHONY: cluster-up cluster-down apply-crd
+.PHONY: cluster-up cluster-down apply-crd ca
 
 KIND_CLUSTER := kubequic-kind
 
@@ -10,6 +10,12 @@ cluster-down:
 
 apply-crd:
 	kubectl apply -k "github.com/kubernetes-sigs/gateway-api/config/crd"
+
+ca:
+	kubectl create secret generic ca-cert \
+		--from-file=certs/ca.crt \
+		-n default \
+		--dry-run=client -o yaml | kubectl apply -f -
 
 ### kubequic specific targets
 
