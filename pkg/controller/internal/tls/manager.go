@@ -230,11 +230,11 @@ func (m *manager) fetchMissingCertificates(ns, name string, tls TLSPolicy) {
 		if errors.Is(err, errUnsupportedCertificateKind) {
 			return
 		}
+		if err == nil {
+			err = ValidateCACertificate(raw)
+		}
 		var toStore []byte
 		if err != nil {
-			m.log.Error(err, "Failed to pre-fetch certificate", "ref", certRef)
-			toStore = nil
-		} else if err = ValidateCACertificate(raw); err != nil {
 			m.log.Error(err, "Failed to pre-fetch certificate", "ref", certRef)
 			toStore = nil
 		} else {
