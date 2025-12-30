@@ -70,6 +70,7 @@ backend-tls:
 		--cert=certs/backend-service.crt \
 		--key=certs/backend-service.key \
 		-n default --dry-run=client -o yaml | kubectl apply -f -
+	kubectl apply -f k8s/manifests/backend-tls-policy.yaml
 
 backend-deploy: backend-load backend-tls
 	kubectl apply -f k8s/manifests/backend-deployment.yaml
