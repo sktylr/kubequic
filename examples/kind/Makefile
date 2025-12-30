@@ -51,7 +51,7 @@ kubequic-port-forward:
 
 ### backend-service specific targets
 
-.PHONY: backend-build backend-load backend-deploy backend-undeploy backend-restart backend-port-forward
+.PHONY: backend-build backend-load backend-tls backend-deploy backend-undeploy backend-restart backend-port-forward
 
 backend-build:
 	docker build -t backend-service:latest services/go
@@ -59,7 +59,13 @@ backend-build:
 backend-load: backend-build
 	kind load docker-image backend-service:latest --name $(KIND_CLUSTER)
 
-backend-deploy: backend-load
+backend-tls:
+	kubectl create secret tls backend-service-tls \
+		--cert=certs/backend-service.crt \
+		--key=certs/backend-service.key \
+		-n default --dry-run=client -o yaml | kubectl apply -f -
+
+backend-deploy: backend-load backend-tls
 	kubectl apply -f k8s/manifests/backend-deployment.yaml
 	kubectl apply -f k8s/manifests/backend-service.yaml
 
