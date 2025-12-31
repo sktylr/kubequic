@@ -132,7 +132,16 @@ func (s *tlsStore) ReadonlyClone() readonlyTLSStore {
 	return readonlyTLSStore{
 		policies: maps.NewReadonlyMap(s.policies),
 		certs:    maps.NewReadonlyMap(s.certs),
-		services: maps.NewReadonlyMap(s.services),
+		services: maps.NewReadonlyMapFunc(
+			s.services,
+			func(m map[TargetRef]sets.Set[namespacedName]) map[TargetRef]sets.Set[namespacedName] {
+				out := make(map[TargetRef]sets.Set[namespacedName], len(m))
+				for k, v := range m {
+					out[k] = sets.CloneToSimple(v)
+				}
+				return out
+			},
+		),
 	}
 }
 

@@ -434,9 +434,7 @@ func TestStoreReadonlyClone(t *testing.T) {
 			name:  "empty store remains empty after mutation",
 			setup: func(s *tlsStore) {},
 			mutate: func(s *tlsStore) {
-				s.mu.Lock()
-				s.policies[namespacedName{Name: "a", Namespace: "ns"}] = TLSPolicy{}
-				s.mu.Unlock()
+				s.UpsertBackendPolicy("ns", "a", TLSPolicy{})
 			},
 			assert: func(t *testing.T, clone readonlyTLSStore) {
 				if keys := clone.policies.Keys(); keys.Size() != 0 {
@@ -447,20 +445,14 @@ func TestStoreReadonlyClone(t *testing.T) {
 		{
 			name: "single policy snapshot is immutable",
 			setup: func(s *tlsStore) {
-				s.mu.Lock()
-				s.policies[namespacedName{Name: "backend", Namespace: "default"}] = TLSPolicy{
+				s.UpsertBackendPolicy("default", "backend", TLSPolicy{
 					CreatedAt: time.Unix(100, 0),
 					Hostname:  "example.com",
-				}
-				s.mu.Unlock()
+				})
 			},
 			mutate: func(s *tlsStore) {
-				s.mu.Lock()
-				delete(s.policies, namespacedName{Name: "backend", Namespace: "default"})
-				s.policies[namespacedName{Name: "other", Namespace: "default"}] = TLSPolicy{
-					Hostname: "mutated.com",
-				}
-				s.mu.Unlock()
+				s.DeleteBackendPolicy("default", "backend")
+				s.UpsertBackendPolicy("default", "other", TLSPolicy{Hostname: "mutated.com"})
 			},
 			assert: func(t *testing.T, clone readonlyTLSStore) {
 				keys := clone.policies.Keys()
@@ -486,25 +478,22 @@ func TestStoreReadonlyClone(t *testing.T) {
 		{
 			name: "services map is independently cloned",
 			setup: func(s *tlsStore) {
-				s.mu.Lock()
 				tr := TargetRef{Namespace: "default", Name: "svc", Kind: "Service"}
-				s.services[tr] = sets.NewSimpleSetOf(
-					namespacedName{Name: "backend", Namespace: "default"},
-				)
-				s.mu.Unlock()
+				s.UpsertBackendPolicy("default", "backend", TLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
 			},
 			mutate: func(s *tlsStore) {
-				s.mu.Lock()
 				tr := TargetRef{Namespace: "default", Name: "svc", Kind: "Service"}
-				delete(s.services, tr)
-				s.services[TargetRef{Name: "other"}] = sets.NewSimpleSet[namespacedName]()
-				s.mu.Unlock()
+				s.UpsertBackendPolicy("default", "another-backend", TLSPolicy{TargetRefs: sets.NewSimpleSetOf(tr)})
 			},
 			assert: func(t *testing.T, clone readonlyTLSStore) {
 				keys := clone.services.Keys()
 				ref := TargetRef{Namespace: "default", Name: "svc", Kind: "Service"}
-				if keys.Size() != 1 || !keys.Contains(ref) {
+				vals, exists := clone.services.Get(ref)
+				if !exists || keys.Size() != 1 || !keys.Contains(ref) {
 					t.Fatalf("services clone mutated: %v", keys)
+				}
+				if vals.Size() != 1 || !vals.Contains(namespacedName{Name: "backend", Namespace: "default"}) {
+					t.Fatalf(`values = %+v, wanted {Name: "backend", Namespace: "default"}`, vals)
 				}
 			},
 		},
