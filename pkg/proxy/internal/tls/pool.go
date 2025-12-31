@@ -62,10 +62,9 @@ func (p *Pool) ConfigForHost(host string) (*tls.Config, bool) {
 	custom.VerifyConnection = func(cs tls.ConnectionState) error {
 		leaf := cs.PeerCertificates[0]
 		var err error
-		config.SubjectAltNames.ForEach(func(s string) {
-			if err = leaf.VerifyHostname(s); err == nil {
-				return
-			}
+		config.SubjectAltNames.ForEachUntil(func(s string) bool {
+			err = leaf.VerifyHostname(s)
+			return err == nil
 		})
 		return err
 	}
