@@ -5,7 +5,7 @@ import (
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
-type FakeTLSManager struct {
+type FakeBackendTLSManager struct {
 	UpsertBackendCalls            []UpsertBackendPolicyArgs
 	DeleteBackendCalls            []DeleteBackendPolicyArgs
 	IsWatchedCertificateCalls     []tls.CACertificateRef
@@ -17,7 +17,7 @@ type FakeTLSManager struct {
 
 type UpsertBackendPolicyArgs struct {
 	DeleteBackendPolicyArgs
-	Policy tls.TLSPolicy
+	Policy tls.BackendTLSPolicy
 }
 
 type DeleteBackendPolicyArgs struct {
@@ -30,12 +30,12 @@ type UpsertCertificateArgs struct {
 	Raw []byte
 }
 
-// NewFakeTLSManager provides an implementation of [tls.Manager] that can be
-// used in unit tests. It exposes the arguments made in function calls in the
-// order they were made. It is not natively thread-safe so should be used
-// within caution in parallel tests.
-func NewFakeTLSManager() tls.Manager {
-	return &FakeTLSManager{
+// NewFakeBackendTLSManager provides an implementation of [tls.BackendManager]
+// that can be used in unit tests. It exposes the arguments made in function
+// calls in the order they were made. It is not natively thread-safe so should
+// be used within caution in parallel tests.
+func NewFakeBackendTLSManager() tls.BackendManager {
+	return &FakeBackendTLSManager{
 		UpsertBackendCalls:            make([]UpsertBackendPolicyArgs, 0),
 		DeleteBackendCalls:            make([]DeleteBackendPolicyArgs, 0),
 		IsWatchedCertificateCalls:     make([]tls.CACertificateRef, 0),
@@ -45,7 +45,7 @@ func NewFakeTLSManager() tls.Manager {
 	}
 }
 
-func (m *FakeTLSManager) UpsertBackendPolicy(ns, name string, pol tls.TLSPolicy) {
+func (m *FakeBackendTLSManager) UpsertBackendPolicy(ns, name string, pol tls.BackendTLSPolicy) {
 	args := UpsertBackendPolicyArgs{
 		DeleteBackendPolicyArgs: DeleteBackendPolicyArgs{
 			Namespace: ns,
@@ -56,7 +56,7 @@ func (m *FakeTLSManager) UpsertBackendPolicy(ns, name string, pol tls.TLSPolicy)
 	m.UpsertBackendCalls = append(m.UpsertBackendCalls, args)
 }
 
-func (m *FakeTLSManager) DeleteBackendPolicy(ns, name string) {
+func (m *FakeBackendTLSManager) DeleteBackendPolicy(ns, name string) {
 	args := DeleteBackendPolicyArgs{
 		Namespace: ns,
 		Name:      name,
@@ -64,7 +64,7 @@ func (m *FakeTLSManager) DeleteBackendPolicy(ns, name string) {
 	m.DeleteBackendCalls = append(m.DeleteBackendCalls, args)
 }
 
-func (m *FakeTLSManager) IsWatchedCertificateRef(ref tls.CACertificateRef) bool {
+func (m *FakeBackendTLSManager) IsWatchedCertificateRef(ref tls.CACertificateRef) bool {
 	m.IsWatchedCertificateCalls = append(m.IsWatchedCertificateCalls, ref)
 	if len(m.IsWatchedCertificateResponses) == 0 {
 		return false
@@ -75,7 +75,7 @@ func (m *FakeTLSManager) IsWatchedCertificateRef(ref tls.CACertificateRef) bool 
 	return next
 }
 
-func (m *FakeTLSManager) UpsertCertificate(ref tls.CACertificateRef, raw []byte) {
+func (m *FakeBackendTLSManager) UpsertCertificate(ref tls.CACertificateRef, raw []byte) {
 	args := UpsertCertificateArgs{
 		Ref: ref,
 		Raw: raw,
@@ -83,11 +83,11 @@ func (m *FakeTLSManager) UpsertCertificate(ref tls.CACertificateRef, raw []byte)
 	m.UpsertCertificateCalls = append(m.UpsertCertificateCalls, args)
 }
 
-func (m *FakeTLSManager) DeleteCertificate(ref tls.CACertificateRef) {
+func (m *FakeBackendTLSManager) DeleteCertificate(ref tls.CACertificateRef) {
 	m.DeleteCertificateCalls = append(m.DeleteCertificateCalls, ref)
 }
 
-func (m *FakeTLSManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
+func (m *FakeBackendTLSManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 	if len(m.SnapshotToRequestResponses) == 0 {
 		return client.UpsertTLSPoolRequest{}
 	}

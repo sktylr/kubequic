@@ -13,18 +13,18 @@ import (
 
 var errResponseUnsuccessful = errors.New("controller/tls: response is unsuccessful")
 
-// A tlsAdapter acts as a bridge between events pushed by a [tls.Manager] and
-// control plane logic. Its main functionality is to propagate changes to the
-// data plane.
+// A tlsAdapter acts as a bridge between events pushed by a
+// [tls.BackendManager] and control plane logic. Its main functionality is to
+// propagate changes to the data plane.
 type tlsAdapter struct {
 	log    logr.Logger
-	mgr    tls.Manager
+	mgr    tls.BackendManager
 	client client.Client
 }
 
 func newTLSAdapter(dpClient client.Client, k8sClient kclient.Client, log logr.Logger) *tlsAdapter {
 	adapter := &tlsAdapter{client: dpClient, log: log.WithName("tlsadapter")}
-	adapter.mgr = tls.NewTLSManager(k8sClient, log.WithName("tlsmanager"), adapter)
+	adapter.mgr = tls.NewBackendTLSManager(k8sClient, log.WithName("tlsmanager"), adapter)
 	return adapter
 }
 

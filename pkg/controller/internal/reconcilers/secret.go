@@ -20,7 +20,7 @@ var (
 type SecretReconciler struct {
 	c       client.Client
 	log     logr.Logger
-	manager tls.Manager
+	manager tls.BackendManager
 }
 
 // NewSecretReconciler returns a reconciler that watches for changes to
@@ -29,7 +29,7 @@ type SecretReconciler struct {
 // content from the `ca.crt` key. The value is expected to be a bas64 encoded
 // PEM encoded CA certificate. We then reconcile changes with our internal TLS
 // store, potentially triggering other events.
-func NewSecretReconciler(client client.Client, log logr.Logger, manager tls.Manager) *SecretReconciler {
+func NewSecretReconciler(client client.Client, log logr.Logger, manager tls.BackendManager) *SecretReconciler {
 	return &SecretReconciler{c: client, log: log, manager: manager}
 }
 

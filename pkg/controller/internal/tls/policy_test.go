@@ -8,7 +8,7 @@ import (
 
 type namedPolicy struct {
 	name   string
-	policy TLSPolicy
+	policy BackendTLSPolicy
 }
 
 func TestPolicyHasGreaterPrecedence(t *testing.T) {
@@ -46,38 +46,38 @@ func TestPolicyHasGreaterPrecedence(t *testing.T) {
 	}{
 		{
 			name: `"a" has strictly earlier creation time`,
-			a:    namedPolicy{name: "same name", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
-			b:    namedPolicy{name: "same name", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 1, time.UTC)}},
+			a:    namedPolicy{name: "same name", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
+			b:    namedPolicy{name: "same name", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 1, time.UTC)}},
 			want: true,
 		},
 		{
 			name: `"a" has strictly later creation time`,
-			a:    namedPolicy{name: "same name", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 1, time.UTC)}},
-			b:    namedPolicy{name: "same name", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
+			a:    namedPolicy{name: "same name", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 1, time.UTC)}},
+			b:    namedPolicy{name: "same name", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
 			want: false,
 		},
 		{
 			name: `"a" has strictly later creation time and strictly earlier name lexicographically`,
-			a:    namedPolicy{name: "a", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 1, time.UTC)}},
-			b:    namedPolicy{name: "b", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
+			a:    namedPolicy{name: "a", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 1, time.UTC)}},
+			b:    namedPolicy{name: "b", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
 			want: false,
 		},
 		{
 			name: `same creation time, "a" has strictly earlier name lexicographically`,
-			a:    namedPolicy{name: "a", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
-			b:    namedPolicy{name: "b", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
+			a:    namedPolicy{name: "a", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
+			b:    namedPolicy{name: "b", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
 			want: true,
 		},
 		{
 			name: `same creation time, "a" has strictly later name lexicographically`,
-			a:    namedPolicy{name: "baz", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
-			b:    namedPolicy{name: "bar", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
+			a:    namedPolicy{name: "baz", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
+			b:    namedPolicy{name: "bar", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
 			want: false,
 		},
 		{
 			name: "same creation time, same name",
-			a:    namedPolicy{name: "same name", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
-			b:    namedPolicy{name: "same name", policy: TLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
+			a:    namedPolicy{name: "same name", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
+			b:    namedPolicy{name: "same name", policy: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 23, 13, 11, 0, 0, time.UTC)}},
 			want: false,
 		},
 	}

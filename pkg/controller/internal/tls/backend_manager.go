@@ -35,11 +35,11 @@ type Adapter interface {
 	OnCertificateChange()
 }
 
-type Manager interface {
+type BackendManager interface {
 	// UpsertBackendPolicy atomically inserts or replaces the backend under the
 	// given namespace and string, invoking necessary callbacks if the contents
 	// did not exist or were different.
-	UpsertBackendPolicy(ns, name string, tls TLSPolicy)
+	UpsertBackendPolicy(ns, name string, tls BackendTLSPolicy)
 	// DeleteBackendPolicy atomically deletes a backend's entry in the store,
 	// invoking necessary callbacks if the object existed within the store.
 	DeleteBackendPolicy(ns, name string)
@@ -61,19 +61,19 @@ type Manager interface {
 	SnapshotToRequest() client.UpsertTLSPoolRequest
 }
 
-// A Manager tracks the state of TLS within the cluster, including tracking CA
-// certs and their association with the signing of service certs.
-type manager struct {
+// A BackendManager tracks the state of TLS within the cluster, including
+// tracking CA certs and their association with the signing of service certs.
+type backendManager struct {
 	log     logr.Logger
 	client  kclient.Client
-	store   *tlsStore
+	store   *backendTLSStore
 	adapter Adapter
 	version atomic.Uint64
 }
 
-// NewTLSManager instantiates a new [Manager].
-func NewTLSManager(c kclient.Client, log logr.Logger, adapter Adapter) Manager {
-	m := &manager{client: c, log: log, store: newTLSStore(), adapter: adapter}
+// NewBackendTLSManager instantiates a new [BackendManager].
+func NewBackendTLSManager(c kclient.Client, log logr.Logger, adapter Adapter) BackendManager {
+	m := &backendManager{client: c, log: log, store: newBackendTLSStore(), adapter: adapter}
 	// We initialise the version with the current unix timestamp to avoid the
 	// version going backwards in case of process restarts. There is a slim
 	// chance due to clock skew that this could actually go backwards however
@@ -84,14 +84,14 @@ func NewTLSManager(c kclient.Client, log logr.Logger, adapter Adapter) Manager {
 	return m
 }
 
-func (m *manager) UpsertBackendPolicy(ns, name string, tls TLSPolicy) {
+func (m *backendManager) UpsertBackendPolicy(ns, name string, tls BackendTLSPolicy) {
 	if m.store.UpsertBackendPolicy(ns, name, tls) {
 		m.fetchMissingCertificates(ns, name, tls)
 		m.onBackendChange()
 	}
 }
 
-func (m *manager) DeleteBackendPolicy(ns, name string) {
+func (m *backendManager) DeleteBackendPolicy(ns, name string) {
 	_, didDelete := m.store.DeleteBackendPolicy(ns, name)
 	if !didDelete {
 		return
@@ -99,11 +99,11 @@ func (m *manager) DeleteBackendPolicy(ns, name string) {
 	m.onBackendChange()
 }
 
-func (m *manager) IsWatchedCertificateRef(ref CACertificateRef) bool {
+func (m *backendManager) IsWatchedCertificateRef(ref CACertificateRef) bool {
 	return m.store.IsWatchedCertificateRef(ref)
 }
 
-func (m *manager) UpsertCertificate(ref CACertificateRef, raw []byte) {
+func (m *backendManager) UpsertCertificate(ref CACertificateRef, raw []byte) {
 	if err := ValidateCACertificate(raw); err != nil {
 		m.log.Error(err, "Failed to upsert certificate", "ref", ref)
 		return
@@ -115,14 +115,14 @@ func (m *manager) UpsertCertificate(ref CACertificateRef, raw []byte) {
 	}
 }
 
-func (m *manager) DeleteCertificate(ref CACertificateRef) {
+func (m *backendManager) DeleteCertificate(ref CACertificateRef) {
 	if _, deleted := m.store.DeleteCertificate(ref); !deleted {
 		return
 	}
 	m.onCertificateChange()
 }
 
-func (m *manager) SnapshotToRequest() client.UpsertTLSPoolRequest {
+func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 	// We load the version before cloning the TLS pool. In theory, a write may
 	// sneak in between these two actions, however if we take the version after
 	// making the clone, there is a risk of us using a newer version with an
@@ -136,7 +136,7 @@ func (m *manager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 	certs := make([]client.BackendTLSCertificate, 0, clone.certs.Size())
 	backends := make([]client.BackendTLS, 0, clone.services.Size())
 	clone.services.ForEach(func(ref TargetRef, policies sets.Set[namespacedName]) {
-		var policy TLSPolicy
+		var policy BackendTLSPolicy
 		if policies.Size() == 0 {
 			// TODO: determine what to do here
 			return
@@ -154,7 +154,7 @@ func (m *manager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 				if !exists {
 					return
 				}
-				if policy == (TLSPolicy{}) ||
+				if policy == (BackendTLSPolicy{}) ||
 					policyHasGreaterPrecedence(policyName.Name, tlsPol, currentName.Name, policy) {
 					policy = tlsPol
 					currentName = policyName
@@ -199,7 +199,7 @@ func (m *manager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 // [Adapter.OnBackendChange] callback. The adapter will receive at least the
 // current version, though it may be incremented across multiple go-routines in
 // the meantime before it processes it.
-func (m *manager) onBackendChange() {
+func (m *backendManager) onBackendChange() {
 	m.version.Add(1)
 	m.adapter.OnBackendChange()
 }
@@ -208,17 +208,17 @@ func (m *manager) onBackendChange() {
 // [Adapter.OnCertificateChange] callback. The adapter will receive at least
 // the current version, though it may be incremented across multiple
 // go-routines in the meantime before it processes it.
-func (m *manager) onCertificateChange() {
+func (m *backendManager) onCertificateChange() {
 	m.version.Add(1)
 	m.adapter.OnCertificateChange()
 }
 
 // fetchMissingCertificates makes a best effort attempt to fetch certificates
-// that are referenced by the given [TLSPolicy] that are not currently tracked
-// by the TLS store. Where the [CACertificateRef] is invalid, or the
+// that are referenced by the given [BackendTLSPolicy] that are not currently
+// tracked by the TLS store. Where the [CACertificateRef] is invalid, or the
 // certificate is malformed or stored incorrectly, we will silently fail to
 // abide by Kubernetes' eventual consistency model.
-func (m *manager) fetchMissingCertificates(ns, name string, tls TLSPolicy) {
+func (m *backendManager) fetchMissingCertificates(ns, name string, tls BackendTLSPolicy) {
 	if tls.UseSystemCertificates {
 		return
 	}
@@ -258,7 +258,7 @@ func (m *manager) fetchMissingCertificates(ns, name string, tls TLSPolicy) {
 // fetchMissingCertificate attempts to fetch a certificate and return its byte
 // content (base64 PEM-encoded). If the certificate cannot be fetched, an error
 // will be returned indicating the reason for failure.
-func (m *manager) fetchMissingCertificate(certRef CACertificateRef) ([]byte, error) {
+func (m *backendManager) fetchMissingCertificate(certRef CACertificateRef) ([]byte, error) {
 	nsName := types.NamespacedName{Namespace: certRef.Namespace, Name: certRef.Name}
 	switch certRef.Kind {
 	case "Secret":

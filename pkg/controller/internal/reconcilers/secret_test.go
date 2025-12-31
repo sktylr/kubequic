@@ -75,7 +75,7 @@ func TestSecretReconcilerReconcile(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			scheme := runtime.NewScheme()
 			corev1.AddToScheme(scheme)
-			tlsMgr := testutil.NewFakeTLSManager().(*testutil.FakeTLSManager)
+			tlsMgr := testutil.NewFakeBackendTLSManager().(*testutil.FakeBackendTLSManager)
 			tlsMgr.IsWatchedCertificateResponses = tc.isWatched
 			builder := fake.NewClientBuilder().WithScheme(scheme)
 			if tc.secret != nil {

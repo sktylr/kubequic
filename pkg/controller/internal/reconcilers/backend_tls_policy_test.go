@@ -66,7 +66,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 						Namespace: "default",
 						Name:      "backend",
 					},
-					Policy: tls.TLSPolicy{
+					Policy: tls.BackendTLSPolicy{
 						CreatedAt: now,
 						TargetRefs: sets.NewSimpleSetOf(tls.TargetRef{
 							Namespace: "default",
@@ -129,7 +129,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 						Namespace: "custom",
 						Name:      "backend",
 					},
-					Policy: tls.TLSPolicy{
+					Policy: tls.BackendTLSPolicy{
 						CreatedAt: now,
 						TargetRefs: sets.NewSimpleSetOf(tls.TargetRef{
 							Namespace: "custom",
@@ -206,7 +206,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 						Namespace: "default",
 						Name:      "backend",
 					},
-					Policy: tls.TLSPolicy{
+					Policy: tls.BackendTLSPolicy{
 						CreatedAt: now,
 						TargetRefs: sets.NewSimpleSetOf(tls.TargetRef{
 							Namespace: "default",
@@ -243,7 +243,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			scheme := runtime.NewScheme()
 			gwv1.Install(scheme)
-			tlsMgr := testutil.NewFakeTLSManager().(*testutil.FakeTLSManager)
+			tlsMgr := testutil.NewFakeBackendTLSManager().(*testutil.FakeBackendTLSManager)
 			builder := fake.NewClientBuilder().
 				WithScheme(scheme)
 			if tc.policy != nil {

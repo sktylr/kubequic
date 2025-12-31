@@ -13,8 +13,8 @@ type CACertificateRef ref
 // A TargetRef is a reference to a backend TLS target, typically a service.
 type TargetRef ref
 
-// TLSPolicy stores metadata about a backend's TLS policy.
-type TLSPolicy struct {
+// BackendTLSPolicy stores metadata about a backend's TLS policy.
+type BackendTLSPolicy struct {
 	// The time that the policy was created at. Used to determine precedence of
 	// conflicting policies.
 	CreatedAt time.Time
@@ -65,7 +65,7 @@ type ref struct {
 // than "b". If both creation timestamps are the same, we then compare the
 // policies' names. "a" must have a name that appears before "b" when sorted
 // lexicographically.
-func policyHasGreaterPrecedence(nameA string, polA TLSPolicy, nameB string, polB TLSPolicy) bool {
+func policyHasGreaterPrecedence(nameA string, polA BackendTLSPolicy, nameB string, polB BackendTLSPolicy) bool {
 	if polA.CreatedAt.Before(polB.CreatedAt) {
 		return true
 	}
