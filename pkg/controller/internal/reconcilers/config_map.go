@@ -38,8 +38,7 @@ func (r *ConfigMapReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		Namespace: req.Namespace,
 		Name:      req.Name,
 		// TODO: should see if we can define types for this
-		Kind:  "ConfigMap",
-		Group: "core",
+		Kind: "ConfigMap",
 	}
 	if !r.manager.IsWatchedCertificateRef(ref) {
 		l.Info("Skipping as ConfigMap is not watched")

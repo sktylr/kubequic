@@ -33,7 +33,7 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 		{
 			name:            "configmap not found",
 			isWatched:       []bool{true},
-			wantDeleteCalls: []tls.CACertificateRef{{Namespace: "default", Name: "foo", Kind: "ConfigMap", Group: "core"}},
+			wantDeleteCalls: []tls.CACertificateRef{{Namespace: "default", Name: "foo", Kind: "ConfigMap"}},
 		},
 		{
 			name: "secret missing `ca.crt`",
@@ -66,7 +66,6 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 						Name:      "foo",
 						Namespace: "default",
 						Kind:      "ConfigMap",
-						Group:     "core",
 					},
 					Raw: []byte("secret certificate"),
 				},

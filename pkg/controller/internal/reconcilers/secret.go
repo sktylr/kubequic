@@ -41,8 +41,7 @@ func (r *SecretReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 		Namespace: req.Namespace,
 		Name:      req.Name,
 		// TODO: should see if we can define types for this
-		Kind:  "Secret",
-		Group: "core",
+		Kind: "Secret",
 	}
 	if !r.manager.IsWatchedCertificateRef(ref) {
 		l.Info("Skipping as Secret is not watched")

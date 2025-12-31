@@ -32,7 +32,7 @@ func TestSecretReconcilerReconcile(t *testing.T) {
 		{
 			name:            "secret not found",
 			isWatched:       []bool{true},
-			wantDeleteCalls: []tls.CACertificateRef{{Namespace: "default", Name: "foo", Kind: "Secret", Group: "core"}},
+			wantDeleteCalls: []tls.CACertificateRef{{Namespace: "default", Name: "foo", Kind: "Secret"}},
 		},
 		{
 			name: "secret missing `ca.crt`",
@@ -63,7 +63,6 @@ func TestSecretReconcilerReconcile(t *testing.T) {
 						Name:      "foo",
 						Namespace: "default",
 						Kind:      "Secret",
-						Group:     "core",
 					},
 					Raw: []byte("secret certificate"),
 				},
