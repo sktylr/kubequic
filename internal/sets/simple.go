@@ -41,8 +41,17 @@ func (s *simpleSet[T]) ToSlice() []T {
 }
 
 func (s *simpleSet[T]) ForEach(fn func(T)) {
+	s.ForEachUntil(func(t T) bool {
+		fn(t)
+		return false
+	})
+}
+
+func (s *simpleSet[T]) ForEachUntil(fn func(T) bool) {
 	for k := range s.m {
-		fn(k)
+		if fn(k) {
+			return
+		}
 	}
 }
 

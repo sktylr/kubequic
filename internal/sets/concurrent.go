@@ -60,6 +60,12 @@ func (s *concurrentSet[T]) ForEach(fn func(T)) {
 	s.s.ForEach(fn)
 }
 
+func (s *concurrentSet[T]) ForEachUntil(fn func(T) bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	s.s.ForEachUntil(fn)
+}
+
 func (s *concurrentSet[T]) Size() uint {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

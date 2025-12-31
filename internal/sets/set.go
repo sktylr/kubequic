@@ -28,6 +28,12 @@ type Set[T comparable] interface {
 	// invoke the provided callback for every element in the set exactly once.
 	// There is no guarantee about the order the elements are visited in.
 	ForEach(func(T))
+
+	// ForEachUntil iterates over the values in a set until the provided
+	// callback returns true. Note that the order of iteration is not
+	// guaranteed so use of this method is only recommended for complex occurs-
+	// check style usages.
+	ForEachUntil(func(T) bool)
 }
 
 // Equal compares the contents of two homogenous sets.
