@@ -474,3 +474,91 @@ func TestSetCloneToSimple(t *testing.T) {
 		}
 	})
 }
+
+func TestSetForEachUntil(t *testing.T) {
+	tests := []struct {
+		name         string
+		elems        []int
+		fn           func(int) bool
+		wantCallsMin int
+		wantCallsMax int
+		wantMatched  bool
+	}{
+		{
+			name:         "empty set",
+			elems:        []int{},
+			fn:           func(int) bool { return true },
+			wantCallsMin: 0,
+			wantCallsMax: 0,
+			wantMatched:  false,
+		},
+		{
+			name:         "all elements satisfy predicate",
+			elems:        []int{2, 4, 6},
+			fn:           func(i int) bool { return i%2 == 0 },
+			wantCallsMin: 1,
+			wantCallsMax: 1,
+			wantMatched:  true,
+		},
+		{
+			name:         "no elements satisfy predicate",
+			elems:        []int{1, 3, 5},
+			fn:           func(i int) bool { return i%2 == 0 },
+			wantCallsMin: 3,
+			wantCallsMax: 3,
+			wantMatched:  false,
+		},
+		{
+			name:         "some elements satisfy predicate",
+			elems:        []int{1, 2, 3, 4},
+			fn:           func(i int) bool { return i%2 == 0 },
+			wantCallsMin: 1,
+			wantCallsMax: len([]int{1, 2, 3, 4}),
+			wantMatched:  true,
+		},
+		{
+			name:         "single element satisfies predicate",
+			elems:        []int{10},
+			fn:           func(i int) bool { return i == 10 },
+			wantCallsMin: 1,
+			wantCallsMax: 1,
+			wantMatched:  true,
+		},
+		{
+			name:         "single element does not satisfy predicate",
+			elems:        []int{10},
+			fn:           func(i int) bool { return i == 5 },
+			wantCallsMin: 1,
+			wantCallsMax: 1,
+			wantMatched:  false,
+		},
+	}
+
+	for _, impl := range implementations[int]() {
+		t.Run(impl.name, func(t *testing.T) {
+			for _, tc := range tests {
+				t.Run(tc.name, func(t *testing.T) {
+					s := impl.newOf(tc.elems...)
+					calls := 0
+					matched := false
+
+					s.ForEachUntil(func(i int) bool {
+						calls++
+						if tc.fn(i) {
+							matched = true
+							return true
+						}
+						return false
+					})
+
+					if calls < tc.wantCallsMin || calls > tc.wantCallsMax {
+						t.Errorf("callback called %d times; want between %d and %d", calls, tc.wantCallsMin, tc.wantCallsMax)
+					}
+					if matched != tc.wantMatched {
+						t.Errorf("matched = %v; want %v", matched, tc.wantMatched)
+					}
+				})
+			}
+		})
+	}
+}
