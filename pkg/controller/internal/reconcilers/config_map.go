@@ -20,13 +20,13 @@ var (
 type ConfigMapReconciler struct {
 	c       client.Client
 	log     logr.Logger
-	manager tls.Manager
+	manager tls.BackendManager
 }
 
 // NewConfigMapReconciler returns a reconciler that watches for changes to
 // [corev1.ConfigMap] objects that may contain CA certificate objects. It is
 // similar in functionality to the [SecretReconciler].
-func NewConfigMapReconciler(client client.Client, log logr.Logger, manager tls.Manager) *ConfigMapReconciler {
+func NewConfigMapReconciler(client client.Client, log logr.Logger, manager tls.BackendManager) *ConfigMapReconciler {
 	return &ConfigMapReconciler{c: client, log: log, manager: manager}
 }
 

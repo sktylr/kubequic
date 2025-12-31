@@ -10,7 +10,7 @@ import (
 // ConfigureReconcilers configures the reconcilers needed by this controller,
 // returning an error if any setups fail. When an error is returned, it is the
 // first error that was caused.
-func ConfigureReconcilers(mgr ctrl.Manager, l logr.Logger, tlsMgr tls.Manager) error {
+func ConfigureReconcilers(mgr ctrl.Manager, l logr.Logger, tlsMgr tls.BackendManager) error {
 	client := mgr.GetClient()
 	tlsPol := NewBackendTLSPolicyReconciler(client, l.WithName("BackendTLSPolicy"), tlsMgr)
 	secret := NewSecretReconciler(client, l.WithName("Secret"), tlsMgr)

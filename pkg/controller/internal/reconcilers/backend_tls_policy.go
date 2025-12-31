@@ -20,10 +20,10 @@ var ErrBackendTLSPolicyReconcilerFailed = errors.New("reconcilers/tls: backend t
 type BackendTLSPolicyReconciler struct {
 	c      client.Client
 	log    logr.Logger
-	tlsMgr tls.Manager
+	tlsMgr tls.BackendManager
 }
 
-func NewBackendTLSPolicyReconciler(client client.Client, log logr.Logger, tlsMgr tls.Manager) *BackendTLSPolicyReconciler {
+func NewBackendTLSPolicyReconciler(client client.Client, log logr.Logger, tlsMgr tls.BackendManager) *BackendTLSPolicyReconciler {
 	return &BackendTLSPolicyReconciler{c: client, log: log, tlsMgr: tlsMgr}
 }
 
@@ -48,7 +48,7 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 
 	usingSystem := tlsPol.Spec.Validation.WellKnownCACertificates != nil &&
 		*(tlsPol.Spec.Validation.WellKnownCACertificates) == gwv1.WellKnownCACertificatesSystem
-	tlsRef := tls.TLSPolicy{
+	tlsRef := tls.BackendTLSPolicy{
 		CreatedAt:             tlsPol.CreationTimestamp.Time,
 		TargetRefs:            sets.NewSimpleSet[tls.TargetRef](),
 		CACertificates:        sets.NewSimpleSet[tls.CACertificateRef](),
