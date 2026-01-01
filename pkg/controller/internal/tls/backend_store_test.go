@@ -807,3 +807,53 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 		})
 	}
 }
+
+func TestBackendStoreIsWatchedService(t *testing.T) {
+	inputRef := targetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}
+	tests := []struct {
+		name string
+		refs []targetRef
+		want bool
+	}{
+		{
+			name: "no refs watched",
+			refs: make([]targetRef, 0),
+			want: false,
+		},
+		{
+			name: "watched",
+			refs: []targetRef{inputRef},
+			want: true,
+		},
+		{
+			name: "same name different kind",
+			refs: []targetRef{{Namespace: inputRef.Namespace, Name: inputRef.Name, Group: inputRef.Group, Kind: "foo"}},
+			want: false,
+		},
+		{
+			name: "multiple watched, no match",
+			refs: []targetRef{
+				{Namespace: inputRef.Namespace, Name: "svc1", Group: inputRef.Group, Kind: inputRef.Kind},
+				{Namespace: inputRef.Namespace, Name: "svc2", Group: inputRef.Group, Kind: inputRef.Kind},
+				{Namespace: inputRef.Namespace, Name: "sVC", Group: inputRef.Group, Kind: inputRef.Kind},
+				{Namespace: inputRef.Namespace, Name: "SVc", Group: inputRef.Group, Kind: inputRef.Kind},
+			},
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newBackendTLSStore()
+			for _, ref := range tc.refs {
+				store.UpsertServicePorts(ref, map[string]uint16{"https": 443})
+			}
+
+			watched := store.IsWatchedService(inputRef)
+
+			if watched != tc.want {
+				t.Errorf(`IsWatchedService() = %t, wanted %t`, watched, tc.want)
+			}
+		})
+	}
+}
