@@ -205,6 +205,15 @@ func (s *backendTLSStore) UpsertServicePorts(ref targetRef, ports map[string]uin
 	return changed
 }
 
+// IsWatchedService indicates whether the provided [targetRef] is being watched
+// by the store.
+func (s *backendTLSStore) IsWatchedService(ref targetRef) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, exists := s.services[ref]
+	return exists
+}
+
 // Equal compares two [BackendTLSPolicy] objects for equality by value. A
 // [BackendTLSPolicy] object is equal to another if they share the hostname, CA
 // certificates and subject alternate names.
