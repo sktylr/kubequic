@@ -8,12 +8,7 @@ import (
 )
 
 // CACertificateRef stores metadata about the source of a CA certificate
-type CACertificateRef struct {
-	Namespace string
-	Name      string
-	Kind      string
-	Group     string
-}
+type CACertificateRef targetRef
 
 // A TargetRef is a reference to a backend TLS target, typically a service.
 type TargetRef struct {
@@ -57,6 +52,15 @@ type Certificate struct {
 }
 
 type service struct {
+	Sections map[string]serviceSection
+	// TODO: need to ensure this works properly
+	// BasePolicies are policies that are not associated with a specific
+	// section of the service. They are to be used when a more specific section
+	// cannot be determined for the service.
+	BasePolicies sets.Set[namespacedName]
+}
+
+type serviceSection struct {
 	Port     uint16
 	Policies sets.Set[namespacedName]
 }
@@ -64,6 +68,13 @@ type service struct {
 type namespacedName struct {
 	Name      string
 	Namespace string
+}
+
+type targetRef struct {
+	Namespace string
+	Name      string
+	Kind      string
+	Group     string
 }
 
 // policyHasGreaterPrecedence determines whether the first policy ("a") has
