@@ -1,6 +1,8 @@
 package testutil
 
 import (
+	"maps"
+
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
@@ -12,6 +14,7 @@ type FakeBackendTLSManager struct {
 	IsWatchedCertificateResponses []bool
 	UpsertCertificateCalls        []UpsertCertificateArgs
 	DeleteCertificateCalls        []tls.CACertificateRef
+	UpsertServicePortsCalls       []UpsertServicePortsArgs
 	SnapshotToRequestResponses    []client.UpsertTLSPoolRequest
 }
 
@@ -28,6 +31,12 @@ type DeleteBackendPolicyArgs struct {
 type UpsertCertificateArgs struct {
 	Ref tls.CACertificateRef
 	Raw []byte
+}
+
+type UpsertServicePortsArgs struct {
+	Namespace string
+	Name      string
+	Ports     map[string]uint16
 }
 
 // NewFakeBackendTLSManager provides an implementation of [tls.BackendManager]
@@ -85,6 +94,15 @@ func (m *FakeBackendTLSManager) UpsertCertificate(ref tls.CACertificateRef, raw 
 
 func (m *FakeBackendTLSManager) DeleteCertificate(ref tls.CACertificateRef) {
 	m.DeleteCertificateCalls = append(m.DeleteCertificateCalls, ref)
+}
+
+func (m *FakeBackendTLSManager) UpsertServicePorts(ns, name string, ports map[string]uint16) {
+	call := UpsertServicePortsArgs{
+		Namespace: ns,
+		Name:      name,
+		Ports:     maps.Clone(ports),
+	}
+	m.UpsertServicePortsCalls = append(m.UpsertServicePortsCalls, call)
 }
 
 func (m *FakeBackendTLSManager) SnapshotToRequest() client.UpsertTLSPoolRequest {

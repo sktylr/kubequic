@@ -780,6 +780,145 @@ func TestBackendManagerDeleteCertificate(t *testing.T) {
 	}
 }
 
+func TestBackendManagerUpsertServicePorts(t *testing.T) {
+	tests := []struct {
+		name        string
+		setup       func(*backendManager)
+		ports       map[string]uint16
+		wantChanged bool
+	}{
+		{
+			name:  "empty store",
+			setup: func(bm *backendManager) {},
+			ports: map[string]uint16{
+				"https": 443,
+			},
+			wantChanged: true,
+		},
+		{
+			name: "empty to empty",
+			setup: func(m *backendManager) {
+				m.UpsertBackendPolicy("default", "pol1", BackendTLSPolicy{
+					TargetRefs: sets.NewSimpleSetOf(TargetRef{
+						Namespace: "default",
+						Name:      "svc",
+						Kind:      "Service",
+						Group:     "core",
+					}),
+					CACertificates: sets.NewSimpleSet[CACertificateRef](),
+				})
+			},
+			ports:       map[string]uint16{},
+			wantChanged: false,
+		},
+		{
+			name: "add 1 port",
+			setup: func(m *backendManager) {
+				m.store.mu.Lock()
+				m.store.services[targetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}] = service{
+					Sections:     make(map[string]serviceSection),
+					BasePolicies: sets.NewConcurrentSet[namespacedName](),
+				}
+				m.store.mu.Unlock()
+			},
+			ports: map[string]uint16{
+				"https": 443,
+			},
+			wantChanged: true,
+		},
+		{
+			name: "modify 1 port",
+			setup: func(m *backendManager) {
+				m.store.mu.Lock()
+				m.store.services[targetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}] = service{
+					Sections: map[string]serviceSection{
+						"https": {Port: 8443},
+					},
+					BasePolicies: sets.NewConcurrentSet[namespacedName](),
+				}
+				m.store.mu.Unlock()
+			},
+			ports:       map[string]uint16{"https": 443},
+			wantChanged: true,
+		},
+		{
+			name: "no change",
+			setup: func(m *backendManager) {
+				m.store.mu.Lock()
+				m.store.services[targetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}] = service{
+					Sections: map[string]serviceSection{
+						"https": {Port: 8443},
+						"tls":   {Port: 1234},
+					},
+					BasePolicies: sets.NewConcurrentSet[namespacedName](),
+				}
+				m.store.mu.Unlock()
+			},
+			ports:       map[string]uint16{"https": 8443, "tls": 1234},
+			wantChanged: false,
+		},
+		{
+			name: "delete all ports",
+			setup: func(m *backendManager) {
+				m.store.mu.Lock()
+				m.store.services[targetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}] = service{
+					Sections: map[string]serviceSection{
+						"https": {Port: 8443},
+						"tls":   {Port: 1234},
+					},
+					BasePolicies: sets.NewConcurrentSet[namespacedName](),
+				}
+				m.store.mu.Unlock()
+			},
+			ports:       map[string]uint16{},
+			wantChanged: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := &MockAdapter{}
+			manager := &backendManager{store: newBackendTLSStore(), adapter: adapter}
+			tc.setup(manager)
+			before := adapter.OnBackendChangeCalled
+			manager.version.Store(0)
+
+			manager.UpsertServicePorts("default", "svc", tc.ports)
+
+			changed := adapter.OnBackendChangeCalled == before+1
+			if changed != tc.wantChanged {
+				t.Errorf(`UpsertServicePorts(%+v) = %t, wanted %t`, tc.ports, changed, tc.wantChanged)
+			}
+			version := manager.version.Load()
+			if tc.wantChanged && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantChanged && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
+			}
+
+			manager.store.mu.RLock()
+			ref := targetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}
+			service, exists := manager.store.services[ref]
+			if !exists {
+				t.Fatalf(`expected service %+v to exist in %+v`, ref, manager.store.services)
+			}
+			for sn, port := range tc.ports {
+				sec, exists := service.Sections[sn]
+				if !exists {
+					t.Errorf(`Section %+s does not exist, expected it to`, sn)
+				}
+				if sec.Port != port {
+					t.Errorf(`Section [%s] port = %d, wanted %d`, sn, sec.Port, port)
+				}
+			}
+			if len(service.Sections) != len(tc.ports) {
+				t.Errorf("service has %d sections, wanted %d", len(service.Sections), len(tc.ports))
+			}
+			manager.store.mu.RUnlock()
+		})
+	}
+}
+
 func TestBackendManagerSnapshotToRequest(t *testing.T) {
 	tests := []struct {
 		name  string

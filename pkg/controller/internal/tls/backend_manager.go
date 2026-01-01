@@ -54,6 +54,10 @@ type BackendManager interface {
 	// DeleteCertificate atomically deletes a certificate entry from the store,
 	// invoking necessary callbacks if the object existed within the store.
 	DeleteCertificate(ref CACertificateRef)
+	// UpsertServicePorts atomically replaces the existing section-name<>port
+	// relationship to the provided one. Policies attached to the sections
+	// remain unchanged.
+	UpsertServicePorts(ns, name string, ports map[string]uint16)
 	// SnapshotToRequest takes a snapshot of the current TLS state and
 	// transfers it into a [client.UpsertTLSPoolRequest] for use in
 	// control<>data plane communication.
@@ -119,6 +123,13 @@ func (m *backendManager) DeleteCertificate(ref CACertificateRef) {
 		return
 	}
 	m.onCertificateChange()
+}
+
+func (m *backendManager) UpsertServicePorts(ns, name string, ports map[string]uint16) {
+	ref := targetRef{Namespace: ns, Name: name, Kind: "Service", Group: "core"}
+	if m.store.UpsertServicePorts(ref, ports) {
+		m.onBackendChange()
+	}
 }
 
 func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
