@@ -8,10 +8,21 @@ import (
 )
 
 // CACertificateRef stores metadata about the source of a CA certificate
-type CACertificateRef ref
+type CACertificateRef struct {
+	Namespace string
+	Name      string
+	Kind      string
+	Group     string
+}
 
 // A TargetRef is a reference to a backend TLS target, typically a service.
-type TargetRef ref
+type TargetRef struct {
+	Namespace   string
+	Name        string
+	Group       string
+	Kind        string
+	SectionName string
+}
 
 // BackendTLSPolicy stores metadata about a backend's TLS policy.
 type BackendTLSPolicy struct {
@@ -48,13 +59,6 @@ type Certificate struct {
 type namespacedName struct {
 	Name      string
 	Namespace string
-}
-
-type ref struct {
-	Namespace string
-	Name      string
-	Kind      string
-	Group     string
 }
 
 // policyHasGreaterPrecedence determines whether the first policy ("a") has
