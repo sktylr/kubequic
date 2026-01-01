@@ -919,6 +919,51 @@ func TestBackendManagerUpsertServicePorts(t *testing.T) {
 	}
 }
 
+func TestBackendManagerIsWatchedService(t *testing.T) {
+	inputRef := namespacedName{Namespace: "default", Name: "svc"}
+	tests := []struct {
+		name string
+		refs []namespacedName
+		want bool
+	}{
+		{
+			name: "no refs watched",
+			refs: make([]namespacedName, 0),
+			want: false,
+		},
+		{
+			name: "watched",
+			refs: []namespacedName{inputRef},
+			want: true,
+		},
+		{
+			name: "multiple watched, no match",
+			refs: []namespacedName{
+				{Namespace: inputRef.Namespace, Name: "svc1"},
+				{Namespace: inputRef.Namespace, Name: "svc2"},
+				{Namespace: inputRef.Namespace, Name: "sVC"},
+				{Namespace: inputRef.Namespace, Name: "SVc"},
+			},
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := &backendManager{store: newBackendTLSStore(), adapter: &MockAdapter{}}
+			for _, ref := range tc.refs {
+				mgr.UpsertServicePorts(ref.Namespace, ref.Name, map[string]uint16{"https": 443})
+			}
+
+			watched := mgr.IsWatchedService(inputRef.Namespace, inputRef.Name)
+
+			if watched != tc.want {
+				t.Errorf(`IsWatchedService() = %t, wanted %t`, watched, tc.want)
+			}
+		})
+	}
+}
+
 func TestBackendManagerSnapshotToRequest(t *testing.T) {
 	tests := []struct {
 		name  string

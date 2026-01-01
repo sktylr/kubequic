@@ -15,6 +15,7 @@ type FakeBackendTLSManager struct {
 	UpsertCertificateCalls        []UpsertCertificateArgs
 	DeleteCertificateCalls        []tls.CACertificateRef
 	UpsertServicePortsCalls       []UpsertServicePortsArgs
+	IsWatchedServiceResponses     []bool
 	SnapshotToRequestResponses    []client.UpsertTLSPoolRequest
 }
 
@@ -51,6 +52,9 @@ func NewFakeBackendTLSManager() tls.BackendManager {
 		IsWatchedCertificateResponses: make([]bool, 0),
 		UpsertCertificateCalls:        make([]UpsertCertificateArgs, 0),
 		DeleteCertificateCalls:        make([]tls.CACertificateRef, 0),
+		UpsertServicePortsCalls:       make([]UpsertServicePortsArgs, 0),
+		IsWatchedServiceResponses:     make([]bool, 0),
+		SnapshotToRequestResponses:    make([]client.UpsertTLSPoolRequest, 0),
 	}
 }
 
@@ -103,6 +107,16 @@ func (m *FakeBackendTLSManager) UpsertServicePorts(ns, name string, ports map[st
 		Ports:     maps.Clone(ports),
 	}
 	m.UpsertServicePortsCalls = append(m.UpsertServicePortsCalls, call)
+}
+
+func (m *FakeBackendTLSManager) IsWatchedService(ns, name string) bool {
+	if len(m.IsWatchedServiceResponses) == 0 {
+		return false
+	}
+
+	next := m.IsWatchedServiceResponses[0]
+	m.IsWatchedServiceResponses = m.IsWatchedServiceResponses[1:]
+	return next
 }
 
 func (m *FakeBackendTLSManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
