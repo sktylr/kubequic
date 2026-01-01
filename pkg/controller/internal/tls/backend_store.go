@@ -15,7 +15,7 @@ type backendTLSStore struct {
 	mu       sync.RWMutex
 	policies map[namespacedName]BackendTLSPolicy
 	certs    map[CACertificateRef]Certificate
-	services map[TargetRef]sets.Set[namespacedName]
+	services map[TargetRef]service
 }
 
 // readonlyBackendTLSStore is a store with similar structure to the
@@ -24,7 +24,7 @@ type backendTLSStore struct {
 type readonlyBackendTLSStore struct {
 	policies *maps.ReadonlyMap[namespacedName, BackendTLSPolicy]
 	certs    *maps.ReadonlyMap[CACertificateRef, Certificate]
-	services *maps.ReadonlyMap[TargetRef, sets.Set[namespacedName]]
+	services *maps.ReadonlyMap[TargetRef, service]
 }
 
 // newBackendTLSStore instantiates a new [backendTLSStore] object.
@@ -32,7 +32,7 @@ func newBackendTLSStore() *backendTLSStore {
 	return &backendTLSStore{
 		policies: make(map[namespacedName]BackendTLSPolicy),
 		certs:    make(map[CACertificateRef]Certificate),
-		services: make(map[TargetRef]sets.Set[namespacedName]),
+		services: make(map[TargetRef]service),
 	}
 }
 
@@ -134,10 +134,13 @@ func (s *backendTLSStore) ReadonlyClone() readonlyBackendTLSStore {
 		certs:    maps.NewReadonlyMap(s.certs),
 		services: maps.NewReadonlyMapFunc(
 			s.services,
-			func(m map[TargetRef]sets.Set[namespacedName]) map[TargetRef]sets.Set[namespacedName] {
-				out := make(map[TargetRef]sets.Set[namespacedName], len(m))
+			func(m map[TargetRef]service) map[TargetRef]service {
+				out := make(map[TargetRef]service, len(m))
 				for k, v := range m {
-					out[k] = sets.CloneToSimple(v)
+					out[k] = service{
+						Policies: sets.CloneToSimple(v.Policies),
+						Port:     v.Port,
+					}
 				}
 				return out
 			},
@@ -168,10 +171,13 @@ func (s *backendTLSStore) associateServicesWithPolicies(key namespacedName, refs
 	refs.ForEach(func(ref TargetRef) {
 		srv, exists := s.services[ref]
 		if !exists {
-			srv = sets.NewConcurrentSet[namespacedName]()
+			srv = service{
+				Policies: sets.NewConcurrentSet[namespacedName](),
+				Port:     0,
+			}
 			s.services[ref] = srv
 		}
-		srv.Add(key)
+		srv.Policies.Add(key)
 	})
 }
 
@@ -188,6 +194,6 @@ func (s *backendTLSStore) deleteReferencedServices(key namespacedName, refs sets
 		if !exists {
 			return
 		}
-		srv.Remove(key)
+		srv.Policies.Remove(key)
 	})
 }
