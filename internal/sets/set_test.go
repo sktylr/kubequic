@@ -204,13 +204,27 @@ func TestSetEqual(t *testing.T) {
 					want    bool
 				}{
 					{
-						name:    "Handles nil caller",
-						compare: impl.newEmpty(),
-						want:    false,
+						name:    `"a" empty, "b" nil`,
+						initial: impl.newEmpty(),
+						compare: nil,
+						want:    true,
 					},
 					{
-						name:    "Handles nil comparison",
-						initial: impl.newEmpty(),
+						name:    `"a" nil, "b" empty`,
+						initial: nil,
+						compare: impl.newEmpty(),
+						want:    true,
+					},
+					{
+						name:    "both nil",
+						initial: nil,
+						compare: nil,
+						want:    true,
+					},
+					{
+						name:    "1 nil, other singleton",
+						initial: impl.newOf(1),
+						compare: nil,
 						want:    false,
 					},
 					{
