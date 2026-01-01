@@ -58,6 +58,9 @@ type BackendManager interface {
 	// relationship to the provided one. Policies attached to the sections
 	// remain unchanged.
 	UpsertServicePorts(ns, name string, ports map[string]uint16)
+	// IsWatchedService indicates whether the service under the provided name
+	// and namespace is watched by the TLS manager.
+	IsWatchedService(ns, name string) bool
 	// SnapshotToRequest takes a snapshot of the current TLS state and
 	// transfers it into a [client.UpsertTLSPoolRequest] for use in
 	// control<>data plane communication.
@@ -130,6 +133,11 @@ func (m *backendManager) UpsertServicePorts(ns, name string, ports map[string]ui
 	if m.store.UpsertServicePorts(ref, ports) {
 		m.onBackendChange()
 	}
+}
+
+func (m *backendManager) IsWatchedService(ns, name string) bool {
+	ref := targetRef{Namespace: ns, Name: name, Kind: "Service", Group: "core"}
+	return m.store.IsWatchedService(ref)
 }
 
 func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
