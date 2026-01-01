@@ -39,7 +39,7 @@ type Set[T comparable] interface {
 // Equal compares the contents of two homogenous sets.
 func Equal[T comparable](a, b Set[T]) bool {
 	if a == nil || b == nil {
-		return a == b
+		return (a == nil || a.Size() == 0) && (b == nil || b.Size() == 0)
 	}
 
 	switch a := a.(type) {
