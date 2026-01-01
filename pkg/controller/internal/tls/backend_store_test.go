@@ -29,6 +29,30 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com"},
 		},
 		{
+			name:    "insert new backend with sectioned target ref",
+			initial: map[namespacedName]BackendTLSPolicy{},
+			key:     namespacedName{Namespace: "default", Name: "policy1"},
+			newValue: BackendTLSPolicy{
+				TargetRefs: sets.NewSimpleSetOf(TargetRef{
+					Namespace:   "default",
+					Name:        "svc1",
+					Group:       "core",
+					Kind:        "Service",
+					SectionName: "https",
+				}),
+			},
+			wantChanged: true,
+			wantFinalVal: BackendTLSPolicy{
+				TargetRefs: sets.NewSimpleSetOf(TargetRef{
+					Namespace:   "default",
+					Name:        "svc1",
+					Group:       "core",
+					Kind:        "Service",
+					SectionName: "https",
+				}),
+			},
+		},
+		{
 			name: "no change when all fields identical",
 			initial: map[namespacedName]BackendTLSPolicy{
 				{Namespace: "default", Name: "svc1"}: {
@@ -208,6 +232,20 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 			}(),
 			wantDeletion: true,
 		},
+		{
+			name: "cleans up sectioned service associations",
+			key:  namespacedName{Namespace: "ns", Name: "foo"},
+			initial: func() *backendTLSStore {
+				s := newBackendTLSStore()
+				s.UpsertBackendPolicy("ns", "foo", BackendTLSPolicy{
+					TargetRefs: sets.NewSimpleSetOf(TargetRef{
+						Namespace: "ns", Group: "core", Kind: "Service", SectionName: "https", Name: "svc",
+					}),
+				})
+				return s
+			}(),
+			wantDeletion: true,
+		},
 	}
 
 	for _, tc := range tests {
@@ -226,7 +264,12 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 			}
 			for _, val := range store.services {
 				if val.BasePolicies.Contains(tc.key) {
-					t.Errorf(`Found [%v] in services when was not expected`, tc.key)
+					t.Fatalf(`Found [%v] in services when was not expected`, tc.key)
+				}
+				for sn, section := range val.Sections {
+					if section.Policies.Contains(tc.key) {
+						t.Fatalf(`Found [%v] in section %+s of services when not expected`, tc.key, sn)
+					}
 				}
 			}
 			store.mu.RUnlock()
@@ -508,6 +551,37 @@ func TestBackendStoreReadonlyClone(t *testing.T) {
 				}
 				if vals.BasePolicies.Size() != 1 || !vals.BasePolicies.Contains(namespacedName{Name: "backend", Namespace: "default"}) {
 					t.Fatalf(`values = %+v, wanted {Name: "backend", Namespace: "default"}`, vals.BasePolicies)
+				}
+			},
+		},
+		{
+			name: "services map with sections",
+			setup: func(s *backendTLSStore) {
+				tr := TargetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}
+				s.UpsertBackendPolicy("default", "backend1", BackendTLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
+				tr.SectionName = "section"
+				s.UpsertBackendPolicy("default", "backend2", BackendTLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
+			},
+			mutate: func(s *backendTLSStore) {
+				tr := TargetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}
+				s.UpsertBackendPolicy("default", "another", BackendTLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
+			},
+			assert: func(t *testing.T, clone readonlyBackendTLSStore) {
+				keys := clone.services.Keys()
+				ref := targetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}
+				service, exists := clone.services.Get(ref)
+				if !exists || keys.Size() != 1 {
+					t.Fatalf("expected only %+v to exist in %+v", ref, keys)
+				}
+				if service.BasePolicies.Size() != 1 || !service.BasePolicies.Contains(namespacedName{Name: "backend1", Namespace: "default"}) {
+					t.Fatalf(`base policies = %+v, wanted {Name: "backend", Namespace: "default"}`, service.BasePolicies)
+				}
+				section, exists := service.Sections["section"]
+				if !exists {
+					t.Fatalf(`expected section "section" to be present in %+v`, service.Sections)
+				}
+				if section.Policies.Size() != 1 || !section.Policies.Contains(namespacedName{Namespace: "default", Name: "backend2"}) {
+					t.Fatalf(`policies for "section" = %+v, wanted {Name: "backend2", Namespace: "default"} to be present`, section.Policies)
 				}
 			},
 		},
