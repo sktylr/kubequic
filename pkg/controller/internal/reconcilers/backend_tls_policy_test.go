@@ -22,6 +22,7 @@ import (
 func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 	now := time.Date(2025, time.December, 23, 15, 50, 0, 0, time.UTC)
 	system := gwv1.WellKnownCACertificatesSystem
+	var section gwv1.SectionName = "section"
 	tests := []struct {
 		name            string
 		req             ctrl.Request
@@ -56,6 +57,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 								Kind:  "Service",
 								Group: "core",
 							},
+							SectionName: &section,
 						},
 					},
 				},
@@ -69,10 +71,11 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 					Policy: tls.BackendTLSPolicy{
 						CreatedAt: now,
 						TargetRefs: sets.NewSimpleSetOf(tls.TargetRef{
-							Namespace: "default",
-							Name:      "svc",
-							Kind:      "Service",
-							Group:     "core",
+							Namespace:   "default",
+							Name:        "svc",
+							Kind:        "Service",
+							Group:       "core",
+							SectionName: "section",
 						}),
 						CACertificates:        sets.NewSimpleSet[tls.CACertificateRef](),
 						UseSystemCertificates: true,
@@ -132,10 +135,11 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 					Policy: tls.BackendTLSPolicy{
 						CreatedAt: now,
 						TargetRefs: sets.NewSimpleSetOf(tls.TargetRef{
-							Namespace: "custom",
-							Name:      "svc",
-							Kind:      "Service",
-							Group:     "core",
+							Namespace:   "custom",
+							Name:        "svc",
+							Kind:        "Service",
+							Group:       "core",
+							SectionName: "",
 						}),
 						CACertificates: sets.NewSimpleSetOf(
 							tls.CACertificateRef{Group: "core", Kind: "Secret", Name: "ca-secret", Namespace: "custom"},

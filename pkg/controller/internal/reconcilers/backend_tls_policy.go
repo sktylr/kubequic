@@ -63,12 +63,16 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	// identities of two services are the same), we might want to attach
 	// multiple services to a single policy.
 	for _, target := range tlsPol.Spec.TargetRefs {
-		tlsRef.TargetRefs.Add(tls.TargetRef{
+		ref := tls.TargetRef{
 			Namespace: tlsPol.Namespace,
 			Name:      string(target.Name),
 			Kind:      string(target.Kind),
 			Group:     string(target.Group),
-		})
+		}
+		if target.SectionName != nil {
+			ref.SectionName = string(*target.SectionName)
+		}
+		tlsRef.TargetRefs.Add(ref)
 	}
 
 	if !usingSystem {
