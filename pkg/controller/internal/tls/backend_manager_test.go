@@ -411,8 +411,8 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 				t.Fatalf("expected backend to exist at key %q", tc.key)
 			}
 			if got.Hostname != tc.wantFinalVal.Hostname ||
-				(got.CACertificates != nil && !sets.Equal(got.CACertificates, tc.wantFinalVal.CACertificates)) ||
-				(got.SubjectAltNames != nil && !sets.Equal(got.SubjectAltNames, tc.wantFinalVal.SubjectAltNames)) {
+				!sets.Equal(got.CACertificates, tc.wantFinalVal.CACertificates) ||
+				!sets.Equal(got.SubjectAltNames, tc.wantFinalVal.SubjectAltNames) {
 				t.Fatalf("stored backend = %+v, want %+v", got, tc.wantFinalVal)
 			}
 			if !maps.EqualFunc(certs, tc.wantCerts, func(a, b Certificate) bool {
