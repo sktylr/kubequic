@@ -136,11 +136,25 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 				t.Fatalf("stored backend = %+v, want %+v", got, tc.wantFinalVal)
 			}
 			targetRefs.ForEach(func(ref TargetRef) {
-				srv, exists := services[ref]
+				key := targetRef{
+					Namespace: ref.Namespace,
+					Name:      ref.Name,
+					Kind:      ref.Kind,
+					Group:     ref.Group,
+				}
+				srv, exists := services[key]
 				if !exists {
 					t.Fatalf(`expected service with target ref %v to exist`, ref)
 				}
-				if !srv.Policies.Contains(tc.key) {
+				policies := srv.BasePolicies
+				if ref.SectionName != "" {
+					section, exists := srv.Sections[ref.SectionName]
+					if !exists {
+						t.Fatalf("expected %+s to exist as section", ref.SectionName)
+					}
+					policies = section.Policies
+				}
+				if !policies.Contains(tc.key) {
 					t.Errorf(`expected [%v] to be present for ref %v`, tc.key, ref)
 				}
 			})
@@ -211,7 +225,7 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 				t.Errorf(`Expected [%v] to be deleted, was still present`, tc.key)
 			}
 			for _, val := range store.services {
-				if val.Policies.Contains(tc.key) {
+				if val.BasePolicies.Contains(tc.key) {
 					t.Errorf(`Found [%v] in services when was not expected`, tc.key)
 				}
 			}
@@ -487,13 +501,13 @@ func TestBackendStoreReadonlyClone(t *testing.T) {
 			},
 			assert: func(t *testing.T, clone readonlyBackendTLSStore) {
 				keys := clone.services.Keys()
-				ref := TargetRef{Namespace: "default", Name: "svc", Kind: "Service"}
+				ref := targetRef{Namespace: "default", Name: "svc", Kind: "Service"}
 				vals, exists := clone.services.Get(ref)
 				if !exists || keys.Size() != 1 || !keys.Contains(ref) {
 					t.Fatalf("services clone mutated: %v", keys)
 				}
-				if vals.Policies.Size() != 1 || !vals.Policies.Contains(namespacedName{Name: "backend", Namespace: "default"}) {
-					t.Fatalf(`values = %+v, wanted {Name: "backend", Namespace: "default"}`, vals.Policies)
+				if vals.BasePolicies.Size() != 1 || !vals.BasePolicies.Contains(namespacedName{Name: "backend", Namespace: "default"}) {
+					t.Fatalf(`values = %+v, wanted {Name: "backend", Namespace: "default"}`, vals.BasePolicies)
 				}
 			},
 		},

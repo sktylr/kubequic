@@ -134,13 +134,14 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 	certsToIndex := make(map[CACertificateRef]uint, clone.certs.Size())
 	certs := make([]client.BackendTLSCertificate, 0, clone.certs.Size())
 	backends := make([]client.BackendTLS, 0, clone.services.Size())
-	clone.services.ForEach(func(ref TargetRef, service service) {
+	// TODO: this is currently massively dependent on the request shape and for now we only have at most 1 section per service anyway, so this only looks at the base policies.
+	clone.services.ForEach(func(ref targetRef, service service) {
 		var policy BackendTLSPolicy
-		if service.Policies.Size() == 0 {
+		if service.BasePolicies.Size() == 0 {
 			// TODO: determine what to do here
 			return
-		} else if service.Policies.Size() == 1 {
-			tlsPol, exists := clone.policies.Get(service.Policies.ToSlice()[0])
+		} else if service.BasePolicies.Size() == 1 {
+			tlsPol, exists := clone.policies.Get(service.BasePolicies.ToSlice()[0])
 			if !exists {
 				// TODO: will probs want to mark as invalid here
 				return
@@ -148,7 +149,7 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 			policy = tlsPol
 		} else {
 			var currentName namespacedName
-			service.Policies.ForEach(func(policyName namespacedName) {
+			service.BasePolicies.ForEach(func(policyName namespacedName) {
 				tlsPol, exists := clone.policies.Get(policyName)
 				if !exists {
 					return
@@ -161,15 +162,11 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 			})
 		}
 
-		port := service.Port
-		if port == 0 {
-			// TODO: need to remove this hardcoding!
-			port = 8443
-		}
 		backend := client.BackendTLS{
-			Name:            ref.Name,
-			Namespace:       ref.Namespace,
-			Port:            port,
+			Name:      ref.Name,
+			Namespace: ref.Namespace,
+			// TODO: this is currently hardcoded!
+			Port:            8443,
 			ServerName:      policy.Hostname,
 			SubjectAltNames: policy.SubjectAltNames.ToSlice(),
 		}

@@ -15,7 +15,7 @@ type backendTLSStore struct {
 	mu       sync.RWMutex
 	policies map[namespacedName]BackendTLSPolicy
 	certs    map[CACertificateRef]Certificate
-	services map[TargetRef]service
+	services map[targetRef]service
 }
 
 // readonlyBackendTLSStore is a store with similar structure to the
@@ -24,7 +24,7 @@ type backendTLSStore struct {
 type readonlyBackendTLSStore struct {
 	policies *maps.ReadonlyMap[namespacedName, BackendTLSPolicy]
 	certs    *maps.ReadonlyMap[CACertificateRef, Certificate]
-	services *maps.ReadonlyMap[TargetRef, service]
+	services *maps.ReadonlyMap[targetRef, service]
 }
 
 // newBackendTLSStore instantiates a new [backendTLSStore] object.
@@ -32,7 +32,7 @@ func newBackendTLSStore() *backendTLSStore {
 	return &backendTLSStore{
 		policies: make(map[namespacedName]BackendTLSPolicy),
 		certs:    make(map[CACertificateRef]Certificate),
-		services: make(map[TargetRef]service),
+		services: make(map[targetRef]service),
 	}
 }
 
@@ -134,12 +134,19 @@ func (s *backendTLSStore) ReadonlyClone() readonlyBackendTLSStore {
 		certs:    maps.NewReadonlyMap(s.certs),
 		services: maps.NewReadonlyMapFunc(
 			s.services,
-			func(m map[TargetRef]service) map[TargetRef]service {
-				out := make(map[TargetRef]service, len(m))
+			func(m map[targetRef]service) map[targetRef]service {
+				out := make(map[targetRef]service, len(m))
 				for k, v := range m {
+					sections := make(map[string]serviceSection, len(v.Sections))
+					for sectionName, section := range v.Sections {
+						sections[sectionName] = serviceSection{
+							Port:     section.Port,
+							Policies: sets.CloneToSimple(section.Policies),
+						}
+					}
 					out[k] = service{
-						Policies: sets.CloneToSimple(v.Policies),
-						Port:     v.Port,
+						Sections:     sections,
+						BasePolicies: sets.CloneToSimple(v.BasePolicies),
 					}
 				}
 				return out
@@ -163,37 +170,68 @@ func (p BackendTLSPolicy) Equal(other BackendTLSPolicy) bool {
 // associateServicesWithPolicies associates services (target refs) with TLS
 // policies that reference them. The caller MUST have a write lock on the store
 // to invoke this.
-func (s *backendTLSStore) associateServicesWithPolicies(key namespacedName, refs sets.Set[TargetRef]) {
+func (s *backendTLSStore) associateServicesWithPolicies(policy namespacedName, refs sets.Set[TargetRef]) {
 	if refs == nil {
 		return
 	}
 
 	refs.ForEach(func(ref TargetRef) {
-		srv, exists := s.services[ref]
+		key := targetRef{
+			Namespace: ref.Namespace,
+			Name:      ref.Name,
+			Kind:      ref.Kind,
+			Group:     ref.Group,
+		}
+		srv, exists := s.services[key]
 		if !exists {
 			srv = service{
-				Policies: sets.NewConcurrentSet[namespacedName](),
-				Port:     0,
+				Sections:     make(map[string]serviceSection),
+				BasePolicies: sets.NewConcurrentSet[namespacedName](),
 			}
-			s.services[ref] = srv
+			s.services[key] = srv
 		}
-		srv.Policies.Add(key)
+		if ref.SectionName == "" {
+			srv.BasePolicies.Add(policy)
+		} else {
+			section, exists := srv.Sections[ref.SectionName]
+			if !exists {
+				section = serviceSection{
+					Policies: sets.NewConcurrentSet[namespacedName](),
+				}
+				srv.Sections[ref.SectionName] = section
+			}
+			section.Policies.Add(policy)
+		}
 	})
 }
 
 // deleteReferenceServices deletes the service entries that reference the given
 // TLS policy. It MUST only ever be called when the owning function has a write
 // lock on the store.
-func (s *backendTLSStore) deleteReferencedServices(key namespacedName, refs sets.Set[TargetRef]) {
+func (s *backendTLSStore) deleteReferencedServices(policy namespacedName, refs sets.Set[TargetRef]) {
 	if refs == nil {
 		return
 	}
 
 	refs.ForEach(func(ref TargetRef) {
-		srv, exists := s.services[ref]
+		key := targetRef{
+			Namespace: ref.Namespace,
+			Name:      ref.Name,
+			Kind:      ref.Kind,
+			Group:     ref.Group,
+		}
+		srv, exists := s.services[key]
 		if !exists {
 			return
 		}
-		srv.Policies.Remove(key)
+		if ref.SectionName == "" {
+			srv.BasePolicies.Remove(policy)
+			return
+		}
+		section, exists := srv.Sections[ref.SectionName]
+		if !exists {
+			return
+		}
+		section.Policies.Remove(policy)
 	})
 }
