@@ -597,3 +597,213 @@ func TestBackendStoreReadonlyClone(t *testing.T) {
 		})
 	}
 }
+
+func TestBackendStoreUpsertServicePorts(t *testing.T) {
+	inputRef := targetRef{
+		Namespace: "default",
+		Name:      "svc",
+		Kind:      "Service",
+		Group:     "core",
+	}
+	tests := []struct {
+		name         string
+		setup        func(s *backendTLSStore)
+		in           map[string]uint16
+		wantChanged  bool
+		wantServices map[targetRef]service
+	}{
+		{
+			name:        "completely new insertion",
+			setup:       func(s *backendTLSStore) {},
+			in:          map[string]uint16{"https": 443},
+			wantChanged: true,
+			wantServices: map[targetRef]service{
+				inputRef: {
+					BasePolicies: sets.NewConcurrentSet[namespacedName](),
+					Sections: map[string]serviceSection{
+						"https": {
+							Policies: sets.NewConcurrentSet[namespacedName](),
+							Port:     443,
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "no change",
+			setup: func(s *backendTLSStore) {
+				s.services = map[targetRef]service{
+					inputRef: {
+						BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+						Sections: map[string]serviceSection{
+							"https": {
+								Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+								Port:     443,
+							},
+						},
+					},
+				}
+			},
+			in:          map[string]uint16{"https": 443},
+			wantChanged: false,
+			wantServices: map[targetRef]service{
+				inputRef: {
+					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+					Sections: map[string]serviceSection{
+						"https": {
+							Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+							Port:     443,
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "1 port added",
+			setup: func(s *backendTLSStore) {
+				s.services = map[targetRef]service{
+					inputRef: {
+						BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+						Sections: map[string]serviceSection{
+							"https": {
+								Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+								Port:     443,
+							},
+						},
+					},
+				}
+			},
+			in:          map[string]uint16{"https": 443, "tls": 8443},
+			wantChanged: true,
+			wantServices: map[targetRef]service{
+				inputRef: {
+					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+					Sections: map[string]serviceSection{
+						"https": {
+							Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+							Port:     443,
+						},
+						"tls": {
+							Policies: sets.NewConcurrentSet[namespacedName](),
+							Port:     8443,
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "1 port removed",
+			setup: func(s *backendTLSStore) {
+				s.services = map[targetRef]service{
+					inputRef: {
+						BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+						Sections: map[string]serviceSection{
+							"https": {
+								Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+								Port:     443,
+							},
+							"tls": {
+								Policies: sets.NewConcurrentSet[namespacedName](),
+								Port:     8443,
+							},
+						},
+					},
+				}
+			},
+			in:          map[string]uint16{"https": 443},
+			wantChanged: true,
+			wantServices: map[targetRef]service{
+				inputRef: {
+					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+					Sections: map[string]serviceSection{
+						"https": {
+							Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+							Port:     443,
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "1 port modified",
+			setup: func(s *backendTLSStore) {
+				s.services = map[targetRef]service{
+					inputRef: {
+						BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+						Sections: map[string]serviceSection{
+							"https": {
+								Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+								Port:     8443,
+							},
+						},
+					},
+				}
+			},
+			in:          map[string]uint16{"https": 443},
+			wantChanged: true,
+			wantServices: map[targetRef]service{
+				inputRef: {
+					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+					Sections: map[string]serviceSection{
+						"https": {
+							Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+							Port:     443,
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "empty input clears ports",
+			setup: func(s *backendTLSStore) {
+				s.services = map[targetRef]service{
+					inputRef: {
+						BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+						Sections: map[string]serviceSection{
+							"https": {
+								Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+								Port:     443,
+							},
+							"tls": {
+								Policies: sets.NewConcurrentSet[namespacedName](),
+								Port:     8443,
+							},
+						},
+					},
+				}
+			},
+			in:          map[string]uint16{},
+			wantChanged: true,
+			wantServices: map[targetRef]service{
+				inputRef: {
+					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+				},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newBackendTLSStore()
+			store.mu.Lock()
+			tc.setup(store)
+			store.mu.Unlock()
+
+			changed := store.UpsertServicePorts(inputRef, tc.in)
+
+			if changed != tc.wantChanged {
+				t.Errorf(`changed = %t, wanted %t`, changed, tc.wantChanged)
+			}
+			store.mu.RLock()
+			if !stdmaps.EqualFunc(store.services, tc.wantServices, func(a, b service) bool {
+				return sets.Equal(a.BasePolicies, b.BasePolicies) &&
+					stdmaps.EqualFunc(a.Sections, b.Sections, func(a, b serviceSection) bool {
+						return a.Port == b.Port && sets.Equal(a.Policies, b.Policies)
+					})
+			}) {
+				t.Fatalf(`services = %+v, wanted %+v`, store.services, tc.wantServices)
+			}
+			store.mu.RUnlock()
+		})
+	}
+}

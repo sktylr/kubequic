@@ -155,6 +155,56 @@ func (s *backendTLSStore) ReadonlyClone() readonlyBackendTLSStore {
 	}
 }
 
+// UpsertServicePorts atomically swaps the section-name<>port relationship for
+// a given service, inserting the relationship if it doesn't exist. The method
+// returns true whenever a change was made. Where a section already has
+// policies attached, the port is replaced but the policies remain unchanged.
+func (s *backendTLSStore) UpsertServicePorts(ref targetRef, ports map[string]uint16) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	srv, exists := s.services[ref]
+	if !exists {
+		srv = service{
+			BasePolicies: sets.NewConcurrentSet[namespacedName](),
+			Sections:     make(map[string]serviceSection, len(ports)),
+		}
+		for section, port := range ports {
+			srv.Sections[section] = serviceSection{
+				Port:     port,
+				Policies: sets.NewConcurrentSet[namespacedName](),
+			}
+		}
+		s.services[ref] = srv
+		return true
+	}
+
+	changed := false
+	visited := sets.NewSimpleSet[string]()
+	for sn, port := range ports {
+		visited.Add(sn)
+		section, exists := srv.Sections[sn]
+		if !exists {
+			changed = true
+			section = serviceSection{Policies: sets.NewConcurrentSet[namespacedName]()}
+		}
+		changed = changed || section.Port != port
+		section.Port = port
+		srv.Sections[sn] = section
+	}
+	for sn := range srv.Sections {
+		if !visited.Contains(sn) {
+			changed = true
+			visited.Add(sn)
+			delete(srv.Sections, sn)
+		}
+	}
+
+	s.services[ref] = srv
+
+	return changed
+}
+
 // Equal compares two [BackendTLSPolicy] objects for equality by value. A
 // [BackendTLSPolicy] object is equal to another if they share the hostname, CA
 // certificates and subject alternate names.
