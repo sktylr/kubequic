@@ -14,7 +14,6 @@ import (
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/sktylr/kubequic/internal/client"
-	"github.com/sktylr/kubequic/internal/sets"
 )
 
 var (
@@ -135,13 +134,13 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 	certsToIndex := make(map[CACertificateRef]uint, clone.certs.Size())
 	certs := make([]client.BackendTLSCertificate, 0, clone.certs.Size())
 	backends := make([]client.BackendTLS, 0, clone.services.Size())
-	clone.services.ForEach(func(ref TargetRef, policies sets.Set[namespacedName]) {
+	clone.services.ForEach(func(ref TargetRef, service service) {
 		var policy BackendTLSPolicy
-		if policies.Size() == 0 {
+		if service.Policies.Size() == 0 {
 			// TODO: determine what to do here
 			return
-		} else if policies.Size() == 1 {
-			tlsPol, exists := clone.policies.Get(policies.ToSlice()[0])
+		} else if service.Policies.Size() == 1 {
+			tlsPol, exists := clone.policies.Get(service.Policies.ToSlice()[0])
 			if !exists {
 				// TODO: will probs want to mark as invalid here
 				return
@@ -149,7 +148,7 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 			policy = tlsPol
 		} else {
 			var currentName namespacedName
-			policies.ForEach(func(policyName namespacedName) {
+			service.Policies.ForEach(func(policyName namespacedName) {
 				tlsPol, exists := clone.policies.Get(policyName)
 				if !exists {
 					return
@@ -162,11 +161,15 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 			})
 		}
 
+		port := service.Port
+		if port == 0 {
+			// TODO: need to remove this hardcoding!
+			port = 8443
+		}
 		backend := client.BackendTLS{
-			Name:      ref.Name,
-			Namespace: ref.Namespace,
-			// TODO: this is hardcoded
-			Port:            8443,
+			Name:            ref.Name,
+			Namespace:       ref.Namespace,
+			Port:            port,
 			ServerName:      policy.Hostname,
 			SubjectAltNames: policy.SubjectAltNames.ToSlice(),
 		}

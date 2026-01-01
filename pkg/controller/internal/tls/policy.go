@@ -56,6 +56,11 @@ type Certificate struct {
 	raw []byte
 }
 
+type service struct {
+	Port     uint16
+	Policies sets.Set[namespacedName]
+}
+
 type namespacedName struct {
 	Name      string
 	Namespace string

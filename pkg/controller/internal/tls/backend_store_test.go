@@ -140,7 +140,7 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 				if !exists {
 					t.Fatalf(`expected service with target ref %v to exist`, ref)
 				}
-				if !srv.Contains(tc.key) {
+				if !srv.Policies.Contains(tc.key) {
 					t.Errorf(`expected [%v] to be present for ref %v`, tc.key, ref)
 				}
 			})
@@ -211,7 +211,7 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 				t.Errorf(`Expected [%v] to be deleted, was still present`, tc.key)
 			}
 			for _, val := range store.services {
-				if val.Contains(tc.key) {
+				if val.Policies.Contains(tc.key) {
 					t.Errorf(`Found [%v] in services when was not expected`, tc.key)
 				}
 			}
@@ -492,8 +492,8 @@ func TestBackendStoreReadonlyClone(t *testing.T) {
 				if !exists || keys.Size() != 1 || !keys.Contains(ref) {
 					t.Fatalf("services clone mutated: %v", keys)
 				}
-				if vals.Size() != 1 || !vals.Contains(namespacedName{Name: "backend", Namespace: "default"}) {
-					t.Fatalf(`values = %+v, wanted {Name: "backend", Namespace: "default"}`, vals)
+				if vals.Policies.Size() != 1 || !vals.Policies.Contains(namespacedName{Name: "backend", Namespace: "default"}) {
+					t.Fatalf(`values = %+v, wanted {Name: "backend", Namespace: "default"}`, vals.Policies)
 				}
 			},
 		},
