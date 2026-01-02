@@ -2,6 +2,7 @@ package reconcilers
 
 import (
 	"context"
+	"errors"
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
+
+var ErrServiceReconcilerSetupFailed = errors.New("reconcilers/service: failed to setup reconciler")
 
 type ServiceReconciler struct {
 	c       client.Client
@@ -51,4 +54,12 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	l.Info("Pushed updated ports to store")
 
 	return ctrl.Result{}, nil
+}
+
+// SetupWithManager wires up the controller.
+func (r *ServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := ctrl.NewControllerManagedBy(mgr).For(&corev1.Service{}).Complete(r); err != nil {
+		return errors.Join(ErrServiceReconcilerSetupFailed, err)
+	}
+	return nil
 }
