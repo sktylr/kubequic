@@ -15,6 +15,7 @@ type FakeBackendTLSManager struct {
 	UpsertCertificateCalls        []UpsertCertificateArgs
 	DeleteCertificateCalls        []tls.CACertificateRef
 	UpsertServicePortsCalls       []UpsertServicePortsArgs
+	DeleteServiceCalls            []DeleteServiceArgs
 	IsWatchedServiceResponses     []bool
 	SnapshotToRequestResponses    []client.UpsertTLSPoolRequest
 }
@@ -24,20 +25,23 @@ type UpsertBackendPolicyArgs struct {
 	Policy tls.BackendTLSPolicy
 }
 
-type DeleteBackendPolicyArgs struct {
-	Namespace string
-	Name      string
-}
+type DeleteBackendPolicyArgs namespacedName
 
 type UpsertCertificateArgs struct {
 	Ref tls.CACertificateRef
 	Raw []byte
 }
 
+type DeleteServiceArgs namespacedName
+
 type UpsertServicePortsArgs struct {
+	DeleteServiceArgs
+	Ports map[string]uint16
+}
+
+type namespacedName struct {
 	Namespace string
 	Name      string
-	Ports     map[string]uint16
 }
 
 // NewFakeBackendTLSManager provides an implementation of [tls.BackendManager]
@@ -53,6 +57,7 @@ func NewFakeBackendTLSManager() tls.BackendManager {
 		UpsertCertificateCalls:        make([]UpsertCertificateArgs, 0),
 		DeleteCertificateCalls:        make([]tls.CACertificateRef, 0),
 		UpsertServicePortsCalls:       make([]UpsertServicePortsArgs, 0),
+		DeleteServiceCalls:            make([]DeleteServiceArgs, 0),
 		IsWatchedServiceResponses:     make([]bool, 0),
 		SnapshotToRequestResponses:    make([]client.UpsertTLSPoolRequest, 0),
 	}
@@ -102,9 +107,11 @@ func (m *FakeBackendTLSManager) DeleteCertificate(ref tls.CACertificateRef) {
 
 func (m *FakeBackendTLSManager) UpsertServicePorts(ns, name string, ports map[string]uint16) {
 	call := UpsertServicePortsArgs{
-		Namespace: ns,
-		Name:      name,
-		Ports:     maps.Clone(ports),
+		DeleteServiceArgs: DeleteServiceArgs{
+			Namespace: ns,
+			Name:      name,
+		},
+		Ports: maps.Clone(ports),
 	}
 	m.UpsertServicePortsCalls = append(m.UpsertServicePortsCalls, call)
 }
@@ -117,6 +124,11 @@ func (m *FakeBackendTLSManager) IsWatchedService(ns, name string) bool {
 	next := m.IsWatchedServiceResponses[0]
 	m.IsWatchedServiceResponses = m.IsWatchedServiceResponses[1:]
 	return next
+}
+
+func (m *FakeBackendTLSManager) DeleteService(ns, name string) {
+	call := DeleteServiceArgs{Namespace: ns, Name: name}
+	m.DeleteServiceCalls = append(m.DeleteServiceCalls, call)
 }
 
 func (m *FakeBackendTLSManager) SnapshotToRequest() client.UpsertTLSPoolRequest {

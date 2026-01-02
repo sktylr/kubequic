@@ -61,6 +61,10 @@ type BackendManager interface {
 	// IsWatchedService indicates whether the service under the provided name
 	// and namespace is watched by the TLS manager.
 	IsWatchedService(ns, name string) bool
+	// DeleteService removes a service from tracking and from publishing within
+	// snapshots. It can be called any number of times with the same arguments
+	// with no ill-effect.
+	DeleteService(ns, name string)
 	// SnapshotToRequest takes a snapshot of the current TLS state and
 	// transfers it into a [client.UpsertTLSPoolRequest] for use in
 	// control<>data plane communication.
@@ -138,6 +142,14 @@ func (m *backendManager) UpsertServicePorts(ns, name string, ports map[string]ui
 func (m *backendManager) IsWatchedService(ns, name string) bool {
 	ref := targetRef{Namespace: ns, Name: name, Kind: "Service", Group: "core"}
 	return m.store.IsWatchedService(ref)
+}
+
+func (m *backendManager) DeleteService(ns, name string) {
+	ref := targetRef{Namespace: ns, Name: name, Kind: "Service", Group: "core"}
+	if _, deleted := m.store.DeleteService(ref); !deleted {
+		return
+	}
+	m.onBackendChange()
 }
 
 func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {

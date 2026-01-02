@@ -58,8 +58,10 @@ func TestServiceReconcilerReconcile(t *testing.T) {
 			},
 			wantUpsertCalls: []testutil.UpsertServicePortsArgs{
 				{
-					Namespace: "default",
-					Name:      "svc",
+					DeleteServiceArgs: testutil.DeleteServiceArgs{
+						Namespace: "default",
+						Name:      "svc",
+					},
 					Ports: map[string]uint16{
 						"https": 443,
 						"http":  80,
