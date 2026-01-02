@@ -214,6 +214,22 @@ func (s *backendTLSStore) IsWatchedService(ref targetRef) bool {
 	return exists
 }
 
+// DeleteService deletes a service if it exists in the store. Where the element
+// did exist in the store, it is returned alongside a true value, otherwise a
+// zero-value service and false are returned.
+func (s *backendTLSStore) DeleteService(ref targetRef) (service, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	srv, exists := s.services[ref]
+	if !exists {
+		return service{}, false
+	}
+
+	delete(s.services, ref)
+	return srv, true
+}
+
 // Equal compares two [BackendTLSPolicy] objects for equality by value. A
 // [BackendTLSPolicy] object is equal to another if they share the hostname, CA
 // certificates and subject alternate names.

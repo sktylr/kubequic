@@ -857,3 +857,70 @@ func TestBackendStoreIsWatchedService(t *testing.T) {
 		})
 	}
 }
+
+func TestBackendStoreDeleteService(t *testing.T) {
+	ref := targetRef{Namespace: "default", Name: "svc", Group: "core", Kind: "Service"}
+	tests := []struct {
+		name        string
+		setup       func(s *backendTLSStore)
+		wantService service
+		wantDelete  bool
+	}{
+		{
+			name:        "non-existent",
+			setup:       func(s *backendTLSStore) {},
+			wantService: service{},
+			wantDelete:  false,
+		},
+		{
+			name: "successful deletion",
+			setup: func(s *backendTLSStore) {
+				s.UpsertServicePorts(ref, map[string]uint16{"https": 8080})
+			},
+			wantService: service{
+				BasePolicies: sets.NewConcurrentSet[namespacedName](),
+				Sections: map[string]serviceSection{
+					"https": {
+						Port:     8080,
+						Policies: sets.NewConcurrentSet[namespacedName](),
+					},
+				},
+			},
+			wantDelete: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newBackendTLSStore()
+			tc.setup(store)
+
+			service, deleted := store.DeleteService(ref)
+
+			if deleted != tc.wantDelete {
+				t.Errorf("DeleteService() = %t, wanted %t", deleted, tc.wantDelete)
+			}
+			if !sets.Equal(service.BasePolicies, tc.wantService.BasePolicies) {
+				t.Errorf("BasePolicies = %+v, wanted %+v", service.BasePolicies, tc.wantService.BasePolicies)
+			}
+			if len(service.Sections) != len(tc.wantService.Sections) {
+				t.Errorf("len(Sections) = %d, wanted %d", len(service.Sections), len(tc.wantService.Sections))
+			}
+			for sn, sec := range service.Sections {
+				want, exists := tc.wantService.Sections[sn]
+				if !exists {
+					t.Errorf("Expected %+s to be present in sections", sn)
+				}
+				if sec.Port != want.Port {
+					t.Errorf("[%s].Port = %d, wanted %d", sn, sec.Port, want.Port)
+				}
+				if !sets.Equal(sec.Policies, want.Policies) {
+					t.Errorf("[%s].Policies = %+v, wanted %+v", sn, sec.Policies, want.Policies)
+				}
+			}
+			if store.IsWatchedService(ref) {
+				t.Fatal("expected service to be removed")
+			}
+		})
+	}
+}
