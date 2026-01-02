@@ -964,6 +964,68 @@ func TestBackendManagerIsWatchedService(t *testing.T) {
 	}
 }
 
+func TestBackendManagerDeleteService(t *testing.T) {
+	inputRef := namespacedName{Namespace: "default", Name: "svc"}
+	tests := []struct {
+		name         string
+		initial      func(m *MockAdapter) *backendManager
+		wantDeletion bool
+	}{
+		{
+			name: "empty store",
+			initial: func(m *MockAdapter) *backendManager {
+				return &backendManager{adapter: m, store: newBackendTLSStore()}
+			},
+			wantDeletion: false,
+		},
+		{
+			name: "element already deleted",
+			initial: func(m *MockAdapter) *backendManager {
+				mgr := &backendManager{adapter: m, store: newBackendTLSStore()}
+				mgr.UpsertServicePorts(inputRef.Namespace, inputRef.Name, map[string]uint16{"https": 443})
+				mgr.DeleteService(inputRef.Namespace, inputRef.Name)
+				return mgr
+			},
+			wantDeletion: false,
+		},
+		{
+			name: "element successfully deleted",
+			initial: func(m *MockAdapter) *backendManager {
+				mgr := &backendManager{adapter: m, store: newBackendTLSStore()}
+				mgr.UpsertServicePorts(inputRef.Namespace, inputRef.Name, map[string]uint16{"https": 443})
+				return mgr
+			},
+			wantDeletion: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := &MockAdapter{}
+			manager := tc.initial(adapter)
+			manager.version.Store(0)
+			callsBefore := adapter.OnBackendChangeCalled
+
+			manager.DeleteService(inputRef.Namespace, inputRef.Name)
+
+			changed := adapter.OnBackendChangeCalled == callsBefore+1
+			if changed != tc.wantDeletion {
+				t.Errorf(`DeleteService(%s, %s) = %t, wanted %t`, inputRef.Namespace, inputRef.Name, changed, tc.wantDeletion)
+			}
+			version := manager.version.Load()
+			if tc.wantDeletion && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantDeletion && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
+			}
+
+			if manager.IsWatchedService(inputRef.Namespace, inputRef.Name) {
+				t.Fatal("expected service to be removed")
+			}
+		})
+	}
+}
+
 func TestBackendManagerSnapshotToRequest(t *testing.T) {
 	tests := []struct {
 		name  string
