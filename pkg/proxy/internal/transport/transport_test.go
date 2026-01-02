@@ -56,9 +56,6 @@ func TestTransport_transportForRequest(t *testing.T) {
 
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
-				if tc.name == "simple" {
-					t.Skip()
-				}
 				tr := NewTransport(baseTLS)
 				tr.tls = buildPool(
 					baseTLS,
