@@ -38,9 +38,13 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 
 	var service corev1.Service
 	if err := r.c.Get(ctx, req.NamespacedName, &service); err != nil {
-		l.Error(err, "Unable to fetch Service")
-		// TODO: handle deletions
-		return ctrl.Result{}, client.IgnoreNotFound(err)
+		if err = client.IgnoreNotFound(err); err != nil {
+			l.Error(err, "Unable to fetch Service")
+			return ctrl.Result{}, err
+		}
+		l.Info("Deleting Service")
+		r.manager.DeleteService(req.Namespace, req.Name)
+		return ctrl.Result{}, nil
 	}
 
 	ports := make(map[string]uint16, len(service.Spec.Ports))

@@ -22,14 +22,16 @@ func TestServiceReconcilerReconcile(t *testing.T) {
 		isWatched       []bool
 		service         *corev1.Service
 		wantUpsertCalls []testutil.UpsertServicePortsArgs
+		wantDeleteCalls []testutil.DeleteServiceArgs
 	}{
 		{
 			name:      "service not watched",
 			isWatched: []bool{false},
 		},
 		{
-			name:      "service not found",
-			isWatched: []bool{true},
+			name:            "service not found",
+			isWatched:       []bool{true},
+			wantDeleteCalls: []testutil.DeleteServiceArgs{{Namespace: "default", Name: "svc"}},
 		},
 		{
 			name:      "valid reconciliation",
@@ -97,6 +99,11 @@ func TestServiceReconcilerReconcile(t *testing.T) {
 						maps.Equal(a.Ports, b.Ports)
 				}) {
 					t.Fatalf(`upsert calls = %+v, wanted %+v`, tlsMgr.UpsertServicePortsCalls, tc.wantUpsertCalls)
+				}
+			}
+			if tc.wantDeleteCalls != nil {
+				if !slices.Equal(tlsMgr.DeleteServiceCalls, tc.wantDeleteCalls) {
+					t.Fatalf(`delete calls = %+v, wanted %+v`, tlsMgr.DeleteServiceCalls, tc.wantDeleteCalls)
 				}
 			}
 		})
