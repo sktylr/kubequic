@@ -49,6 +49,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 		wantChanged  bool
 		wantFinalVal BackendTLSPolicy
 		wantCerts    map[CACertificateRef]Certificate
+		wantServices map[targetRef]service
 	}{
 		{
 			name:     "insert new backend with valid certificate fetch from secrets",
@@ -92,6 +93,156 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
 			wantCerts: map[CACertificateRef]Certificate{
 				configMapRef: {raw: testdata.CACertificateBase64},
+			},
+		},
+		{
+			name:  "insert new backend with valid certificate fetch from secrets and service",
+			setup: func(m *backendManager) {},
+			key:   namespacedName{Namespace: "default", Name: "pol1"},
+			newValue: BackendTLSPolicy{
+				Hostname:       "example.com",
+				CACertificates: sets.NewSimpleSetOf(secretRef),
+				TargetRefs: sets.NewSimpleSetOf(
+					TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core", SectionName: ""},
+					TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core", SectionName: "https"},
+					TargetRef{Namespace: "default", Name: "svc2", Kind: "Service", Group: "core", SectionName: "https"},
+				),
+			},
+			client: func(cb *fake.ClientBuilder) kclient.Client {
+				secret := &corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "caA",
+						Namespace: "ns1",
+					},
+					Data: map[string][]byte{
+						"ca.crt": testdata.CACertificatePEM,
+					},
+				}
+				svc1 := &corev1.Service{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "svc1",
+						Namespace: "default",
+					},
+					Spec: corev1.ServiceSpec{
+						Ports: []corev1.ServicePort{
+							{
+								Name: "https",
+								Port: 443,
+							},
+							{
+								Name: "http",
+								Port: 80,
+							},
+						},
+					},
+				}
+				svc2 := svc1.DeepCopy()
+				svc2.Name = "svc2"
+				svc2.Spec.Ports = []corev1.ServicePort{{Name: "https", Port: 8443}}
+				return cb.WithObjects(secret, svc1, svc2).Build()
+			},
+			wantChanged: true,
+			wantFinalVal: BackendTLSPolicy{
+				Hostname:       "example.com",
+				CACertificates: sets.NewSimpleSetOf(secretRef),
+				TargetRefs: sets.NewSimpleSetOf(
+					TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core", SectionName: ""},
+					TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core", SectionName: "https"},
+					TargetRef{Namespace: "default", Name: "svc2", Kind: "Service", Group: "core", SectionName: "https"},
+				),
+			},
+			wantCerts: map[CACertificateRef]Certificate{
+				secretRef: {raw: testdata.CACertificateBase64},
+			},
+			wantServices: map[targetRef]service{
+				{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core"}: {
+					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Namespace: "default", Name: "pol1"}),
+					Sections: map[string]serviceSection{
+						"https": {
+							Port:     443,
+							Policies: sets.NewConcurrentSetOf(namespacedName{Namespace: "default", Name: "pol1"}),
+						},
+						"http": {
+							Port: 80,
+						},
+					},
+				},
+				{Namespace: "default", Name: "svc2", Kind: "Service", Group: "core"}: {
+					Sections: map[string]serviceSection{
+						"https": {
+							Port:     8443,
+							Policies: sets.NewConcurrentSetOf(namespacedName{Namespace: "default", Name: "pol1"}),
+						},
+					},
+				},
+			},
+		},
+		{
+			name:  "insert new backend with failed service fetch",
+			setup: func(m *backendManager) {},
+			key:   namespacedName{Namespace: "default", Name: "pol1"},
+			newValue: BackendTLSPolicy{
+				Hostname:       "example.com",
+				CACertificates: sets.NewSimpleSet[CACertificateRef](),
+				TargetRefs: sets.NewSimpleSetOf(
+					TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core", SectionName: ""},
+					TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core", SectionName: "https"},
+					TargetRef{Namespace: "default", Name: "svc2", Kind: "Service", Group: "core", SectionName: "https"},
+				),
+			},
+			client:      func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
+			wantChanged: true,
+			wantFinalVal: BackendTLSPolicy{
+				Hostname:       "example.com",
+				CACertificates: sets.NewSimpleSet[CACertificateRef](),
+				TargetRefs: sets.NewSimpleSetOf(
+					TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core", SectionName: ""},
+					TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core", SectionName: "https"},
+					TargetRef{Namespace: "default", Name: "svc2", Kind: "Service", Group: "core", SectionName: "https"},
+				),
+			},
+			wantCerts: map[CACertificateRef]Certificate{},
+			wantServices: map[targetRef]service{
+				{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core"}: {
+					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Namespace: "default", Name: "pol1"}),
+					Sections: map[string]serviceSection{
+						"https": {
+							Port:     0,
+							Policies: sets.NewConcurrentSetOf(namespacedName{Namespace: "default", Name: "pol1"}),
+						},
+					},
+				},
+				{Namespace: "default", Name: "svc2", Kind: "Service", Group: "core"}: {
+					Sections: map[string]serviceSection{
+						"https": {
+							Port:     0,
+							Policies: sets.NewConcurrentSetOf(namespacedName{Namespace: "default", Name: "pol1"}),
+						},
+					},
+				},
+			},
+		},
+		{
+			name:  `insert new backend with invalid TargetRef "Kind"`,
+			setup: func(m *backendManager) {},
+			key:   namespacedName{Namespace: "default", Name: "pol1"},
+			newValue: BackendTLSPolicy{
+				Hostname:       "example.com",
+				CACertificates: sets.NewSimpleSet[CACertificateRef](),
+				TargetRefs:     sets.NewSimpleSetOf(TargetRef{Namespace: "default", Name: "svc1", Kind: "Foo", Group: "core"}),
+			},
+			client:      func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
+			wantChanged: true,
+			wantFinalVal: BackendTLSPolicy{
+				Hostname:       "example.com",
+				CACertificates: sets.NewSimpleSet[CACertificateRef](),
+				TargetRefs:     sets.NewSimpleSetOf(TargetRef{Namespace: "default", Name: "svc1", Kind: "Foo", Group: "core"}),
+			},
+			wantCerts: map[CACertificateRef]Certificate{},
+			wantServices: map[targetRef]service{
+				{Namespace: "default", Name: "svc1", Kind: "Foo", Group: "core"}: {
+					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Namespace: "default", Name: "pol1"}),
+				},
 			},
 		},
 		{
@@ -387,6 +538,9 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			manager := NewBackendTLSManager(cl, logr.Discard(), adapter).(*backendManager)
 			manager.version.Store(0)
 			tc.setup(manager)
+			if tc.newValue.TargetRefs == nil {
+				tc.newValue.TargetRefs = sets.NewSimpleSet[TargetRef]()
+			}
 
 			manager.UpsertBackendPolicy(tc.key.Namespace, tc.key.Name, tc.newValue)
 
@@ -403,8 +557,8 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 
 			manager.store.mu.RLock()
 			got, ok := manager.store.policies[tc.key]
-			certs := make(map[CACertificateRef]Certificate, len(manager.store.certs))
-			maps.Copy(certs, manager.store.certs)
+			certs := maps.Clone(manager.store.certs)
+			services := maps.Clone(manager.store.services)
 			manager.store.mu.RUnlock()
 
 			if !ok {
@@ -412,13 +566,22 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			}
 			if got.Hostname != tc.wantFinalVal.Hostname ||
 				!sets.Equal(got.CACertificates, tc.wantFinalVal.CACertificates) ||
-				!sets.Equal(got.SubjectAltNames, tc.wantFinalVal.SubjectAltNames) {
+				!sets.Equal(got.SubjectAltNames, tc.wantFinalVal.SubjectAltNames) ||
+				!sets.Equal(got.TargetRefs, tc.wantFinalVal.TargetRefs) {
 				t.Fatalf("stored backend = %+v, want %+v", got, tc.wantFinalVal)
 			}
 			if !maps.EqualFunc(certs, tc.wantCerts, func(a, b Certificate) bool {
 				return bytes.Equal(a.raw, b.raw)
 			}) {
 				t.Fatalf("expected %s to equal %s", certs, tc.wantCerts)
+			}
+			if !maps.EqualFunc(services, tc.wantServices, func(a, b service) bool {
+				return sets.Equal(a.BasePolicies, b.BasePolicies) &&
+					maps.EqualFunc(a.Sections, b.Sections, func(a, b serviceSection) bool {
+						return a.Port == b.Port && sets.Equal(a.Policies, b.Policies)
+					})
+			}) {
+				t.Fatalf("services = %+v, wanted %+v", services, tc.wantServices)
 			}
 		})
 	}
