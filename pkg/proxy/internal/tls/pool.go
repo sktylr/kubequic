@@ -3,10 +3,8 @@ package tls
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
-	stdmaps "maps"
 	"sync/atomic"
 
 	"github.com/sktylr/kubequic/internal/maps"
@@ -15,20 +13,8 @@ import (
 
 var ErrVersionAlreadyApplied = errors.New("tls: version has already been applied")
 
-// A Config stores the ServerName (SNI), SubjectAltNames and the CA pool used
-// when connecting to a specific backend. The ServerName is always used as the
-// SNI when connecting to the backend, while at least 1 of the SAN's must match
-// the certificate presented by the server.
-type Config struct {
-	ServerName      string
-	SubjectAltNames sets.Set[string]
-	CAPool          *x509.CertPool
-}
-
-type ConfigForHost map[string]Config
-
 type versionedHostMap struct {
-	m       *maps.ReadonlyMap[string, config]
+	m       *maps.ReadonlyMap[string, hostConfig]
 	version uint64
 }
 
@@ -38,14 +24,9 @@ type Pool struct {
 	hosts atomic.Pointer[versionedHostMap]
 }
 
-type config struct {
-	ConfigForPort map[string]Config
-	Default       Config
-}
-
 func NewPool(base *tls.Config) *Pool {
 	pool := &Pool{base: base}
-	pool.hosts.Store(&versionedHostMap{version: 0, m: maps.NewReadonlyMap(make(map[string]config))})
+	pool.hosts.Store(&versionedHostMap{version: 0, m: maps.NewReadonlyMap(make(map[string]hostConfig))})
 	return pool
 }
 
@@ -92,12 +73,12 @@ func (p *Pool) ConfigForHostAndPort(host, port string) (*tls.Config, bool) {
 // [ErrVersionAlreadyApplied] will be returned. The return value is a
 // [sets.Set] of the hosts whose TLS config was actually updated.
 func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw ConfigForHost, version uint64) (sets.Set[string], error) {
-	perPortConf := make(map[string]config, len(raw))
+	perPortConf := make(map[string]hostConfig, len(raw))
 	for host, conf := range raw {
-		perPortConf[host] = config{
+		perPortConf[host] = hostConfig{
 			// TODO: we currently don't actually store the port-specific information
-			ConfigForPort: make(map[string]Config),
-			Default:       conf,
+			Ports:   make(map[string]Config),
+			Default: conf,
 		}
 	}
 	next := &versionedHostMap{
@@ -121,14 +102,14 @@ func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw ConfigForHost, versi
 			changed = sets.NewSimpleSet[string]()
 			curr = old
 			seenHosts := sets.NewSimpleSet[string]()
-			curr.m.ForEach(func(host string, conf config) {
+			curr.m.ForEach(func(host string, conf hostConfig) {
 				seenHosts.Add(host)
 				newConf, exists := next.m.Get(host)
 				if !exists || !newConf.Equal(conf) {
 					changed.Add(host)
 				}
 			})
-			next.m.ForEach(func(host string, conf config) {
+			next.m.ForEach(func(host string, conf hostConfig) {
 				if seenHosts.Contains(host) {
 					return
 				}
@@ -140,25 +121,4 @@ func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw ConfigForHost, versi
 			return changed, nil
 		}
 	}
-}
-
-func (c config) GetConfigForPort(port string) Config {
-	conf, exists := c.ConfigForPort[port]
-	if !exists {
-		return c.Default
-	}
-	return conf
-}
-
-func (c config) Equal(other config) bool {
-	return c.Default.equal(other.Default) &&
-		stdmaps.EqualFunc(c.ConfigForPort, other.ConfigForPort, Config.equal)
-}
-
-// Determines whether two configs are equal. This is currently slightly
-// primitive, as it only checks for pointer equality with respect to the CA
-// certificate pools.
-func (c Config) equal(other Config) bool {
-	// TODO: improve to actually check the certificate contents.
-	return c.ServerName == other.ServerName && sets.Equal(c.SubjectAltNames, other.SubjectAltNames) && c.CAPool == other.CAPool
 }
