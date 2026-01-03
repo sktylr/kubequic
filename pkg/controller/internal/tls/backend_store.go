@@ -230,6 +230,26 @@ func (s *backendTLSStore) DeleteService(ref targetRef) (service, bool) {
 	return srv, true
 }
 
+// AreAllPortsDefined indicates whether all tracked ports for a given service
+// have non-zero values. Where the service does not exist the return value is
+// false.
+func (s *backendTLSStore) AreAllPortsDefined(ref targetRef) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	srv, exists := s.services[ref]
+	if !exists {
+		return false
+	}
+
+	for _, section := range srv.Sections {
+		if section.Port == 0 {
+			return false
+		}
+	}
+
+	return true
+}
+
 // Equal compares two [BackendTLSPolicy] objects for equality by value. A
 // [BackendTLSPolicy] object is equal to another if they share the hostname, CA
 // certificates and subject alternate names.
