@@ -3,6 +3,7 @@ package tls
 import (
 	"crypto/x509"
 	"maps"
+	"strconv"
 
 	"github.com/sktylr/kubequic/internal/sets"
 )
@@ -17,7 +18,16 @@ type Config struct {
 	CAPool          *x509.CertPool
 }
 
-type Configs map[string]Config
+// HostConfig defines the TLS config for a single host. The host may have
+// specific per-port configs, as well as a default config that is applied
+// whenever a more specific port-specific config cannot be matched.
+type HostConfig struct {
+	Default Config
+	Ports   map[uint16]Config
+}
+
+// Configs define the global TLS configs on a per-host and per-port basis.
+type Configs map[string]HostConfig
 
 type hostConfig struct {
 	Ports   map[string]Config
@@ -48,4 +58,24 @@ func (c hostConfig) Equal(other hostConfig) bool {
 func (c Config) equal(other Config) bool {
 	// TODO: improve to actually check the certificate contents.
 	return c.ServerName == other.ServerName && sets.Equal(c.SubjectAltNames, other.SubjectAltNames) && c.CAPool == other.CAPool
+}
+
+// toInternalConfig converts the per-host and per-port configs into ones
+// suitable for internal storage on the [Pool]. The primary conversion that
+// takes place is the conversion of the port keys from uint16 to strings. This
+// is done since the lookup will be done using strings, so helps to keep
+// conversion less frequent.
+func (c Configs) toInternalConfig() map[string]hostConfig {
+	result := make(map[string]hostConfig, len(c))
+	for host, conf := range c {
+		hc := hostConfig{
+			Ports:   make(map[string]Config, len(conf.Ports)),
+			Default: conf.Default,
+		}
+		for port, pc := range conf.Ports {
+			hc.Ports[strconv.FormatUint(uint64(port), 10)] = pc
+		}
+		result[host] = hc
+	}
+	return result
 }

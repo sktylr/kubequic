@@ -73,16 +73,8 @@ func (p *Pool) ConfigForHostAndPort(host, port string) (*tls.Config, bool) {
 // [ErrVersionAlreadyApplied] will be returned. The return value is a
 // [sets.Set] of the hosts whose TLS config was actually updated.
 func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw Configs, version uint64) (sets.Set[string], error) {
-	perPortConf := make(map[string]hostConfig, len(raw))
-	for host, conf := range raw {
-		perPortConf[host] = hostConfig{
-			// TODO: we currently don't actually store the port-specific information
-			Ports:   make(map[string]Config),
-			Default: conf,
-		}
-	}
 	next := &versionedHostMap{
-		m:       maps.NewReadonlyMap(perPortConf),
+		m:       maps.NewReadonlyMap(raw.toInternalConfig()),
 		version: version,
 	}
 	var changed sets.Set[string]

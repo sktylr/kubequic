@@ -5,6 +5,7 @@ import (
 	stdtls "crypto/tls"
 	"errors"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -70,7 +71,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 				tr.tls = buildPool(
 					baseTLS,
 					tls.Configs{
-						"custom.example": {ServerName: "custom.example"},
+						"custom.example": {Default: tls.Config{ServerName: "custom.example"}},
 					},
 				)
 				req, _ := http.NewRequest("GET", "https://custom.example:443", nil)
@@ -94,7 +95,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 	t.Run("custom transport cached and reused on subsequent calls", func(t *testing.T) {
 		tr := NewTransport(baseTLS)
 		tr.tls = buildPool(baseTLS, tls.Configs{
-			"reused.example": {ServerName: "reused.example"},
+			"reused.example": {Default: tls.Config{ServerName: "reused.example"}},
 		})
 		req, _ := http.NewRequest("GET", "https://reused.example:443", nil)
 
@@ -124,7 +125,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 		{
 			name: "empty starting pool",
 			input: tls.Configs{
-				"foo.bar": {ServerName: "foo.bar"},
+				"foo.bar": {Default: tls.Config{ServerName: "foo.bar"}},
 			},
 			version: 1,
 		},
@@ -132,8 +133,8 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 			name:         "no changes for non-empty starting pool",
 			initialHosts: []string{"foo.bar", "bar.baz"},
 			input: tls.Configs{
-				"foo.bar": {ServerName: "foo.bar"},
-				"bar.baz": {ServerName: "bar.baz"},
+				"foo.bar": {Default: tls.Config{ServerName: "foo.bar"}},
+				"bar.baz": {Default: tls.Config{ServerName: "bar.baz"}},
 			},
 			version:              2,
 			wantCachedTransports: []string{"foo.bar", "bar.baz"},
@@ -142,7 +143,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 			name:         "populated starting pool, all deleted",
 			initialHosts: []string{"bar", "baz"},
 			input: tls.Configs{
-				"foo.bar": {ServerName: "foo.bar"},
+				"foo.bar": {Default: tls.Config{ServerName: "foo.bar"}},
 			},
 			version:              2,
 			wantCachedTransports: []string{},
@@ -151,8 +152,21 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 			name:         "populated starting pool, 1 mutated",
 			initialHosts: []string{"foo.bar", "bar.baz"},
 			input: tls.Configs{
-				"foo.bar": {ServerName: "foo.bar"},
-				"bar.baz": {ServerName: "bar.baz", SubjectAltNames: sets.NewSimpleSetOf("bar.baz", "bar.baz.local")},
+				"foo.bar": {Default: tls.Config{ServerName: "foo.bar"}},
+				"bar.baz": {Default: tls.Config{ServerName: "bar.baz", SubjectAltNames: sets.NewSimpleSetOf("bar.baz", "bar.baz.local")}},
+			},
+			version:              2,
+			wantCachedTransports: []string{"foo.bar"},
+		},
+		{
+			name:         "populated starting pool, 1 mutated to port-specific",
+			initialHosts: []string{"foo.bar", "bar.baz"},
+			input: tls.Configs{
+				"foo.bar": {Default: tls.Config{ServerName: "foo.bar"}},
+				"bar.baz": {
+					Default: tls.Config{ServerName: "bar.baz", SubjectAltNames: sets.NewSimpleSetOf("bar.baz", "bar.baz.local")},
+					Ports:   map[uint16]tls.Config{443: {ServerName: "bar.baz.443"}},
+				},
 			},
 			version:              2,
 			wantCachedTransports: []string{"foo.bar"},
@@ -161,8 +175,8 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 			name:         "populated starting pool, none mutated",
 			initialHosts: []string{"foo.bar", "bar.baz"},
 			input: tls.Configs{
-				"foo.bar": {ServerName: "foo.bar"},
-				"bar.baz": {ServerName: "bar.baz"},
+				"foo.bar": {Default: tls.Config{ServerName: "foo.bar"}},
+				"bar.baz": {Default: tls.Config{ServerName: "bar.baz"}},
 			},
 			version:              2,
 			wantCachedTransports: []string{"foo.bar", "bar.baz"},
@@ -200,7 +214,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 			if len(tc.initialHosts) > 0 {
 				toStore := make(tls.Configs, len(tc.initialHosts))
 				for _, host := range tc.initialHosts {
-					toStore[host] = tls.Config{ServerName: host}
+					toStore[host] = tls.HostConfig{Default: tls.Config{ServerName: host}}
 				}
 				if _, err := tr.tls.CompareAndSwapHosts(t.Context(), toStore, 1); err != nil {
 					t.Fatalf("error while setting up store: %+v", err)
@@ -231,13 +245,21 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 			}
 
 			if tc.wantErr != nil {
-				for host := range tc.input {
-					_, isCustom := tr.tls.ConfigForHostAndPort(host, "")
-					// The fact a custom TLS config is used here is used as a
-					// proxy for the fact that this TLS config exists in the
-					// pool, thereby indicating it has been swapped properly.
-					if !isCustom {
-						t.Errorf(`expected to find [%s] in pool, did not`, host)
+				for host, conf := range tc.input {
+					for port := range conf.Ports {
+						_, isCustom := tr.tls.ConfigForHostAndPort(host, strconv.FormatUint(uint64(port), 10))
+						// The fact a custom TLS config is used here is used as a
+						// proxy for the fact that this TLS config exists in the
+						// pool, thereby indicating it has been swapped properly.
+						if !isCustom {
+							t.Errorf(`expected to find [%s] in pool, did not`, host)
+						}
+					}
+					if conf.Default != (tls.Config{}) {
+						if _, isCustom := tr.tls.ConfigForHostAndPort(host, ""); !isCustom {
+							t.Errorf("expected to find default custom TLS in pool for %+s", host)
+						}
+
 					}
 				}
 			}
