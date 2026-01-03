@@ -71,10 +71,20 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 				tlsConf.CAPool.AppendCertsFromPEM(pem)
 			}
 		}
-		host := fmt.Sprintf("%s.%s:%d", backendConf.Name, backendConf.Namespace, backendConf.Port)
+		host := fmt.Sprintf("%s.%s", backendConf.Name, backendConf.Namespace)
 		tlsConf.ServerName = backendConf.ServerName
 		tlsConf.SubjectAltNames = sets.NewSimpleSetOf(backendConf.SubjectAltNames...)
-		hosts[host] = tlsConf
+
+		hostConf, exists := hosts[host]
+		if !exists {
+			hostConf = tls.HostConfig{Ports: make(map[uint16]tls.Config)}
+		}
+		if backendConf.Port == 0 {
+			hostConf.Default = tlsConf
+		} else {
+			hostConf.Ports[backendConf.Port] = tlsConf
+		}
+		hosts[host] = hostConf
 	}
 
 	return r.tlsRec.UpsertTLSPool(ctx, hosts, req.Version)

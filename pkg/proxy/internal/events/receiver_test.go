@@ -48,9 +48,13 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 				},
 			},
 			validateHosts: func(t *testing.T, hosts tls.Configs) {
-				conf, exists := hosts["svc.default:443"]
+				hostConf, exists := hosts["svc.default"]
 				if !exists {
-					t.Fatalf(`expected "svc.default:443" to be present in %+v`, hosts)
+					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
+				}
+				conf, exists := hostConf.Ports[443]
+				if !exists {
+					t.Fatalf(`expected port 443 to be present in %+v`, hostConf.Ports)
 				}
 				if conf.CAPool == nil {
 					t.Fatal("expected system cert pool")
@@ -103,9 +107,78 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 				},
 			},
 			validateHosts: func(t *testing.T, hosts tls.Configs) {
-				cfg := hosts["svc.default:443"]
+				hostConf, exists := hosts["svc.default"]
+				if !exists {
+					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
+				}
+				cfg, exists := hostConf.Ports[443]
+				if !exists {
+					t.Fatalf(`expected port 443 to be present in %+v`, hostConf.Ports)
+				}
 				if cfg.CAPool == nil {
 					t.Fatal("expected custom cert pool")
+				}
+			},
+		},
+		{
+			name: "multiple configs on same host",
+			req: client.UpsertTLSPoolRequest{
+				Backends: []client.BackendTLS{
+					{
+						Name:         "svc",
+						Namespace:    "default",
+						Port:         443,
+						Certificates: []uint{0},
+						ServerName:   "443.svc.default",
+					},
+					{
+						Name:         "svc",
+						Namespace:    "default",
+						Port:         8443,
+						Certificates: []uint{0, 1},
+						ServerName:   "8443.svc.default",
+					},
+					{
+						Name:         "svc",
+						Namespace:    "default",
+						Port:         0,
+						Certificates: []uint{2},
+						ServerName:   "svc.default",
+					},
+				},
+				Certificates: []client.BackendTLSCertificate{
+					client.BackendTLSCertificate(testdata.CACertificateBase64),
+					client.BackendTLSCertificate(testdata.CACertificateBase64),
+					client.BackendTLSCertificate(testdata.CACertificateBase64),
+				},
+			},
+			validateHosts: func(t *testing.T, hosts tls.Configs) {
+				hostConf, exists := hosts["svc.default"]
+				if !exists {
+					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
+				}
+
+				verify := func(port uint16, sn string) {
+					conf, exists := hostConf.Ports[port]
+					if !exists {
+						t.Errorf(`expected port %d to be present in %+v`, port, hostConf.Ports)
+					}
+					if conf.CAPool == nil {
+						t.Fatal("expected custom cert pool")
+					}
+					if conf.ServerName != sn {
+						t.Fatalf(`ServerName = %+s, wanted %+s`, conf.ServerName, sn)
+					}
+				}
+
+				verify(443, "443.svc.default")
+				verify(8443, "8443.svc.default")
+
+				if hostConf.Default.CAPool == nil {
+					t.Fatal("expected custom cert pool on default")
+				}
+				if hostConf.Default.ServerName != "svc.default" {
+					t.Fatalf(`Default.ServerName = %+s, wanted "svc.default"`, hostConf.Default.ServerName)
 				}
 			},
 		},

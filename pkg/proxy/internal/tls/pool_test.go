@@ -28,19 +28,35 @@ func TestConfigForHostAndPort(t *testing.T) {
 		{
 			name: "multiple hosts but no match should return base",
 			hosts: Configs{
-				"example.com:80": {ServerName: "example.com"},
+				"example.com": {Default: Config{ServerName: "example.com"}},
+				"foo.bar":     {Default: Config{ServerName: "foo.bar"}},
 			},
-			host: "example.com",
+			host: "other.example.com",
 			port: "443",
 		},
 		{
 			name: "valid host should return custom",
 			hosts: Configs{
-				"example.com": {ServerName: "example.com"},
+				"example.com": {Default: Config{ServerName: "example.com"}},
 			},
 			host:       "example.com",
 			port:       "80",
 			wantSN:     "example.com",
+			wantCustom: true,
+		},
+		{
+			name: "should use specific port when available",
+			hosts: Configs{
+				"example.com": {
+					Default: Config{ServerName: "example.com"},
+					Ports: map[uint16]Config{
+						80: {ServerName: "80.example.com"},
+					},
+				},
+			},
+			host:       "example.com",
+			port:       "80",
+			wantSN:     "80.example.com",
 			wantCustom: true,
 		},
 	}
@@ -113,9 +129,9 @@ func TestPoolCompareAndSwap(t *testing.T) {
 				}),
 			},
 			nextHosts: Configs{
-				"foo.bar": {ServerName: "foo.bar.baz"},
-				"bar.baz": {ServerName: "bar.baz"},
-				"baz.qux": {SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")},
+				"foo.bar": {Default: Config{ServerName: "foo.bar.baz"}},
+				"bar.baz": {Default: Config{ServerName: "bar.baz"}},
+				"baz.qux": {Default: Config{SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")}},
 			},
 			nextVersion: 5,
 			wantVersion: 5,
@@ -141,7 +157,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 				m:       maps.NewReadonlyMap(map[string]hostConfig{}),
 			},
 			nextHosts: Configs{
-				"foo.bar": {ServerName: "foo.bar"},
+				"foo.bar": {Default: Config{ServerName: "foo.bar"}},
 			},
 			nextVersion: 1,
 			wantVersion: 1,
@@ -156,8 +172,8 @@ func TestPoolCompareAndSwap(t *testing.T) {
 				}),
 			},
 			nextHosts: Configs{
-				"foo.bar": {ServerName: "foo.bar"},
-				"bar.baz": {ServerName: "bar.baz"},
+				"foo.bar": {Default: Config{ServerName: "foo.bar"}},
+				"bar.baz": {Default: Config{ServerName: "bar.baz"}},
 			},
 			nextVersion: 1,
 			wantVersion: 1,
