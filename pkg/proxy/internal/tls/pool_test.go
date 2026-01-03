@@ -106,7 +106,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "higher version",
 			initial: &versionedHostMap{
 				version: 3,
-				m: maps.NewReadonlyMap(map[string]config{
+				m: maps.NewReadonlyMap(map[string]hostConfig{
 					"foo.bar": {Default: Config{ServerName: "foo.bar"}},
 					"bar.baz": {Default: Config{ServerName: "bar.baz"}},
 					"baz.qux": {Default: Config{SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")}},
@@ -125,7 +125,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "included in changeset when deleted",
 			initial: &versionedHostMap{
 				version: 0,
-				m: maps.NewReadonlyMap(map[string]config{
+				m: maps.NewReadonlyMap(map[string]hostConfig{
 					"foo.bar": {Default: Config{ServerName: "foo.bar"}},
 				}),
 			},
@@ -138,7 +138,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "included in changeset when created from empty",
 			initial: &versionedHostMap{
 				version: 0,
-				m:       maps.NewReadonlyMap(map[string]config{}),
+				m:       maps.NewReadonlyMap(map[string]hostConfig{}),
 			},
 			nextHosts: ConfigForHost{
 				"foo.bar": {ServerName: "foo.bar"},
@@ -151,7 +151,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "included in changeset when created from non-empty",
 			initial: &versionedHostMap{
 				version: 0,
-				m: maps.NewReadonlyMap(map[string]config{
+				m: maps.NewReadonlyMap(map[string]hostConfig{
 					"foo.bar": {Default: Config{ServerName: "foo.bar"}},
 				}),
 			},
