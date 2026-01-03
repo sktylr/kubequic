@@ -14,10 +14,12 @@ import (
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/sktylr/kubequic/internal/client"
+	"github.com/sktylr/kubequic/internal/sets"
 )
 
 var (
 	errUnsupportedCertificateKind = errors.New(`controller/tls: unsupported certificate "Kind"`)
+	errUnsupportedTargetRefKind   = errors.New(`controller/tls: unsupported target ref "Kind"`)
 	errMissingCACertKey           = errors.New(`controller/tls: missing required key "ca.crt"`)
 	errFailedToFetchCertificate   = errors.New("controller/tls: failed to fetch certificate")
 )
@@ -97,6 +99,7 @@ func NewBackendTLSManager(c kclient.Client, log logr.Logger, adapter Adapter) Ba
 func (m *backendManager) UpsertBackendPolicy(ns, name string, tls BackendTLSPolicy) {
 	if m.store.UpsertBackendPolicy(ns, name, tls) {
 		m.fetchMissingCertificates(ns, name, tls)
+		m.fetchMissingServices(ns, name, tls)
 		m.onBackendChange()
 	}
 }
@@ -323,4 +326,48 @@ func (m *backendManager) fetchMissingCertificate(certRef CACertificateRef) ([]by
 		m.log.Info("Certificate has unsupported kind", "cert", certRef)
 		return nil, errUnsupportedCertificateKind
 	}
+}
+
+// fetchMissingServices makes a best-effort attempt to retrieve port
+// information for services defined in the [BackendTLSPolicy]. Where we fail to
+// fetch or encounter a service that is already tracked, we silently fail and
+// rely on asynchronous reconciliation to handle the rest.
+func (m *backendManager) fetchMissingServices(ns, name string, tls BackendTLSPolicy) {
+	refs := sets.NewSimpleSet[targetRef]()
+	tls.TargetRefs.ForEach(func(tr TargetRef) {
+		refs.Add(targetRef{Namespace: tr.Namespace, Name: tr.Name, Kind: tr.Kind, Group: tr.Group})
+	})
+
+	refs.ForEach(func(ref targetRef) {
+		if m.store.AreAllPortsDefined(ref) {
+			// Technically, there is a chance that the ports are all defined,
+			// but incorrectly so (i.e. the service has changed since then). In
+			// such cases, we rely on the service reconciler to bring the store
+			// back to a consistent state.
+			return
+		}
+
+		m.log.Info("Attempting to fetch service for TLS policy", "service", ref, "namespace", ns, "name", name)
+
+		if ref.Kind != "Service" {
+			m.log.Error(errUnsupportedTargetRefKind, "Unsupported kind", "ref", ref)
+			return
+		}
+
+		var service corev1.Service
+		nsName := types.NamespacedName{Namespace: ref.Namespace, Name: ref.Name}
+		if err := m.client.Get(context.Background(), nsName, &service); err != nil {
+			m.log.Error(err, "Failed to fetch Service", "service", nsName)
+			return
+		}
+
+		ports := make(map[string]uint16, len(service.Spec.Ports))
+		for _, port := range service.Spec.Ports {
+			// #nosec G115 - UDP and TCP ports are restricted to 2^16 - 1,
+			// which fits into an unsigned 16 bit integer
+			ports[port.Name] = uint16(port.Port)
+		}
+
+		m.store.UpsertServicePorts(ref, ports)
+	})
 }
