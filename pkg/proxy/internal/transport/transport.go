@@ -41,9 +41,21 @@ type Transport struct {
 	tls  *tls.Pool
 }
 
+// hostTransport stores all of the transports currently in use for a given
+// host. Each time a new port is used, a new [portResolution] is stored
+// under that port.
 type hostTransport struct {
 	Default CloseableTransport
-	Ports   map[string]CloseableTransport
+	Ports   map[string]portResolution
+}
+
+// portResolution describes the transport and TLS source for a given port on a
+// given host. The transport may be [hostTransport.Default]. It is used to
+// ensure we use the fast path of [Transport.transportForRequest] as much as
+// possible.
+type portResolution struct {
+	Transport CloseableTransport
+	Source    tls.ConfigSource
 }
 
 // NewTransport creates a new [CloseableTransport] with the given
@@ -80,7 +92,7 @@ func (t *Transport) Close() error {
 			}
 		}
 		for _, t := range tr.Ports {
-			if err := t.Close(); err != nil {
+			if err := t.Transport.Close(); err != nil {
 				return err
 			}
 		}
@@ -136,7 +148,7 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 	if ok {
 		if tr, ok := hostTr.Ports[port]; ok {
 			t.mu.RUnlock()
-			return tr
+			return tr.Transport
 		}
 	}
 	t.mu.RUnlock()
@@ -152,28 +164,35 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 	hostTr, ok = t.transports[host]
 	if !ok {
 		hostTr = &hostTransport{
-			Ports: make(map[string]CloseableTransport),
+			Ports: make(map[string]portResolution),
 		}
 		t.transports[host] = hostTr
 	}
 
-	switch source {
-	case tls.ConfigSourceHostDefault:
-		if hostTr.Default != nil {
-			return hostTr.Default
-		}
-	case tls.ConfigSourcePort:
-		if tr, ok := hostTr.Ports[port]; ok {
-			return tr
-		}
+	// A write may have happened in between locks
+	if tr, ok := hostTr.Ports[port]; ok {
+		return tr.Transport
 	}
 
-	tr := &http3.Transport{TLSClientConfig: clientTls}
 	switch source {
 	case tls.ConfigSourceHostDefault:
-		hostTr.Default = tr
+		if hostTr.Default == nil {
+			hostTr.Default = &http3.Transport{TLSClientConfig: clientTls}
+		}
+		hostTr.Ports[port] = portResolution{
+			Transport: hostTr.Default,
+			Source:    source,
+		}
+		return hostTr.Default
 	case tls.ConfigSourcePort:
-		hostTr.Ports[port] = tr
+		tr := &http3.Transport{TLSClientConfig: clientTls}
+		hostTr.Ports[port] = portResolution{
+			Transport: tr,
+			Source:    source,
+		}
+		return tr
+	default:
+		// Technically not needed but required to satisfy the compiler
+		return t.core
 	}
-	return tr
 }

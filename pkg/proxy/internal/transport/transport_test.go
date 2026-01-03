@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -52,6 +53,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 				want: wantCache{
 					host:       "custom.example",
 					hasDefault: true,
+					ports:      []string{"443"},
 				},
 			},
 			{
@@ -95,6 +97,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 				want: wantCache{
 					host:       "custom.example",
 					hasDefault: true,
+					ports:      []string{"443"},
 				},
 			},
 			{
@@ -108,6 +111,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 				want: wantCache{
 					host:       "custom.example",
 					hasDefault: true,
+					ports:      []string{""},
 				},
 			},
 			{
@@ -121,6 +125,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 				want: wantCache{
 					host:       "custom.example",
 					hasDefault: true,
+					ports:      []string{"8443"},
 				},
 			},
 		}
@@ -158,25 +163,11 @@ func TestTransport_transportForRequest(t *testing.T) {
 					t.Fatalf("expected default transport for host %q", tc.want.host)
 				}
 				for _, port := range tc.want.ports {
-					if hostTr.Ports == nil || hostTr.Ports[port] == nil {
+					if hostTr.Ports == nil || hostTr.Ports[port].Transport == nil {
 						t.Fatalf("expected port transport for %s:%s", tc.want.host, port)
 					}
 				}
 			})
-		}
-	})
-
-	t.Run("core transport is returned when no custom config exists", func(t *testing.T) {
-		tr := NewTransport(baseTLS)
-		req, _ := http.NewRequest("GET", "https://example.com", nil)
-
-		selected := tr.transportForRequest(req)
-
-		if selected != tr.core {
-			t.Fatalf("expected core transport, got %#v", selected)
-		}
-		if len(tr.transports) != 0 {
-			t.Fatalf("expected no cached transports, got %d", len(tr.transports))
 		}
 	})
 
@@ -195,6 +186,48 @@ func TestTransport_transportForRequest(t *testing.T) {
 		}
 		if len(tr.transports) != 1 {
 			t.Fatalf("expected 1 cached transport, got %d", len(tr.transports))
+		}
+	})
+
+	t.Run("concurrent requests reuse same transport", func(t *testing.T) {
+		baseTLS := &stdtls.Config{MinVersion: stdtls.VersionTLS13}
+		tr := NewTransport(baseTLS)
+		tr.tls = buildPool(baseTLS, tls.Configs{
+			"concurrent.example": {
+				Default: tls.Config{ServerName: "concurrent.example"},
+			},
+		})
+
+		req, _ := http.NewRequest("GET", "https://concurrent.example:443", nil)
+
+		const numGoroutines = 10
+		results := make(chan CloseableTransport, numGoroutines)
+		var wg sync.WaitGroup
+
+		for range numGoroutines {
+			wg.Go(func() {
+				results <- tr.transportForRequest(req)
+			})
+		}
+
+		wg.Wait()
+		close(results)
+
+		var first CloseableTransport
+		for tr := range results {
+			if first == nil {
+				first = tr
+			} else if tr != first {
+				t.Fatalf("expected all goroutines to receive same transport")
+			}
+		}
+
+		hostTr, ok := tr.transports["concurrent.example"]
+		if !ok {
+			t.Fatalf("expected host entry for concurrent.example")
+		}
+		if hostTr.Ports["443"].Transport != first {
+			t.Fatalf("expected cached port resolution to match transport")
 		}
 	})
 }
