@@ -4,7 +4,9 @@ import (
 	"context"
 	stdtls "crypto/tls"
 	"io"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/quic-go/quic-go/http3"
@@ -105,15 +107,29 @@ func (t *Transport) UpsertTLSPool(ctx context.Context, pool tls.ConfigForHost, v
 // config and does not currently have an entry in the transport cache, we
 // create a new one and insert it.
 func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
+	// We have to store transports under the entire Host:Port key since we may
+	// have port-dependent TLS configs, which would be attached to individual
+	// transports.
+	trKey := req.URL.Host
 	t.mu.RLock()
-	host := req.URL.Host
-	tr, ok := t.transports[host]
+	tr, ok := t.transports[trKey]
 	t.mu.RUnlock()
 	if ok {
 		return tr
 	}
 
-	tls, hasCustom := t.tls.ConfigForHost(host)
+	var host, port string
+	if !strings.ContainsRune(trKey, ':') {
+		host, port = trKey, ""
+	} else {
+		var err error
+		host, port, err = net.SplitHostPort(trKey)
+		if err != nil {
+			// TODO: might want to propagate this up the chain
+			return t.core
+		}
+	}
+	tls, hasCustom := t.tls.ConfigForHostAndPort(host, port)
 	if !hasCustom {
 		return t.core
 	}
@@ -121,12 +137,12 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	if tr, ok := t.transports[host]; ok {
+	if tr, ok := t.transports[trKey]; ok {
 		// A write may have occurred since
 		return tr
 	}
 
 	tr = &http3.Transport{TLSClientConfig: tls}
-	t.transports[host] = tr
+	t.transports[trKey] = tr
 	return tr
 }

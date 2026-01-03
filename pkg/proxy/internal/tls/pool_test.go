@@ -10,32 +10,36 @@ import (
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
-func TestConfigForHost(t *testing.T) {
+func TestConfigForHostAndPort(t *testing.T) {
 	tests := []struct {
 		name       string
 		hosts      ConfigForHost
 		host       string
+		port       string
 		wantSN     string
 		wantCustom bool
 	}{
 		{
 			name:  "empty hosts should return base",
 			hosts: ConfigForHost{},
-			host:  "example.com:443",
+			host:  "example.com",
+			port:  "443",
 		},
 		{
 			name: "multiple hosts but no match should return base",
 			hosts: ConfigForHost{
 				"example.com:80": {ServerName: "example.com"},
 			},
-			host: "example.com:443",
+			host: "example.com",
+			port: "443",
 		},
 		{
 			name: "valid host should return custom",
 			hosts: ConfigForHost{
-				"example.com:80": {ServerName: "example.com"},
+				"example.com": {ServerName: "example.com"},
 			},
-			host:       "example.com:80",
+			host:       "example.com",
+			port:       "80",
 			wantSN:     "example.com",
 			wantCustom: true,
 		},
@@ -49,7 +53,7 @@ func TestConfigForHost(t *testing.T) {
 				t.Fatalf("CompareAndSwapHosts = %+v, did not expect error", err)
 			}
 
-			conf, usedCustom := pool.ConfigForHost(tc.host)
+			conf, usedCustom := pool.ConfigForHostAndPort(tc.host, tc.port)
 
 			if conf == nil {
 				t.Fatal("config was nil when it should not be")
