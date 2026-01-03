@@ -41,16 +41,26 @@ func TestTransport_transportForRequest(t *testing.T) {
 		tests := []struct {
 			name      string
 			mutateReq func(*http.Request)
+			wantKey   string
 		}{
 			{
 				name:      "simple",
 				mutateReq: func(_ *http.Request) {},
+				wantKey:   "custom.example:443",
 			},
 			{
 				name: `observes request URI instead of "Host" header`,
 				mutateReq: func(r *http.Request) {
 					r.Host = "other.host"
 				},
+				wantKey: "custom.example:443",
+			},
+			{
+				name: "handles URI missing port",
+				mutateReq: func(r *http.Request) {
+					r.URL.Host = "custom.example"
+				},
+				wantKey: "custom.example",
 			},
 		}
 
@@ -63,7 +73,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 						"custom.example": {ServerName: "custom.example"},
 					},
 				)
-				req, _ := http.NewRequest("GET", "https://custom.example", nil)
+				req, _ := http.NewRequest("GET", "https://custom.example:443", nil)
 				tc.mutateReq(req)
 
 				selected := tr.transportForRequest(req)
@@ -74,8 +84,8 @@ func TestTransport_transportForRequest(t *testing.T) {
 				if len(tr.transports) != 1 {
 					t.Fatalf("expected 1 cached transport, got %d", len(tr.transports))
 				}
-				if _, exists := tr.transports["custom.example"]; !exists {
-					t.Fatalf("expected cache entry for custom.example")
+				if _, exists := tr.transports[tc.wantKey]; !exists {
+					t.Fatalf("expected cache entry for %+s", tc.wantKey)
 				}
 			})
 		}
@@ -86,7 +96,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 		tr.tls = buildPool(baseTLS, tls.ConfigForHost{
 			"reused.example": {ServerName: "reused.example"},
 		})
-		req, _ := http.NewRequest("GET", "https://reused.example", nil)
+		req, _ := http.NewRequest("GET", "https://reused.example:443", nil)
 
 		first := tr.transportForRequest(req)
 		second := tr.transportForRequest(req)
@@ -222,7 +232,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 
 			if tc.wantErr != nil {
 				for host := range tc.input {
-					_, isCustom := tr.tls.ConfigForHost(host)
+					_, isCustom := tr.tls.ConfigForHostAndPort(host, "")
 					// The fact a custom TLS config is used here is used as a
 					// proxy for the fact that this TLS config exists in the
 					// pool, thereby indicating it has been swapped properly.

@@ -49,17 +49,20 @@ func NewPool(base *tls.Config) *Pool {
 	return pool
 }
 
-// ConfigForHost returns the TLS client config for a specific host. Where the
-// host does not have a custom config, the base config is used, as indicated by
-// the second return value being false.
-func (p *Pool) ConfigForHost(host string) (*tls.Config, bool) {
+// ConfigForHostAndPort returns the TLS client config for a specific host and
+// port combination. Where the host does not have a custom config, the base
+// config is used, as indicated by the second return value being false. If a
+// custom config for the host exists, we then look at the port. A host may have
+// custom per-port configs and may also have a global host config. We choose
+// the most specific config based on the port, falling back to the base config
+// if we cannot match.
+func (p *Pool) ConfigForHostAndPort(host, port string) (*tls.Config, bool) {
 	hostConfig, ok := p.hosts.Load().m.Get(host)
 	if !ok {
 		return p.base.Clone(), false
 	}
 
-	// TODO: this is currently very hardcoded!!
-	config := hostConfig.GetConfigForPort("8443")
+	config := hostConfig.GetConfigForPort(port)
 
 	custom := p.base.Clone()
 	custom.ServerName = config.ServerName
