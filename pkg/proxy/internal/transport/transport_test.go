@@ -247,16 +247,13 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 			if tc.wantErr != nil {
 				for host, conf := range tc.input {
 					for port := range conf.Ports {
-						_, isCustom := tr.tls.ConfigForHostAndPort(host, strconv.FormatUint(uint64(port), 10))
-						// The fact a custom TLS config is used here is used as a
-						// proxy for the fact that this TLS config exists in the
-						// pool, thereby indicating it has been swapped properly.
-						if !isCustom {
+						_, source := tr.tls.ConfigForHostAndPort(host, strconv.FormatUint(uint64(port), 10))
+						if source == tls.ConfigSourceBase {
 							t.Errorf(`expected to find [%s] in pool, did not`, host)
 						}
 					}
 					if conf.Default != (tls.Config{}) {
-						if _, isCustom := tr.tls.ConfigForHostAndPort(host, ""); !isCustom {
+						if _, source := tr.tls.ConfigForHostAndPort(host, ""); source == tls.ConfigSourceBase {
 							t.Errorf("expected to find default custom TLS in pool for %+s", host)
 						}
 

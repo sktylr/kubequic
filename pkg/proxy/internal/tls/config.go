@@ -8,6 +8,18 @@ import (
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
+const (
+	// The config is the base config used when no host-specific config exists.
+	ConfigSourceBase ConfigSource = iota
+	// The config is for a specific host, but no port-specific config exists.
+	ConfigSourceHostDefault
+	// The config is for a specific port on a specific host.
+	ConfigSourcePort
+)
+
+// ConfigSource indicates where the config came from.
+type ConfigSource int8
+
 // A Config stores the ServerName (SNI), SubjectAltNames and the CA pool used
 // when connecting to a specific backend. The ServerName is always used as the
 // SNI when connecting to the backend, while at least 1 of the SAN's must match
@@ -37,12 +49,16 @@ type hostConfig struct {
 // GetConfigForPort retrieves the most specific config for the given port. If
 // an exact port matches, its config is returned, otherwise the default config
 // is returned. The returned config may be a zero-value.
-func (c hostConfig) GetConfigForPort(port string) Config {
+func (c hostConfig) GetConfigForPort(port string) (Config, ConfigSource) {
 	conf, exists := c.Ports[port]
 	if !exists {
-		return c.Default
+		source := ConfigSourceHostDefault
+		if c.Default.equal(Config{}) {
+			source = ConfigSourceBase
+		}
+		return c.Default, source
 	}
-	return conf
+	return conf, ConfigSourcePort
 }
 
 // Equal compares two [hostConfig]s for equality by comparing their default and
@@ -50,6 +66,20 @@ func (c hostConfig) GetConfigForPort(port string) Config {
 func (c hostConfig) Equal(other hostConfig) bool {
 	return c.Default.equal(other.Default) &&
 		maps.EqualFunc(c.Ports, other.Ports, Config.equal)
+}
+
+// String returns a human-readable representation of the [ConfigSource].
+func (s ConfigSource) String() string {
+	switch s {
+	case ConfigSourceBase:
+		return "config source: base"
+	case ConfigSourceHostDefault:
+		return "config source: host default"
+	case ConfigSourcePort:
+		return "config source: port"
+	default:
+		return "config source: unknown"
+	}
 }
 
 // Determines whether two configs are equal. This is currently slightly

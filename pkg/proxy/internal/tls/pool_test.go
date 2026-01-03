@@ -17,13 +17,14 @@ func TestConfigForHostAndPort(t *testing.T) {
 		host       string
 		port       string
 		wantSN     string
-		wantCustom bool
+		wantSource ConfigSource
 	}{
 		{
-			name:  "empty hosts should return base",
-			hosts: Configs{},
-			host:  "example.com",
-			port:  "443",
+			name:       "empty hosts should return base",
+			hosts:      Configs{},
+			host:       "example.com",
+			port:       "443",
+			wantSource: ConfigSourceBase,
 		},
 		{
 			name: "multiple hosts but no match should return base",
@@ -31,8 +32,9 @@ func TestConfigForHostAndPort(t *testing.T) {
 				"example.com": {Default: Config{ServerName: "example.com"}},
 				"foo.bar":     {Default: Config{ServerName: "foo.bar"}},
 			},
-			host: "other.example.com",
-			port: "443",
+			host:       "other.example.com",
+			port:       "443",
+			wantSource: ConfigSourceBase,
 		},
 		{
 			name: "valid host should return custom",
@@ -42,7 +44,7 @@ func TestConfigForHostAndPort(t *testing.T) {
 			host:       "example.com",
 			port:       "80",
 			wantSN:     "example.com",
-			wantCustom: true,
+			wantSource: ConfigSourceHostDefault,
 		},
 		{
 			name: "should use specific port when available",
@@ -57,7 +59,20 @@ func TestConfigForHostAndPort(t *testing.T) {
 			host:       "example.com",
 			port:       "80",
 			wantSN:     "80.example.com",
-			wantCustom: true,
+			wantSource: ConfigSourcePort,
+		},
+		{
+			name: "should use base when host has non-matching ports but no default",
+			hosts: Configs{
+				"example.com": {
+					Ports: map[uint16]Config{
+						80: {ServerName: "80.example.com"},
+					},
+				},
+			},
+			host:       "example.com",
+			port:       "443",
+			wantSource: ConfigSourceBase,
 		},
 	}
 
@@ -69,7 +84,7 @@ func TestConfigForHostAndPort(t *testing.T) {
 				t.Fatalf("CompareAndSwapHosts = %+v, did not expect error", err)
 			}
 
-			conf, usedCustom := pool.ConfigForHostAndPort(tc.host, tc.port)
+			conf, source := pool.ConfigForHostAndPort(tc.host, tc.port)
 
 			if conf == nil {
 				t.Fatal("config was nil when it should not be")
@@ -80,8 +95,8 @@ func TestConfigForHostAndPort(t *testing.T) {
 			if conf.ServerName != tc.wantSN {
 				t.Errorf(`ServerName = %s, wanted %s`, conf.ServerName, tc.wantSN)
 			}
-			if usedCustom != tc.wantCustom {
-				t.Errorf(`used custom config = %t, wanted %t`, usedCustom, tc.wantCustom)
+			if source != tc.wantSource {
+				t.Errorf("source = %v, wanted %v", source, tc.wantSource)
 			}
 		})
 	}
