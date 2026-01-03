@@ -45,7 +45,9 @@ func TestConfigForHost(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			base := &tls.Config{}
 			pool := NewPool(base)
-			pool.hosts.Store(&versionedHostMap{m: maps.NewReadonlyMap(tc.hosts), version: 1})
+			if _, err := pool.CompareAndSwapHosts(t.Context(), tc.hosts, 1); err != nil {
+				t.Fatalf("CompareAndSwapHosts = %+v, did not expect error", err)
+			}
 
 			conf, usedCustom := pool.ConfigForHost(tc.host)
 
@@ -100,10 +102,10 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "higher version",
 			initial: &versionedHostMap{
 				version: 3,
-				m: maps.NewReadonlyMap(ConfigForHost{
-					"foo.bar": {ServerName: "foo.bar"},
-					"bar.baz": {ServerName: "bar.baz"},
-					"baz.qux": {SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")},
+				m: maps.NewReadonlyMap(map[string]config{
+					"foo.bar": {Default: Config{ServerName: "foo.bar"}},
+					"bar.baz": {Default: Config{ServerName: "bar.baz"}},
+					"baz.qux": {Default: Config{SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")}},
 				}),
 			},
 			nextHosts: ConfigForHost{
@@ -119,8 +121,8 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "included in changeset when deleted",
 			initial: &versionedHostMap{
 				version: 0,
-				m: maps.NewReadonlyMap(ConfigForHost{
-					"foo.bar": {ServerName: "foo.bar"},
+				m: maps.NewReadonlyMap(map[string]config{
+					"foo.bar": {Default: Config{ServerName: "foo.bar"}},
 				}),
 			},
 			nextHosts:   ConfigForHost{},
@@ -132,7 +134,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "included in changeset when created from empty",
 			initial: &versionedHostMap{
 				version: 0,
-				m:       maps.NewReadonlyMap(ConfigForHost{}),
+				m:       maps.NewReadonlyMap(map[string]config{}),
 			},
 			nextHosts: ConfigForHost{
 				"foo.bar": {ServerName: "foo.bar"},
@@ -145,8 +147,8 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			name: "included in changeset when created from non-empty",
 			initial: &versionedHostMap{
 				version: 0,
-				m: maps.NewReadonlyMap(ConfigForHost{
-					"foo.bar": {ServerName: "foo.bar"},
+				m: maps.NewReadonlyMap(map[string]config{
+					"foo.bar": {Default: Config{ServerName: "foo.bar"}},
 				}),
 			},
 			nextHosts: ConfigForHost{
