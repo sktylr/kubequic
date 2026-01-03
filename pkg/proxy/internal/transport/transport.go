@@ -129,8 +129,8 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 			return t.core
 		}
 	}
-	tls, hasCustom := t.tls.ConfigForHostAndPort(host, port)
-	if !hasCustom {
+	clientTls, source := t.tls.ConfigForHostAndPort(host, port)
+	if source == tls.ConfigSourceBase {
 		return t.core
 	}
 
@@ -142,7 +142,7 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 		return tr
 	}
 
-	tr = &http3.Transport{TLSClientConfig: tls}
+	tr = &http3.Transport{TLSClientConfig: clientTls}
 	t.transports[trKey] = tr
 	return tr
 }

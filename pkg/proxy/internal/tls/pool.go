@@ -31,19 +31,23 @@ func NewPool(base *tls.Config) *Pool {
 }
 
 // ConfigForHostAndPort returns the TLS client config for a specific host and
-// port combination. Where the host does not have a custom config, the base
-// config is used, as indicated by the second return value being false. If a
-// custom config for the host exists, we then look at the port. A host may have
-// custom per-port configs and may also have a global host config. We choose
-// the most specific config based on the port, falling back to the base config
-// if we cannot match.
-func (p *Pool) ConfigForHostAndPort(host, port string) (*tls.Config, bool) {
+// port combination. The source of the config is given as the second return
+// value. Where the host does not have a custom config, the base config is
+// used. If a custom config exists for the host, it is used unless a custom
+// config for the requested port on the given host exists, which takes
+// precedence. In some situations, the host may not have a default config
+// despite having port-specific configs, in which case we fallback to the
+// base config.
+func (p *Pool) ConfigForHostAndPort(host, port string) (*tls.Config, ConfigSource) {
 	hostConfig, ok := p.hosts.Load().m.Get(host)
 	if !ok {
-		return p.base.Clone(), false
+		return p.base.Clone(), ConfigSourceBase
 	}
 
-	config := hostConfig.GetConfigForPort(port)
+	config, source := hostConfig.GetConfigForPort(port)
+	if source == ConfigSourceBase {
+		return p.base.Clone(), source
+	}
 
 	custom := p.base.Clone()
 	custom.ServerName = config.ServerName
@@ -62,7 +66,7 @@ func (p *Pool) ConfigForHostAndPort(host, port string) (*tls.Config, bool) {
 		return err
 	}
 
-	return custom, true
+	return custom, source
 }
 
 // CompareAndSwapHosts atomically performs a wholesale swap of the host map for
