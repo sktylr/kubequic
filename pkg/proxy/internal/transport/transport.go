@@ -32,7 +32,7 @@ type Transport struct {
 	// initialisation time, and either manage their own mutexes in the case of
 	// the TLS pool, or are intended to be immutable.
 	mu         sync.RWMutex
-	transports map[string]CloseableTransport
+	transports map[string]*hostTransport
 
 	// The core transport is one that uses the base TLS config, with no host-
 	// specific behaviour. In practice, it is intended to be used whenever a
@@ -41,13 +41,18 @@ type Transport struct {
 	tls  *tls.Pool
 }
 
+type hostTransport struct {
+	Default CloseableTransport
+	Ports   map[string]CloseableTransport
+}
+
 // NewTransport creates a new [CloseableTransport] with the given
 // [tls.Config].
 func NewTransport(base *stdtls.Config) *Transport {
 	tlsConf := base.Clone()
 	return &Transport{
 		tls:        tls.NewPool(tlsConf),
-		transports: make(map[string]CloseableTransport),
+		transports: make(map[string]*hostTransport),
 		core:       &http3.Transport{TLSClientConfig: tlsConf},
 	}
 }
@@ -69,8 +74,15 @@ func (t *Transport) Close() error {
 	defer t.mu.Unlock()
 
 	for _, tr := range t.transports {
-		if err := tr.Close(); err != nil {
-			return err
+		if tr.Default != nil {
+			if err := tr.Default.Close(); err != nil {
+				return err
+			}
+		}
+		for _, t := range tr.Ports {
+			if err := t.Close(); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -107,28 +119,28 @@ func (t *Transport) UpsertTLSPool(ctx context.Context, pool tls.Configs, version
 // config and does not currently have an entry in the transport cache, we
 // create a new one and insert it.
 func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
-	// We have to store transports under the entire Host:Port key since we may
-	// have port-dependent TLS configs, which would be attached to individual
-	// transports.
-	trKey := req.URL.Host
-	t.mu.RLock()
-	tr, ok := t.transports[trKey]
-	t.mu.RUnlock()
-	if ok {
-		return tr
-	}
-
 	var host, port string
-	if !strings.ContainsRune(trKey, ':') {
-		host, port = trKey, ""
+	if !strings.ContainsRune(req.URL.Host, ':') {
+		host, port = req.URL.Host, ""
 	} else {
 		var err error
-		host, port, err = net.SplitHostPort(trKey)
+		host, port, err = net.SplitHostPort(req.URL.Host)
 		if err != nil {
 			// TODO: might want to propagate this up the chain
 			return t.core
 		}
 	}
+
+	t.mu.RLock()
+	hostTr, ok := t.transports[host]
+	if ok {
+		if tr, ok := hostTr.Ports[port]; ok {
+			t.mu.RUnlock()
+			return tr
+		}
+	}
+	t.mu.RUnlock()
+
 	clientTls, source := t.tls.ConfigForHostAndPort(host, port)
 	if source == tls.ConfigSourceBase {
 		return t.core
@@ -137,12 +149,31 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	if tr, ok := t.transports[trKey]; ok {
-		// A write may have occurred since
-		return tr
+	hostTr, ok = t.transports[host]
+	if !ok {
+		hostTr = &hostTransport{
+			Ports: make(map[string]CloseableTransport),
+		}
+		t.transports[host] = hostTr
 	}
 
-	tr = &http3.Transport{TLSClientConfig: clientTls}
-	t.transports[trKey] = tr
+	switch source {
+	case tls.ConfigSourceHostDefault:
+		if hostTr.Default != nil {
+			return hostTr.Default
+		}
+	case tls.ConfigSourcePort:
+		if tr, ok := hostTr.Ports[port]; ok {
+			return tr
+		}
+	}
+
+	tr := &http3.Transport{TLSClientConfig: clientTls}
+	switch source {
+	case tls.ConfigSourceHostDefault:
+		hostTr.Default = tr
+	case tls.ConfigSourcePort:
+		hostTr.Ports[port] = tr
+	}
 	return tr
 }

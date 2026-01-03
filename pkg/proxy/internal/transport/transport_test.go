@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/quic-go/quic-go/http3"
-
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
@@ -24,6 +22,150 @@ func TestTransport_transportForRequest(t *testing.T) {
 		return p
 	}
 
+	t.Run("transport selection", func(t *testing.T) {
+		type wantCache struct {
+			host       string
+			hasDefault bool
+			ports      []string
+		}
+		tests := []struct {
+			name     string
+			url      string
+			mutate   func(*http.Request)
+			tlsHosts tls.Configs
+			wantCore bool
+			want     wantCache
+		}{
+			{
+				name:     "no custom config returns core transport",
+				url:      "https://example.com",
+				wantCore: true,
+			},
+			{
+				name: "host default config creates default transport",
+				url:  "https://custom.example:443",
+				tlsHosts: tls.Configs{
+					"custom.example": {
+						Default: tls.Config{ServerName: "custom.example"},
+					},
+				},
+				want: wantCache{
+					host:       "custom.example",
+					hasDefault: true,
+				},
+			},
+			{
+				name: "port-specific config creates port transport",
+				url:  "https://custom.example:8443",
+				tlsHosts: tls.Configs{
+					"custom.example": {
+						Ports: map[uint16]tls.Config{
+							8443: {ServerName: "custom.example"},
+						},
+					},
+				},
+				want: wantCache{
+					host:  "custom.example",
+					ports: []string{"8443"},
+				},
+			},
+			{
+				name: "uses core config if no port matches and no default config",
+				url:  "https://custom.example:443",
+				tlsHosts: tls.Configs{
+					"custom.example": {
+						Ports: map[uint16]tls.Config{
+							8443: {ServerName: "custom.example"},
+						},
+					},
+				},
+				wantCore: true,
+			},
+			{
+				name: "request Host header is ignored",
+				url:  "https://custom.example:443",
+				mutate: func(r *http.Request) {
+					r.Host = "other.example"
+				},
+				tlsHosts: tls.Configs{
+					"custom.example": {
+						Default: tls.Config{ServerName: "custom.example"},
+					},
+				},
+				want: wantCache{
+					host:       "custom.example",
+					hasDefault: true,
+				},
+			},
+			{
+				name: "missing port still matches host default",
+				url:  "https://custom.example",
+				tlsHosts: tls.Configs{
+					"custom.example": {
+						Default: tls.Config{ServerName: "custom.example"},
+					},
+				},
+				want: wantCache{
+					host:       "custom.example",
+					hasDefault: true,
+				},
+			},
+			{
+				name: "host default reused for different ports",
+				url:  "https://custom.example:8443",
+				tlsHosts: tls.Configs{
+					"custom.example": {
+						Default: tls.Config{ServerName: "custom.example"},
+					},
+				},
+				want: wantCache{
+					host:       "custom.example",
+					hasDefault: true,
+				},
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				tr := NewTransport(baseTLS)
+				if tc.tlsHosts != nil {
+					tr.tls = buildPool(baseTLS, tc.tlsHosts)
+				}
+				req, _ := http.NewRequest("GET", tc.url, nil)
+				if tc.mutate != nil {
+					tc.mutate(req)
+				}
+
+				selected := tr.transportForRequest(req)
+
+				if tc.wantCore {
+					if selected != tr.core {
+						t.Fatalf("expected core transport, got %#v", selected)
+					}
+					if len(tr.transports) != 0 {
+						t.Fatalf("expected no cached transports, got %d", len(tr.transports))
+					}
+					return
+				}
+				if selected == tr.core {
+					t.Fatalf("expected custom transport, got core")
+				}
+				hostTr, ok := tr.transports[tc.want.host]
+				if !ok {
+					t.Fatalf("expected cache entry for host %q", tc.want.host)
+				}
+				if tc.want.hasDefault && hostTr.Default == nil {
+					t.Fatalf("expected default transport for host %q", tc.want.host)
+				}
+				for _, port := range tc.want.ports {
+					if hostTr.Ports == nil || hostTr.Ports[port] == nil {
+						t.Fatalf("expected port transport for %s:%s", tc.want.host, port)
+					}
+				}
+			})
+		}
+	})
+
 	t.Run("core transport is returned when no custom config exists", func(t *testing.T) {
 		tr := NewTransport(baseTLS)
 		req, _ := http.NewRequest("GET", "https://example.com", nil)
@@ -35,60 +177,6 @@ func TestTransport_transportForRequest(t *testing.T) {
 		}
 		if len(tr.transports) != 0 {
 			t.Fatalf("expected no cached transports, got %d", len(tr.transports))
-		}
-	})
-
-	t.Run("custom transport created on first request for host", func(t *testing.T) {
-		tests := []struct {
-			name      string
-			mutateReq func(*http.Request)
-			wantKey   string
-		}{
-			{
-				name:      "simple",
-				mutateReq: func(_ *http.Request) {},
-				wantKey:   "custom.example:443",
-			},
-			{
-				name: `observes request URI instead of "Host" header`,
-				mutateReq: func(r *http.Request) {
-					r.Host = "other.host"
-				},
-				wantKey: "custom.example:443",
-			},
-			{
-				name: "handles URI missing port",
-				mutateReq: func(r *http.Request) {
-					r.URL.Host = "custom.example"
-				},
-				wantKey: "custom.example",
-			},
-		}
-
-		for _, tc := range tests {
-			t.Run(tc.name, func(t *testing.T) {
-				tr := NewTransport(baseTLS)
-				tr.tls = buildPool(
-					baseTLS,
-					tls.Configs{
-						"custom.example": {Default: tls.Config{ServerName: "custom.example"}},
-					},
-				)
-				req, _ := http.NewRequest("GET", "https://custom.example:443", nil)
-				tc.mutateReq(req)
-
-				selected := tr.transportForRequest(req)
-
-				if selected == tr.core {
-					t.Fatalf("expected *custom* transport, got core transport")
-				}
-				if len(tr.transports) != 1 {
-					t.Fatalf("expected 1 cached transport, got %d", len(tr.transports))
-				}
-				if _, exists := tr.transports[tc.wantKey]; !exists {
-					t.Fatalf("expected cache entry for %+s", tc.wantKey)
-				}
-			})
 		}
 	})
 
@@ -221,7 +309,7 @@ func TestTransportUpsertTLSPool(t *testing.T) {
 				}
 				tr.mu.Lock()
 				for _, host := range tc.initialHosts {
-					tr.transports[host] = &http3.Transport{}
+					tr.transports[host] = &hostTransport{}
 				}
 				tr.mu.Unlock()
 			}
