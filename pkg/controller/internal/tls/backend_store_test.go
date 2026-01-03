@@ -924,3 +924,60 @@ func TestBackendStoreDeleteService(t *testing.T) {
 		})
 	}
 }
+
+func TestBackendStoreAreAllPortsDefined(t *testing.T) {
+	inputRef := targetRef{Namespace: "ns", Name: "svc", Group: "core", Kind: "Service"}
+	tests := []struct {
+		name  string
+		setup func(s *backendTLSStore)
+		want  bool
+	}{
+		{
+			name:  "empty store",
+			setup: func(s *backendTLSStore) {},
+			want:  false,
+		},
+		{
+			name: "no sections",
+			setup: func(s *backendTLSStore) {
+				s.UpsertServicePorts(inputRef, map[string]uint16{})
+			},
+			want: true,
+		},
+		{
+			name: "sections all have ports",
+			setup: func(s *backendTLSStore) {
+				s.UpsertServicePorts(inputRef, map[string]uint16{
+					"https": 443,
+					"http":  80,
+					"dns":   53,
+				})
+			},
+			want: true,
+		},
+		{
+			name: "1 section without ports",
+			setup: func(s *backendTLSStore) {
+				s.UpsertBackendPolicy("ns", "pol1", BackendTLSPolicy{
+					TargetRefs: sets.NewSimpleSetOf(
+						TargetRef{Namespace: inputRef.Namespace, Name: inputRef.Name, Group: inputRef.Group, Kind: inputRef.Kind, SectionName: "https"},
+					),
+				})
+			},
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newBackendTLSStore()
+			tc.setup(store)
+
+			got := store.AreAllPortsDefined(inputRef)
+
+			if got != tc.want {
+				t.Errorf("AreAllPortsDefined() = %t, wanted %t", got, tc.want)
+			}
+		})
+	}
+}
