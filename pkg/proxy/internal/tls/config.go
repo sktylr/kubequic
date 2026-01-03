@@ -17,7 +17,7 @@ type Config struct {
 	CAPool          *x509.CertPool
 }
 
-type ConfigForHost map[string]Config
+type Configs map[string]Config
 
 type hostConfig struct {
 	Ports   map[string]Config
