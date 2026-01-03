@@ -13,7 +13,7 @@ import (
 func TestConfigForHostAndPort(t *testing.T) {
 	tests := []struct {
 		name       string
-		hosts      ConfigForHost
+		hosts      Configs
 		host       string
 		port       string
 		wantSN     string
@@ -21,13 +21,13 @@ func TestConfigForHostAndPort(t *testing.T) {
 	}{
 		{
 			name:  "empty hosts should return base",
-			hosts: ConfigForHost{},
+			hosts: Configs{},
 			host:  "example.com",
 			port:  "443",
 		},
 		{
 			name: "multiple hosts but no match should return base",
-			hosts: ConfigForHost{
+			hosts: Configs{
 				"example.com:80": {ServerName: "example.com"},
 			},
 			host: "example.com",
@@ -35,7 +35,7 @@ func TestConfigForHostAndPort(t *testing.T) {
 		},
 		{
 			name: "valid host should return custom",
-			hosts: ConfigForHost{
+			hosts: Configs{
 				"example.com": {ServerName: "example.com"},
 			},
 			host:       "example.com",
@@ -76,7 +76,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 		name        string
 		initial     *versionedHostMap
 		nextVersion uint64
-		nextHosts   ConfigForHost
+		nextHosts   Configs
 		ctx         func(context.Context) context.Context
 		wantErr     error
 		wantVersion uint64
@@ -112,7 +112,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 					"baz.qux": {Default: Config{SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")}},
 				}),
 			},
-			nextHosts: ConfigForHost{
+			nextHosts: Configs{
 				"foo.bar": {ServerName: "foo.bar.baz"},
 				"bar.baz": {ServerName: "bar.baz"},
 				"baz.qux": {SubjectAltNames: sets.NewSimpleSetOf("baz.qux", "baz.qux.local")},
@@ -129,7 +129,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 					"foo.bar": {Default: Config{ServerName: "foo.bar"}},
 				}),
 			},
-			nextHosts:   ConfigForHost{},
+			nextHosts:   Configs{},
 			nextVersion: 1,
 			wantVersion: 1,
 			wantChanged: sets.NewSimpleSetOf("foo.bar"),
@@ -140,7 +140,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 				version: 0,
 				m:       maps.NewReadonlyMap(map[string]hostConfig{}),
 			},
-			nextHosts: ConfigForHost{
+			nextHosts: Configs{
 				"foo.bar": {ServerName: "foo.bar"},
 			},
 			nextVersion: 1,
@@ -155,7 +155,7 @@ func TestPoolCompareAndSwap(t *testing.T) {
 					"foo.bar": {Default: Config{ServerName: "foo.bar"}},
 				}),
 			},
-			nextHosts: ConfigForHost{
+			nextHosts: Configs{
 				"foo.bar": {ServerName: "foo.bar"},
 				"bar.baz": {ServerName: "bar.baz"},
 			},
