@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	stdmaps "maps"
 	"sync/atomic"
 
 	"github.com/sktylr/kubequic/internal/maps"
@@ -27,7 +28,7 @@ type Config struct {
 type ConfigForHost map[string]Config
 
 type versionedHostMap struct {
-	m       *maps.ReadonlyMap[string, Config]
+	m       *maps.ReadonlyMap[string, config]
 	version uint64
 }
 
@@ -37,9 +38,14 @@ type Pool struct {
 	hosts atomic.Pointer[versionedHostMap]
 }
 
+type config struct {
+	ConfigForPort map[string]Config
+	Default       Config
+}
+
 func NewPool(base *tls.Config) *Pool {
 	pool := &Pool{base: base}
-	pool.hosts.Store(&versionedHostMap{version: 0, m: maps.NewReadonlyMap(make(ConfigForHost))})
+	pool.hosts.Store(&versionedHostMap{version: 0, m: maps.NewReadonlyMap(make(map[string]config))})
 	return pool
 }
 
@@ -47,10 +53,13 @@ func NewPool(base *tls.Config) *Pool {
 // host does not have a custom config, the base config is used, as indicated by
 // the second return value being false.
 func (p *Pool) ConfigForHost(host string) (*tls.Config, bool) {
-	config, ok := p.hosts.Load().m.Get(host)
+	hostConfig, ok := p.hosts.Load().m.Get(host)
 	if !ok {
 		return p.base.Clone(), false
 	}
+
+	// TODO: this is currently very hardcoded!!
+	config := hostConfig.GetConfigForPort("8443")
 
 	custom := p.base.Clone()
 	custom.ServerName = config.ServerName
@@ -80,8 +89,16 @@ func (p *Pool) ConfigForHost(host string) (*tls.Config, bool) {
 // [ErrVersionAlreadyApplied] will be returned. The return value is a
 // [sets.Set] of the hosts whose TLS config was actually updated.
 func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw ConfigForHost, version uint64) (sets.Set[string], error) {
+	perPortConf := make(map[string]config, len(raw))
+	for host, conf := range raw {
+		perPortConf[host] = config{
+			// TODO: we currently don't actually store the port-specific information
+			ConfigForPort: make(map[string]Config),
+			Default:       conf,
+		}
+	}
 	next := &versionedHostMap{
-		m:       maps.NewReadonlyMap(raw),
+		m:       maps.NewReadonlyMap(perPortConf),
 		version: version,
 	}
 	var changed sets.Set[string]
@@ -101,14 +118,14 @@ func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw ConfigForHost, versi
 			changed = sets.NewSimpleSet[string]()
 			curr = old
 			seenHosts := sets.NewSimpleSet[string]()
-			curr.m.ForEach(func(host string, conf Config) {
+			curr.m.ForEach(func(host string, conf config) {
 				seenHosts.Add(host)
 				newConf, exists := next.m.Get(host)
-				if !exists || !newConf.equal(conf) {
+				if !exists || !newConf.Equal(conf) {
 					changed.Add(host)
 				}
 			})
-			next.m.ForEach(func(host string, conf Config) {
+			next.m.ForEach(func(host string, conf config) {
 				if seenHosts.Contains(host) {
 					return
 				}
@@ -120,6 +137,19 @@ func (p *Pool) CompareAndSwapHosts(ctx context.Context, raw ConfigForHost, versi
 			return changed, nil
 		}
 	}
+}
+
+func (c config) GetConfigForPort(port string) Config {
+	conf, exists := c.ConfigForPort[port]
+	if !exists {
+		return c.Default
+	}
+	return conf
+}
+
+func (c config) Equal(other config) bool {
+	return c.Default.equal(other.Default) &&
+		stdmaps.EqualFunc(c.ConfigForPort, other.ConfigForPort, Config.equal)
 }
 
 // Determines whether two configs are equal. This is currently slightly
