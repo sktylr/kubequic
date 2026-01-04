@@ -8,7 +8,7 @@ import (
 )
 
 // CACertificateRef stores metadata about the source of a CA certificate
-type CACertificateRef targetRef
+type CACertificateRef = targetRef
 
 // A TargetRef is a reference to a backend TLS target, typically a service.
 type TargetRef struct {
@@ -75,6 +75,17 @@ type targetRef struct {
 	Name      string
 	Kind      string
 	Group     string
+}
+
+// normalise ensures that [targetRef.Group] is always non-empty. In Kubernetes,
+// an empty group is synonymous with a "core" group. However for equality
+// checks and hashing for map keys, we need to explicitly normalise this so
+// that two otherwise identical [targetRef]s are deemed to be equal if they
+// both have "core" group.
+func (t targetRef) normalise() {
+	if t.Group == "" {
+		t.Group = "core"
+	}
 }
 
 // policyHasGreaterPrecedence determines whether the first policy ("a") has

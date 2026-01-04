@@ -335,7 +335,9 @@ func (m *backendManager) fetchMissingCertificate(certRef CACertificateRef) ([]by
 func (m *backendManager) fetchMissingServices(ns, name string, tls BackendTLSPolicy) {
 	refs := sets.NewSimpleSet[targetRef]()
 	tls.TargetRefs.ForEach(func(tr TargetRef) {
-		refs.Add(targetRef{Namespace: tr.Namespace, Name: tr.Name, Kind: tr.Kind, Group: tr.Group})
+		ref := targetRef{Namespace: tr.Namespace, Name: tr.Name, Kind: tr.Kind, Group: tr.Group}
+		ref.normalise()
+		refs.Add(ref)
 	})
 
 	refs.ForEach(func(ref targetRef) {
