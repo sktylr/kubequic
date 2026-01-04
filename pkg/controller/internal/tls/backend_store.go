@@ -40,6 +40,15 @@ func newBackendTLSStore() *backendTLSStore {
 // given namespace and string, returning true if the contents did not exist or
 // were different.
 func (s *backendTLSStore) UpsertBackendPolicy(ns, name string, tls BackendTLSPolicy) bool {
+	certs := sets.NewSimpleSet[CACertificateRef]()
+	if tls.CACertificates != nil && !tls.UseSystemCertificates {
+		tls.CACertificates.ForEach(func(cr CACertificateRef) {
+			cr.normalise()
+			certs.Add(cr)
+		})
+	}
+	tls.CACertificates = certs
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -79,6 +88,7 @@ func (s *backendTLSStore) IsWatchedCertificateRef(ref CACertificateRef) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	ref.normalise()
 	_, exists := s.certs[ref]
 	return exists
 }
@@ -91,6 +101,7 @@ func (s *backendTLSStore) UpsertCertificate(ref CACertificateRef, raw []byte) bo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	ref.normalise()
 	changed := true
 	cert, exists := s.certs[ref]
 	if !exists {
@@ -277,6 +288,7 @@ func (s *backendTLSStore) associateServicesWithPolicies(policy namespacedName, r
 			Kind:      ref.Kind,
 			Group:     ref.Group,
 		}
+		key.normalise()
 		srv, exists := s.services[key]
 		if !exists {
 			srv = service{
@@ -315,6 +327,7 @@ func (s *backendTLSStore) deleteReferencedServices(policy namespacedName, refs s
 			Kind:      ref.Kind,
 			Group:     ref.Group,
 		}
+		key.normalise()
 		srv, exists := s.services[key]
 		if !exists {
 			return
