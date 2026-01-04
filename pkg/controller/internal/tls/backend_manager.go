@@ -23,6 +23,7 @@ var (
 	errUnsupportedTargetRefKind   = errors.New(`controller/tls: unsupported target ref "Kind"`)
 	errMissingCACertKey           = errors.New(`controller/tls: missing required key "ca.crt"`)
 	errFailedToFetchCertificate   = errors.New("controller/tls: failed to fetch certificate")
+	errUnassignedPort             = errors.New("controller/tls: section has unassigned port")
 )
 
 // An Adapter is used whenever an update in the store causes a change that an
@@ -190,6 +191,21 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 
 		if policy != nil {
 			srvTLS.Default = policyToRequest(*policy, ctx)
+		}
+
+		srvTLS.Ports = make(map[uint16]client.DefaultBackendTLS, len(service.Sections))
+		for sn, sec := range service.Sections {
+			if sec.Port == 0 {
+				m.log.Error(errUnassignedPort, "Section has unassigned port, not attaching to policy", "ref", ref, "sectionName", sn)
+				continue
+			}
+			policy := m.findHighestPriorityPolicy(sec.Policies, clone.policies)
+			if policy == nil {
+				// TODO: could log here!
+				continue
+			}
+
+			srvTLS.Ports[sec.Port] = policyToRequest(*policy, ctx)
 		}
 
 		services = append(services, srvTLS)
