@@ -1436,6 +1436,164 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "port-specific configs, no default",
+			setup: func(m *backendManager) {
+				ca := CACertificateRef{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}
+				m.UpsertBackendPolicy("default", "pol1", BackendTLSPolicy{
+					TargetRefs: sets.NewSimpleSetOf(TargetRef{
+						Namespace: "default", Name: "svc1", Group: "core", Kind: "Service", SectionName: "https",
+					}),
+					CACertificates:  sets.NewSimpleSetOf(ca),
+					Hostname:        "443.svc1.default",
+					SubjectAltNames: sets.NewSimpleSet[string](),
+				})
+				m.UpsertBackendPolicy("default", "pol2", BackendTLSPolicy{
+					TargetRefs: sets.NewSimpleSetOf(TargetRef{
+						Namespace: "default", Name: "svc1", Group: "core", Kind: "Service", SectionName: "proxy",
+					}),
+					CACertificates:  sets.NewSimpleSetOf(ca),
+					Hostname:        "8443.svc1.default",
+					SubjectAltNames: sets.NewSimpleSet[string](),
+				})
+				m.UpsertCertificate(ca, testdata.CACertificatePEM)
+				m.UpsertServicePorts("default", "svc1", map[string]uint16{
+					"https": 443,
+					"proxy": 8443,
+				})
+			},
+			want: client.UpsertTLSPoolRequest{
+				Version:      4,
+				Certificates: []client.BackendTLSCertificate{testdata.CACertificateBase64},
+				Services: []client.ServiceTLS{
+					{
+						Name:      "svc1",
+						Namespace: "default",
+						Ports: map[uint16]client.DefaultBackendTLS{
+							443: {
+								ServerName:   "443.svc1.default",
+								Certificates: []uint{0},
+							},
+							8443: {
+								ServerName:   "8443.svc1.default",
+								Certificates: []uint{0},
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "port-specific configs with default on same policy",
+			setup: func(m *backendManager) {
+				ca := CACertificateRef{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}
+				m.UpsertBackendPolicy("default", "pol1", BackendTLSPolicy{
+					TargetRefs: sets.NewSimpleSetOf(
+						TargetRef{Namespace: "default", Name: "svc1", Group: "core", Kind: "Service", SectionName: "https"},
+						TargetRef{Namespace: "default", Name: "svc1", Group: "core", Kind: "Service", SectionName: ""},
+					),
+					CACertificates:  sets.NewSimpleSetOf(ca),
+					Hostname:        "svc1.default",
+					SubjectAltNames: sets.NewSimpleSet[string](),
+				})
+				m.UpsertBackendPolicy("default", "pol2", BackendTLSPolicy{
+					TargetRefs: sets.NewSimpleSetOf(TargetRef{
+						Namespace: "default", Name: "svc1", Group: "core", Kind: "Service", SectionName: "proxy",
+					}),
+					CACertificates:  sets.NewSimpleSetOf(ca),
+					Hostname:        "8443.svc1.default",
+					SubjectAltNames: sets.NewSimpleSet[string](),
+				})
+				m.UpsertCertificate(ca, testdata.CACertificatePEM)
+				m.UpsertServicePorts("default", "svc1", map[string]uint16{
+					"https": 443,
+					"proxy": 8443,
+				})
+			},
+			want: client.UpsertTLSPoolRequest{
+				Version:      4,
+				Certificates: []client.BackendTLSCertificate{testdata.CACertificateBase64},
+				Services: []client.ServiceTLS{
+					{
+						Name:      "svc1",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							ServerName:   "svc1.default",
+							Certificates: []uint{0},
+						},
+						Ports: map[uint16]client.DefaultBackendTLS{
+							443: {
+								ServerName:   "svc1.default",
+								Certificates: []uint{0},
+							},
+							8443: {
+								ServerName:   "8443.svc1.default",
+								Certificates: []uint{0},
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "port-specific configs with default on separate policy",
+			setup: func(m *backendManager) {
+				ca := CACertificateRef{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}
+				m.UpsertBackendPolicy("default", "pol1", BackendTLSPolicy{
+					TargetRefs: sets.NewSimpleSetOf(TargetRef{
+						Namespace: "default", Name: "svc1", Group: "core", Kind: "Service", SectionName: "https",
+					}),
+					CACertificates:  sets.NewSimpleSetOf(ca),
+					Hostname:        "443.svc1.default",
+					SubjectAltNames: sets.NewSimpleSet[string](),
+				})
+				m.UpsertBackendPolicy("default", "pol2", BackendTLSPolicy{
+					TargetRefs: sets.NewSimpleSetOf(TargetRef{
+						Namespace: "default", Name: "svc1", Group: "core", Kind: "Service", SectionName: "proxy",
+					}),
+					CACertificates:  sets.NewSimpleSetOf(ca),
+					Hostname:        "8443.svc1.default",
+					SubjectAltNames: sets.NewSimpleSet[string](),
+				})
+				m.UpsertBackendPolicy("default", "pol3", BackendTLSPolicy{
+					TargetRefs: sets.NewSimpleSetOf(TargetRef{
+						Namespace: "default", Name: "svc1", Group: "core", Kind: "Service", SectionName: "",
+					}),
+					CACertificates:  sets.NewSimpleSetOf(ca),
+					Hostname:        "svc1.default",
+					SubjectAltNames: sets.NewSimpleSet[string](),
+				})
+				m.UpsertCertificate(ca, testdata.CACertificatePEM)
+				m.UpsertServicePorts("default", "svc1", map[string]uint16{
+					"https": 443,
+					"proxy": 8443,
+				})
+			},
+			want: client.UpsertTLSPoolRequest{
+				Version:      5,
+				Certificates: []client.BackendTLSCertificate{testdata.CACertificateBase64},
+				Services: []client.ServiceTLS{
+					{
+						Name:      "svc1",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							ServerName:   "svc1.default",
+							Certificates: []uint{0},
+						},
+						Ports: map[uint16]client.DefaultBackendTLS{
+							443: {
+								ServerName:   "443.svc1.default",
+								Certificates: []uint{0},
+							},
+							8443: {
+								ServerName:   "8443.svc1.default",
+								Certificates: []uint{0},
+							},
+						},
+					},
+				},
+			},
+		},
 	}
 
 	for _, tc := range tests {
