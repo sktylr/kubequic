@@ -14,6 +14,7 @@ import (
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/sktylr/kubequic/internal/client"
+	"github.com/sktylr/kubequic/internal/maps"
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
@@ -81,6 +82,14 @@ type backendManager struct {
 	store   *backendTLSStore
 	adapter Adapter
 	version atomic.Uint64
+}
+
+// requestBuildingContext stores contextual information about the request
+// building process in [backendManager.SnapshotToRequest].
+type requestBuildingContext struct {
+	CertsToIndex map[CACertificateRef]uint
+	Certs        []client.BackendTLSCertificate
+	Clone        *readonlyBackendTLSStore
 }
 
 // NewBackendTLSManager instantiates a new [BackendManager].
@@ -165,68 +174,59 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 	version := m.version.Load()
 	clone := m.store.ReadonlyClone()
 
-	certsToIndex := make(map[CACertificateRef]uint, clone.certs.Size())
-	certs := make([]client.BackendTLSCertificate, 0, clone.certs.Size())
-	backends := make([]client.BackendTLS, 0, clone.services.Size())
+	ctx := &requestBuildingContext{
+		CertsToIndex: make(map[CACertificateRef]uint, clone.certs.Size()),
+		Certs:        make([]client.BackendTLSCertificate, 0, clone.certs.Size()),
+		Clone:        &clone,
+	}
+	services := make([]client.ServiceTLS, 0, clone.services.Size())
 	// TODO: this is currently massively dependent on the request shape and for now we only have at most 1 section per service anyway, so this only looks at the base policies.
 	clone.services.ForEach(func(ref targetRef, service service) {
-		var policy BackendTLSPolicy
-		if service.BasePolicies.Size() == 0 {
-			// TODO: determine what to do here
-			return
-		} else if service.BasePolicies.Size() == 1 {
-			tlsPol, exists := clone.policies.Get(service.BasePolicies.ToSlice()[0])
-			if !exists {
-				// TODO: will probs want to mark as invalid here
-				return
-			}
-			policy = tlsPol
-		} else {
-			var currentName namespacedName
-			service.BasePolicies.ForEach(func(policyName namespacedName) {
-				tlsPol, exists := clone.policies.Get(policyName)
-				if !exists {
-					return
-				}
-				if policy == (BackendTLSPolicy{}) ||
-					policyHasGreaterPrecedence(policyName.Name, tlsPol, currentName.Name, policy) {
-					policy = tlsPol
-					currentName = policyName
-				}
-			})
-		}
-
-		backend := client.BackendTLS{
+		policy := m.findHighestPriorityPolicy(service.BasePolicies, clone.policies)
+		srvTLS := client.ServiceTLS{
 			Name:      ref.Name,
 			Namespace: ref.Namespace,
-			// TODO: this is currently hardcoded!
-			Port:            8443,
-			ServerName:      policy.Hostname,
-			SubjectAltNames: policy.SubjectAltNames.ToSlice(),
 		}
-		if policy.UseSystemCertificates {
-			backend.UseSystemCertificates = true
-		} else {
-			backend.Certificates = make([]uint, 0, policy.CACertificates.Size())
-			policy.CACertificates.ForEach(func(certRef CACertificateRef) {
-				cert, exists := clone.certs.Get(certRef)
-				if !exists {
-					// TODO: we will want to mark this as invalid in the future
-					return
-				}
-				index, ok := certsToIndex[certRef]
-				if !ok {
-					index = uint(len(certs))
-					certsToIndex[certRef] = index
-					certs = append(certs, cert.raw)
-				}
-				backend.Certificates = append(backend.Certificates, index)
-			})
+
+		if policy != nil {
+			srvTLS.Default = policyToRequest(*policy, ctx)
 		}
-		backends = append(backends, backend)
+
+		services = append(services, srvTLS)
 	})
 
-	return client.UpsertTLSPoolRequest{Version: version, Backends: backends, Certificates: certs}
+	return client.UpsertTLSPoolRequest{Version: version, Services: services, Certificates: ctx.Certs}
+}
+
+// findHighestPriority finds the [BackendTLSPolicy] that has the highest
+// priority from the given service's policies.
+func (m *backendManager) findHighestPriorityPolicy(servicePols sets.Set[namespacedName], policies *maps.ReadonlyMap[namespacedName, BackendTLSPolicy]) *BackendTLSPolicy {
+	if servicePols.Size() == 0 {
+		// TODO: log!
+		return nil
+	} else if servicePols.Size() == 1 {
+		tlsPol, exists := policies.Get(servicePols.ToSlice()[0])
+		if !exists {
+			// TODO: will probs want to mark as invalid here
+			return nil
+		}
+		return &tlsPol
+	} else {
+		var currentName namespacedName
+		var policy BackendTLSPolicy
+		servicePols.ForEach(func(policyName namespacedName) {
+			tlsPol, exists := policies.Get(policyName)
+			if !exists {
+				return
+			}
+			if policy == (BackendTLSPolicy{}) ||
+				policyHasGreaterPrecedence(policyName.Name, tlsPol, currentName.Name, policy) {
+				policy = tlsPol
+				currentName = policyName
+			}
+		})
+		return &policy
+	}
 }
 
 // onBackendChange atomically increments the current version and calls the
@@ -372,4 +372,37 @@ func (m *backendManager) fetchMissingServices(ns, name string, tls BackendTLSPol
 
 		m.store.UpsertServicePorts(ref, ports)
 	})
+}
+
+// policyToRequest converts a [BackendTLSPolicy] into a
+// [client.DefaultBackendTLS] so that it can be used in a
+// [client.UpsertTLSPoolRequest] when pushing the latest TLS state to the data
+// plane.
+func policyToRequest(policy BackendTLSPolicy, ctx *requestBuildingContext) client.DefaultBackendTLS {
+	backend := client.DefaultBackendTLS{
+		ServerName:      policy.Hostname,
+		SubjectAltNames: policy.SubjectAltNames.ToSlice(),
+	}
+
+	if policy.UseSystemCertificates {
+		backend.UseSystemCertificates = true
+	} else {
+		backend.Certificates = make([]uint, 0, policy.CACertificates.Size())
+		policy.CACertificates.ForEach(func(certRef CACertificateRef) {
+			cert, exists := ctx.Clone.certs.Get(certRef)
+			if !exists {
+				// TODO: we will want to mark this as invalid in the future
+				return
+			}
+			index, ok := ctx.CertsToIndex[certRef]
+			if !ok {
+				index = uint(len(ctx.Certs))
+				ctx.CertsToIndex[certRef] = index
+				ctx.Certs = append(ctx.Certs, cert.raw)
+			}
+			backend.Certificates = append(backend.Certificates, index)
+		})
+	}
+
+	return backend
 }

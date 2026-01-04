@@ -1216,15 +1216,16 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 102,
-				Backends: []client.BackendTLS{
+				Services: []client.ServiceTLS{
 					{
-						Name:                  "svc1",
-						Namespace:             "default",
-						Port:                  8443,
-						Certificates:          []uint{0},
-						UseSystemCertificates: false,
-						ServerName:            "svc1.default",
-						SubjectAltNames:       []string{"svc1.default", "svc1.default.local"},
+						Name:      "svc1",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							Certificates:          []uint{0},
+							UseSystemCertificates: false,
+							ServerName:            "svc1.default",
+							SubjectAltNames:       []string{"svc1.default", "svc1.default.local"},
+						},
 					},
 				},
 				Certificates: []client.BackendTLSCertificate{testdata.CACertificateBase64},
@@ -1252,24 +1253,26 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 3,
-				Backends: []client.BackendTLS{
+				Services: []client.ServiceTLS{
 					{
-						Name:                  "svc1",
-						Namespace:             "default",
-						Port:                  8443,
-						Certificates:          []uint{0},
-						UseSystemCertificates: false,
-						ServerName:            "svc1.default",
-						SubjectAltNames:       []string{},
+						Name:      "svc1",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							Certificates:          []uint{0},
+							UseSystemCertificates: false,
+							ServerName:            "svc1.default",
+							SubjectAltNames:       []string{},
+						},
 					},
 					{
-						Name:                  "svc2",
-						Namespace:             "default",
-						Port:                  8443,
-						Certificates:          []uint{},
-						UseSystemCertificates: true,
-						ServerName:            "svc2.default",
-						SubjectAltNames:       []string{"svc2.default", "svc2.default.local"},
+						Name:      "svc2",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							Certificates:          []uint{},
+							UseSystemCertificates: true,
+							ServerName:            "svc2.default",
+							SubjectAltNames:       []string{"svc2.default", "svc2.default.local"},
+						},
 					},
 				},
 				Certificates: []client.BackendTLSCertificate{testdata.CACertificateBase64},
@@ -1291,13 +1294,14 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 2,
-				Backends: []client.BackendTLS{
+				Services: []client.ServiceTLS{
 					{
-						Name:         "svc",
-						Namespace:    "default",
-						Port:         8443,
-						ServerName:   "svc.default",
-						Certificates: []uint{0, 1},
+						Name:      "svc",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							ServerName:   "svc.default",
+							Certificates: []uint{0, 1},
+						},
 					},
 				},
 				Certificates: []client.BackendTLSCertificate{testdata.CACertificateBase64, {}},
@@ -1328,15 +1332,16 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 3,
-				Backends: []client.BackendTLS{
+				Services: []client.ServiceTLS{
 					{
-						Name:                  "svc",
-						Namespace:             "default",
-						Port:                  8443,
-						Certificates:          []uint{},
-						UseSystemCertificates: true,
-						ServerName:            "pick.this",
-						SubjectAltNames:       []string{"pick.this"},
+						Name:      "svc",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							Certificates:          []uint{},
+							UseSystemCertificates: true,
+							ServerName:            "pick.this",
+							SubjectAltNames:       []string{"pick.this"},
+						},
 					},
 				},
 			},
@@ -1370,20 +1375,22 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 3,
-				Backends: []client.BackendTLS{
+				Services: []client.ServiceTLS{
 					{
-						Name:                  "svc1",
-						Namespace:             "default",
-						Port:                  8443,
-						ServerName:            "svc1.old",
-						UseSystemCertificates: true,
+						Name:      "svc1",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							ServerName:            "svc1.old",
+							UseSystemCertificates: true,
+						},
 					},
 					{
-						Name:                  "svc2",
-						Namespace:             "default",
-						Port:                  8443,
-						ServerName:            "svc2.only",
-						UseSystemCertificates: true,
+						Name:      "svc2",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							ServerName:            "svc2.only",
+							UseSystemCertificates: true,
+						},
 					},
 				},
 			},
@@ -1409,20 +1416,22 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 			want: client.UpsertTLSPoolRequest{
 				Version:      3,
 				Certificates: []client.BackendTLSCertificate{testdata.CACertificateBase64},
-				Backends: []client.BackendTLS{
+				Services: []client.ServiceTLS{
 					{
-						Name:         "svc1",
-						Namespace:    "default",
-						Port:         8443,
-						ServerName:   "svc1.default",
-						Certificates: []uint{0},
+						Name:      "svc1",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							ServerName:   "svc1.default",
+							Certificates: []uint{0},
+						},
 					},
 					{
-						Name:         "svc2",
-						Namespace:    "default",
-						Port:         8443,
-						ServerName:   "svc2.default",
-						Certificates: []uint{0},
+						Name:      "svc2",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							ServerName:   "svc2.default",
+							Certificates: []uint{0},
+						},
 					},
 				},
 			},
@@ -1440,37 +1449,38 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 			if req.Version != tc.want.Version {
 				t.Errorf("version = %d, wanted %d", req.Version, tc.want.Version)
 			}
-			sortBackendTLS(req.Backends)
-			sortBackendTLS(tc.want.Backends)
+			slices.SortFunc(req.Services, sortServices)
+			slices.SortFunc(tc.want.Services, sortServices)
 			slices.SortFunc(req.Certificates, func(a, b client.BackendTLSCertificate) int { return bytes.Compare(a, b) })
 			slices.SortFunc(tc.want.Certificates, func(a, b client.BackendTLSCertificate) int { return bytes.Compare(a, b) })
-			if !slices.EqualFunc(req.Backends, tc.want.Backends, backendTLSEqual) {
-				t.Fatalf(`backends = %+v, wanted %+v`, req.Backends, tc.want.Backends)
-			}
 			if !slices.EqualFunc(req.Certificates, tc.want.Certificates, func(a, b client.BackendTLSCertificate) bool {
 				return bytes.Equal(a, b)
 			}) {
 				t.Fatalf(`certificates = %v, wanted %v`, req.Certificates, tc.want.Certificates)
 			}
+			if !slices.EqualFunc(req.Services, tc.want.Services, serviceEqual) {
+				t.Fatalf(`services = %+v, wanted %+v`, req.Services, tc.want.Services)
+			}
 		})
 	}
 }
 
-func sortBackendTLS(backends []client.BackendTLS) {
-	slices.SortFunc(backends, func(a, b client.BackendTLS) int {
-		if a.Namespace != b.Namespace {
-			return strings.Compare(a.Namespace, b.Namespace)
-		}
-		return strings.Compare(a.Name, b.Name)
-	})
+func sortServices(a, b client.ServiceTLS) int {
+	if a.Namespace != b.Namespace {
+		return strings.Compare(a.Namespace, b.Namespace)
+	}
+	return strings.Compare(a.Name, b.Name)
 }
 
-func backendTLSEqual(a, b client.BackendTLS) bool {
+func serviceEqual(a, b client.ServiceTLS) bool {
+	backendTLSEqual := func(a, b client.DefaultBackendTLS) bool {
+		return a.UseSystemCertificates == b.UseSystemCertificates &&
+			a.ServerName == b.ServerName &&
+			sets.Equal(sets.NewSimpleSetOf(a.Certificates...), sets.NewSimpleSetOf(b.Certificates...)) &&
+			sets.Equal(sets.NewSimpleSetOf(a.SubjectAltNames...), sets.NewSimpleSetOf(b.SubjectAltNames...))
+	}
 	return a.Name == b.Name &&
 		a.Namespace == b.Namespace &&
-		a.Port == b.Port &&
-		a.UseSystemCertificates == b.UseSystemCertificates &&
-		a.ServerName == b.ServerName &&
-		sets.Equal(sets.NewSimpleSetOf(a.Certificates...), sets.NewSimpleSetOf(b.Certificates...)) &&
-		sets.Equal(sets.NewSimpleSetOf(a.SubjectAltNames...), sets.NewSimpleSetOf(b.SubjectAltNames...))
+		backendTLSEqual(a.Default, b.Default) &&
+		maps.EqualFunc(a.Ports, b.Ports, backendTLSEqual)
 }
