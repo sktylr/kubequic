@@ -73,7 +73,7 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 	return r.tlsRec.UpsertTLSPool(ctx, services, req.Version)
 }
 
-func (r *EventReceiver) backendTLSToConfig(conf client.DefaultBackendTLS, certs []client.BackendTLSCertificate) (tls.Config, error) {
+func (r *EventReceiver) backendTLSToConfig(conf client.BackendTLS, certs []client.BackendTLSCertificate) (tls.Config, error) {
 	tlsConf := tls.Config{
 		ServerName:      conf.ServerName,
 		SubjectAltNames: sets.NewSimpleSetOf(conf.SubjectAltNames...),
@@ -106,10 +106,10 @@ func (r *EventReceiver) backendTLSToConfig(conf client.DefaultBackendTLS, certs 
 	return tlsConf, nil
 }
 
-// isBackendTLSSet determines whether a [client.DefaultBackendTLS] is a zero-
-// value or not. Go by default cannot infer this due to the fact that we store
-// a slice of uint.
-func isBackendTLSSet(conf client.DefaultBackendTLS) bool {
+// isBackendTLSSet determines whether a [client.BackendTLS] is a zero-value or
+// not. Go by default cannot infer this due to the fact that we store a slice
+// of uint.
+func isBackendTLSSet(conf client.BackendTLS) bool {
 	return conf.Certificates != nil ||
 		conf.ServerName != "" ||
 		conf.SubjectAltNames != nil ||

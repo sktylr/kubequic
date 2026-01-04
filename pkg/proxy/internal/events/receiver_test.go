@@ -40,7 +40,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 					{
 						Name:      "svc",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							UseSystemCertificates: true,
 							ServerName:            "example.com",
 							SubjectAltNames:       []string{"example.com"},
@@ -75,7 +75,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 					{
 						Name:      "svc",
 						Namespace: "default",
-						Ports: map[uint16]client.DefaultBackendTLS{
+						Ports: map[uint16]client.BackendTLS{
 							443: {
 								UseSystemCertificates: true,
 								ServerName:            "example.com",
@@ -110,7 +110,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 			req: client.UpsertTLSPoolRequest{
 				Services: []client.ServiceTLS{
 					{
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							Certificates: []uint{0},
 						},
 					},
@@ -124,7 +124,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 			req: client.UpsertTLSPoolRequest{
 				Services: []client.ServiceTLS{
 					{
-						Ports: map[uint16]client.DefaultBackendTLS{
+						Ports: map[uint16]client.BackendTLS{
 							443: {
 								Certificates: []uint{0},
 							},
@@ -140,7 +140,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 			req: client.UpsertTLSPoolRequest{
 				Services: []client.ServiceTLS{
 					{
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							Certificates: []uint{0},
 						},
 					},
@@ -154,7 +154,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 			req: client.UpsertTLSPoolRequest{
 				Services: []client.ServiceTLS{
 					{
-						Ports: map[uint16]client.DefaultBackendTLS{
+						Ports: map[uint16]client.BackendTLS{
 							443: {
 								Certificates: []uint{0},
 							},
@@ -172,7 +172,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 					{
 						Name:      "svc",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							Certificates: []uint{0},
 						},
 					},
@@ -201,11 +201,11 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 					{
 						Name:      "svc",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							Certificates: []uint{2},
 							ServerName:   "svc.default",
 						},
-						Ports: map[uint16]client.DefaultBackendTLS{
+						Ports: map[uint16]client.BackendTLS{
 							443: {
 								Certificates: []uint{0},
 								ServerName:   "443.svc.default",

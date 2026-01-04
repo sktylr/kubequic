@@ -1198,7 +1198,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 		{
 			name:  "empty store",
 			setup: func(m *backendManager) {},
-			want:  client.UpsertTLSPoolRequest{Version: 0, Backends: []client.BackendTLS{}},
+			want:  client.UpsertTLSPoolRequest{Version: 0},
 		},
 		{
 			name: "simple single server",
@@ -1220,7 +1220,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc1",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							Certificates:          []uint{0},
 							UseSystemCertificates: false,
 							ServerName:            "svc1.default",
@@ -1257,7 +1257,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc1",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							Certificates:          []uint{0},
 							UseSystemCertificates: false,
 							ServerName:            "svc1.default",
@@ -1267,7 +1267,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc2",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							Certificates:          []uint{},
 							UseSystemCertificates: true,
 							ServerName:            "svc2.default",
@@ -1298,7 +1298,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							ServerName:   "svc.default",
 							Certificates: []uint{0, 1},
 						},
@@ -1336,7 +1336,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							Certificates:          []uint{},
 							UseSystemCertificates: true,
 							ServerName:            "pick.this",
@@ -1379,7 +1379,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc1",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							ServerName:            "svc1.old",
 							UseSystemCertificates: true,
 						},
@@ -1387,7 +1387,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc2",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							ServerName:            "svc2.only",
 							UseSystemCertificates: true,
 						},
@@ -1420,7 +1420,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc1",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							ServerName:   "svc1.default",
 							Certificates: []uint{0},
 						},
@@ -1428,7 +1428,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc2",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							ServerName:   "svc2.default",
 							Certificates: []uint{0},
 						},
@@ -1469,7 +1469,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc1",
 						Namespace: "default",
-						Ports: map[uint16]client.DefaultBackendTLS{
+						Ports: map[uint16]client.BackendTLS{
 							443: {
 								ServerName:   "443.svc1.default",
 								Certificates: []uint{0},
@@ -1517,11 +1517,11 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc1",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							ServerName:   "svc1.default",
 							Certificates: []uint{0},
 						},
-						Ports: map[uint16]client.DefaultBackendTLS{
+						Ports: map[uint16]client.BackendTLS{
 							443: {
 								ServerName:   "svc1.default",
 								Certificates: []uint{0},
@@ -1576,11 +1576,11 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					{
 						Name:      "svc1",
 						Namespace: "default",
-						Default: client.DefaultBackendTLS{
+						Default: client.BackendTLS{
 							ServerName:   "svc1.default",
 							Certificates: []uint{0},
 						},
-						Ports: map[uint16]client.DefaultBackendTLS{
+						Ports: map[uint16]client.BackendTLS{
 							443: {
 								ServerName:   "443.svc1.default",
 								Certificates: []uint{0},
@@ -1631,7 +1631,7 @@ func sortServices(a, b client.ServiceTLS) int {
 }
 
 func serviceEqual(a, b client.ServiceTLS) bool {
-	backendTLSEqual := func(a, b client.DefaultBackendTLS) bool {
+	backendTLSEqual := func(a, b client.BackendTLS) bool {
 		return a.UseSystemCertificates == b.UseSystemCertificates &&
 			a.ServerName == b.ServerName &&
 			sets.Equal(sets.NewSimpleSetOf(a.Certificates...), sets.NewSimpleSetOf(b.Certificates...)) &&

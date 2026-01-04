@@ -193,7 +193,7 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 			srvTLS.Default = policyToRequest(*policy, ctx)
 		}
 
-		srvTLS.Ports = make(map[uint16]client.DefaultBackendTLS, len(service.Sections))
+		srvTLS.Ports = make(map[uint16]client.BackendTLS, len(service.Sections))
 		for sn, sec := range service.Sections {
 			if sec.Port == 0 {
 				m.log.Error(errUnassignedPort, "Section has unassigned port, not attaching to policy", "ref", ref, "sectionName", sn)
@@ -390,12 +390,11 @@ func (m *backendManager) fetchMissingServices(ns, name string, tls BackendTLSPol
 	})
 }
 
-// policyToRequest converts a [BackendTLSPolicy] into a
-// [client.DefaultBackendTLS] so that it can be used in a
-// [client.UpsertTLSPoolRequest] when pushing the latest TLS state to the data
-// plane.
-func policyToRequest(policy BackendTLSPolicy, ctx *requestBuildingContext) client.DefaultBackendTLS {
-	backend := client.DefaultBackendTLS{
+// policyToRequest converts a [BackendTLSPolicy] into a [client.BackendTLS] so
+// that it can be used in a [client.UpsertTLSPoolRequest] when pushing the
+// latest TLS state to the data plane.
+func policyToRequest(policy BackendTLSPolicy, ctx *requestBuildingContext) client.BackendTLS {
+	backend := client.BackendTLS{
 		ServerName:      policy.Hostname,
 		SubjectAltNames: policy.SubjectAltNames.ToSlice(),
 	}

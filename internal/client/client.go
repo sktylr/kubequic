@@ -16,7 +16,6 @@ type Client interface {
 
 type UpsertTLSPoolRequest struct {
 	Services     []ServiceTLS            `json:"services"`
-	Backends     []BackendTLS            `json:"backends"`
 	Version      uint64                  `json:"version"`
 	Certificates []BackendTLSCertificate `json:"certificates"`
 }
@@ -25,8 +24,7 @@ type UpsertTLSPoolResponse struct {
 	Success bool `json:"success"`
 }
 
-// TODO: rename to BackendTLS
-type DefaultBackendTLS struct {
+type BackendTLS struct {
 	// Certificates represents the index of the certificate object within
 	// [UpsertTLSPoolRequest.Certificates]
 	Certificates          []uint   `json:"certificates"`
@@ -36,22 +34,10 @@ type DefaultBackendTLS struct {
 }
 
 type ServiceTLS struct {
-	Name      string                       `json:"name"`
-	Namespace string                       `json:"namespace"`
-	Default   DefaultBackendTLS            `json:"default"`
-	Ports     map[uint16]DefaultBackendTLS `json:"ports"`
-}
-
-type BackendTLS struct {
-	Name      string `json:"name"`
-	Namespace string `json:"namespace"`
-	Port      uint16 `json:"port"`
-	// Certificates represents the index of the certificate object within
-	// [UpsertTLSPoolRequest.Certificates]
-	Certificates          []uint   `json:"certificates"`
-	UseSystemCertificates bool     `json:"use_system_certificates"`
-	ServerName            string   `json:"server_name"`
-	SubjectAltNames       []string `json:"subject_alt_names"`
+	Name      string                `json:"name"`
+	Namespace string                `json:"namespace"`
+	Default   BackendTLS            `json:"default"`
+	Ports     map[uint16]BackendTLS `json:"ports"`
 }
 
 type BackendTLSCertificate []byte
