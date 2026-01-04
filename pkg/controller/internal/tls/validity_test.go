@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"testing"
 	"time"
@@ -38,39 +39,39 @@ func TestValidateCACertificate(t *testing.T) {
 	nonCA := makeTestCert(false, now.Add(-time.Hour), now.Add(time.Hour))
 
 	tests := []struct {
-		name     string
-		raw      []byte
-		expected bool
+		name    string
+		raw     []byte
+		wantErr error
 	}{
 		{
-			name:     "valid CA certificate",
-			raw:      validCA,
-			expected: true,
+			name:    "valid CA certificate",
+			raw:     validCA,
+			wantErr: nil,
 		},
 		{
-			name:     "expired CA certificate",
-			raw:      expiredCA,
-			expected: false,
+			name:    "expired CA certificate",
+			raw:     expiredCA,
+			wantErr: ErrCACertificateInvalid,
 		},
 		{
-			name:     "not yet valid CA certificate",
-			raw:      notYetCA,
-			expected: false,
+			name:    "not yet valid CA certificate",
+			raw:     notYetCA,
+			wantErr: ErrCACertificateInvalid,
 		},
 		{
-			name:     "non-CA certificate",
-			raw:      nonCA,
-			expected: false,
+			name:    "non-CA certificate",
+			raw:     nonCA,
+			wantErr: ErrCACertificateInvalid,
 		},
 		{
-			name:     "malformed PEM",
-			raw:      []byte("this is not PEM"),
-			expected: false,
+			name:    "malformed PEM",
+			raw:     []byte("this is not PEM"),
+			wantErr: ErrCACertificateInvalid,
 		},
 		{
-			name:     "valid CA certificate with trailing PEM (rest non-empty)",
-			raw:      append(validCA, []byte("-----BEGIN FOO-----\nabc\n-----END FOO-----\n")...),
-			expected: true,
+			name:    "valid CA certificate with trailing PEM (rest non-empty)",
+			raw:     append(validCA, []byte("-----BEGIN FOO-----\nabc\n-----END FOO-----\n")...),
+			wantErr: nil,
 		},
 	}
 
@@ -79,8 +80,9 @@ func TestValidateCACertificate(t *testing.T) {
 			t.Parallel()
 
 			err := ValidateCACertificate(tc.raw)
-			if (err == nil) != tc.expected {
-				t.Fatalf("ValidateCACertificate(...) = %v; want %v", err, tc.expected)
+
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("ValidateCACertificate(...) = %v, wanted %v", err, tc.wantErr)
 			}
 		})
 	}
