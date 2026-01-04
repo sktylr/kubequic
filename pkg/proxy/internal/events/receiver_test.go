@@ -33,17 +33,55 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 		validateHosts func(t *testing.T, hosts tls.Configs)
 	}{
 		{
-			name: "system cert pool success",
+			name: "system cert pool success, default",
 			req: client.UpsertTLSPoolRequest{
 				Version: 1,
-				Backends: []client.BackendTLS{
+				Services: []client.ServiceTLS{
 					{
-						Name:                  "svc",
-						Namespace:             "default",
-						Port:                  443,
-						UseSystemCertificates: true,
-						ServerName:            "example.com",
-						SubjectAltNames:       []string{"example.com"},
+						Name:      "svc",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							UseSystemCertificates: true,
+							ServerName:            "example.com",
+							SubjectAltNames:       []string{"example.com"},
+						},
+					},
+				},
+			},
+			validateHosts: func(t *testing.T, hosts tls.Configs) {
+				hostConf, exists := hosts["svc.default"]
+				if !exists {
+					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
+				}
+				if len(hostConf.Ports) != 0 {
+					t.Errorf("Ports = %+v, wanted empty map", hostConf.Ports)
+				}
+				if hostConf.Default.CAPool == nil {
+					t.Fatal("expected system cert pool on default")
+				}
+				if hostConf.Default.ServerName != "example.com" {
+					t.Errorf("ServerName mismatch on default")
+				}
+				if !hostConf.Default.SubjectAltNames.Contains("example.com") {
+					t.Errorf("missing SAN on default")
+				}
+			},
+		},
+		{
+			name: "system cert pool success, port-specific no default",
+			req: client.UpsertTLSPoolRequest{
+				Version: 1,
+				Services: []client.ServiceTLS{
+					{
+						Name:      "svc",
+						Namespace: "default",
+						Ports: map[uint16]client.DefaultBackendTLS{
+							443: {
+								UseSystemCertificates: true,
+								ServerName:            "example.com",
+								SubjectAltNames:       []string{"example.com"},
+							},
+						},
 					},
 				},
 			},
@@ -68,11 +106,13 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 			},
 		},
 		{
-			name: "invalid custom certificate",
+			name: "invalid custom certificate in default",
 			req: client.UpsertTLSPoolRequest{
-				Backends: []client.BackendTLS{
+				Services: []client.ServiceTLS{
 					{
-						Certificates: []uint{0},
+						Default: client.DefaultBackendTLS{
+							Certificates: []uint{0},
+						},
 					},
 				},
 				Certificates: []client.BackendTLSCertificate{[]byte("not base64")},
@@ -80,11 +120,29 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 			wantErr: ErrInvalidCertificate,
 		},
 		{
-			name: "certificate index out of bounds",
+			name: "invalid custom certificate in ports",
 			req: client.UpsertTLSPoolRequest{
-				Backends: []client.BackendTLS{
+				Services: []client.ServiceTLS{
 					{
-						Certificates: []uint{0},
+						Ports: map[uint16]client.DefaultBackendTLS{
+							443: {
+								Certificates: []uint{0},
+							},
+						},
+					},
+				},
+				Certificates: []client.BackendTLSCertificate{[]byte("not base64")},
+			},
+			wantErr: ErrInvalidCertificate,
+		},
+		{
+			name: "certificate index out of bounds on default",
+			req: client.UpsertTLSPoolRequest{
+				Services: []client.ServiceTLS{
+					{
+						Default: client.DefaultBackendTLS{
+							Certificates: []uint{0},
+						},
 					},
 				},
 				Certificates: []client.BackendTLSCertificate{},
@@ -92,14 +150,31 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 			wantErr: ErrCertificateIndexOutOfBounds,
 		},
 		{
-			name: "custom certificate success",
+			name: "certificate index out of bounds on ports",
 			req: client.UpsertTLSPoolRequest{
-				Backends: []client.BackendTLS{
+				Services: []client.ServiceTLS{
 					{
-						Name:         "svc",
-						Namespace:    "default",
-						Port:         443,
-						Certificates: []uint{0},
+						Ports: map[uint16]client.DefaultBackendTLS{
+							443: {
+								Certificates: []uint{0},
+							},
+						},
+					},
+				},
+				Certificates: []client.BackendTLSCertificate{},
+			},
+			wantErr: ErrCertificateIndexOutOfBounds,
+		},
+		{
+			name: "custom certificate success only default",
+			req: client.UpsertTLSPoolRequest{
+				Services: []client.ServiceTLS{
+					{
+						Name:      "svc",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							Certificates: []uint{0},
+						},
 					},
 				},
 				Certificates: []client.BackendTLSCertificate{
@@ -111,11 +186,10 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 				if !exists {
 					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
 				}
-				cfg, exists := hostConf.Ports[443]
-				if !exists {
-					t.Fatalf(`expected port 443 to be present in %+v`, hostConf.Ports)
+				if len(hostConf.Ports) != 0 {
+					t.Errorf("Ports = %+v, expected empty map", hostConf.Ports)
 				}
-				if cfg.CAPool == nil {
+				if hostConf.Default.CAPool == nil {
 					t.Fatal("expected custom cert pool")
 				}
 			},
@@ -123,27 +197,24 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 		{
 			name: "multiple configs on same host",
 			req: client.UpsertTLSPoolRequest{
-				Backends: []client.BackendTLS{
+				Services: []client.ServiceTLS{
 					{
-						Name:         "svc",
-						Namespace:    "default",
-						Port:         443,
-						Certificates: []uint{0},
-						ServerName:   "443.svc.default",
-					},
-					{
-						Name:         "svc",
-						Namespace:    "default",
-						Port:         8443,
-						Certificates: []uint{0, 1},
-						ServerName:   "8443.svc.default",
-					},
-					{
-						Name:         "svc",
-						Namespace:    "default",
-						Port:         0,
-						Certificates: []uint{2},
-						ServerName:   "svc.default",
+						Name:      "svc",
+						Namespace: "default",
+						Default: client.DefaultBackendTLS{
+							Certificates: []uint{2},
+							ServerName:   "svc.default",
+						},
+						Ports: map[uint16]client.DefaultBackendTLS{
+							443: {
+								Certificates: []uint{0},
+								ServerName:   "443.svc.default",
+							},
+							8443: {
+								Certificates: []uint{0, 1},
+								ServerName:   "8443.svc.default",
+							},
+						},
 					},
 				},
 				Certificates: []client.BackendTLSCertificate{

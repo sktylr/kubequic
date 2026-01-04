@@ -44,48 +44,74 @@ func NewEventReceiver(tlsRec tlsReceiver) *EventReceiver {
 }
 
 func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSPoolRequest) error {
-	hosts := make(tls.Configs, len(req.Backends))
-	totalCerts := uint(len(req.Certificates))
-	for _, backendConf := range req.Backends {
-		tlsConf := tls.Config{}
-		if backendConf.UseSystemCertificates {
-			system, err := r.systemCertPool()
+	services := make(tls.Configs, len(req.Services))
+	for _, svcConf := range req.Services {
+		hc := tls.HostConfig{
+			Ports: make(map[uint16]tls.Config),
+		}
+
+		for port, conf := range svcConf.Ports {
+			tlsConf, err := r.backendTLSToConfig(conf, req.Certificates)
 			if err != nil {
 				return err
 			}
-			tlsConf.CAPool = system
-		} else {
-			tlsConf.CAPool = x509.NewCertPool()
-			for _, certIndex := range backendConf.Certificates {
-				if certIndex >= totalCerts {
-					return fmt.Errorf("%w: index %d in %d", ErrCertificateIndexOutOfBounds, certIndex, totalCerts)
-				}
-				cert := req.Certificates[certIndex]
-				pem, err := cert.Decode()
-				if err != nil {
-					// The certificate is validated on the control plane before
-					// being pushed here. Receiving an error here is therefore
-					// unexpected so we fail fast.
-					return errors.Join(ErrInvalidCertificate, err)
-				}
-				tlsConf.CAPool.AppendCertsFromPEM(pem)
-			}
+			hc.Ports[port] = tlsConf
 		}
-		host := fmt.Sprintf("%s.%s", backendConf.Name, backendConf.Namespace)
-		tlsConf.ServerName = backendConf.ServerName
-		tlsConf.SubjectAltNames = sets.NewSimpleSetOf(backendConf.SubjectAltNames...)
 
-		hostConf, exists := hosts[host]
-		if !exists {
-			hostConf = tls.HostConfig{Ports: make(map[uint16]tls.Config)}
+		if isBackendTLSSet(svcConf.Default) {
+			tlsConf, err := r.backendTLSToConfig(svcConf.Default, req.Certificates)
+			if err != nil {
+				return err
+			}
+			hc.Default = tlsConf
 		}
-		if backendConf.Port == 0 {
-			hostConf.Default = tlsConf
-		} else {
-			hostConf.Ports[backendConf.Port] = tlsConf
-		}
-		hosts[host] = hostConf
+
+		host := fmt.Sprintf("%s.%s", svcConf.Name, svcConf.Namespace)
+		services[host] = hc
 	}
 
-	return r.tlsRec.UpsertTLSPool(ctx, hosts, req.Version)
+	return r.tlsRec.UpsertTLSPool(ctx, services, req.Version)
+}
+
+func (r *EventReceiver) backendTLSToConfig(conf client.DefaultBackendTLS, certs []client.BackendTLSCertificate) (tls.Config, error) {
+	tlsConf := tls.Config{
+		ServerName:      conf.ServerName,
+		SubjectAltNames: sets.NewSimpleSetOf(conf.SubjectAltNames...),
+	}
+	if conf.UseSystemCertificates {
+		system, err := r.systemCertPool()
+		if err != nil {
+			return tls.Config{}, err
+		}
+		tlsConf.CAPool = system
+	} else {
+		tlsConf.CAPool = x509.NewCertPool()
+		for _, certIndex := range conf.Certificates {
+			if l := uint(len(certs)); certIndex >= l {
+				return tls.Config{}, fmt.Errorf("%w: index %d in %d", ErrCertificateIndexOutOfBounds, certIndex, l)
+			}
+			cert := certs[certIndex]
+			// TODO: could also cache the decodings if we have O(large) services and O(small) certs
+			pem, err := cert.Decode()
+			if err != nil {
+				// The certificate is validated on the control plane before
+				// being pushed here. Receiving an error here is therefore
+				// unexpected so we fail fast.
+				return tls.Config{}, errors.Join(ErrInvalidCertificate, err)
+			}
+			tlsConf.CAPool.AppendCertsFromPEM(pem)
+		}
+	}
+
+	return tlsConf, nil
+}
+
+// isBackendTLSSet determines whether a [client.DefaultBackendTLS] is a zero-
+// value or not. Go by default cannot infer this due to the fact that we store
+// a slice of uint.
+func isBackendTLSSet(conf client.DefaultBackendTLS) bool {
+	return conf.Certificates != nil ||
+		conf.ServerName != "" ||
+		conf.SubjectAltNames != nil ||
+		conf.UseSystemCertificates
 }
