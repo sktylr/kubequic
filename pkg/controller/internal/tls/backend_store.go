@@ -191,10 +191,10 @@ func (s *backendTLSStore) UpsertServicePorts(ref targetRef, ports map[string]uin
 	}
 
 	changed := false
-	visited := sets.NewSimpleSet[string]()
+	old := srv.Sections
+	srv.Sections = make(map[string]serviceSection, len(ports))
 	for sn, port := range ports {
-		visited.Add(sn)
-		section, exists := srv.Sections[sn]
+		section, exists := old[sn]
 		if !exists {
 			changed = true
 			section = serviceSection{Policies: sets.NewConcurrentSet[namespacedName]()}
@@ -203,15 +203,9 @@ func (s *backendTLSStore) UpsertServicePorts(ref targetRef, ports map[string]uin
 		section.Port = port
 		srv.Sections[sn] = section
 	}
-	for sn := range srv.Sections {
-		if !visited.Contains(sn) {
-			changed = true
-			visited.Add(sn)
-			delete(srv.Sections, sn)
-		}
-	}
 
 	s.services[ref] = srv
+	changed = changed || len(old) != len(srv.Sections)
 
 	return changed
 }
