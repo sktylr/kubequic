@@ -59,6 +59,9 @@ func (s *backendTLSStore) UpsertBackendPolicy(ns, name string, tls BackendTLSPol
 	}
 
 	s.policies[key] = tls
+
+	srvsToDelete := sets.Less(old.TargetRefs, tls.TargetRefs)
+	s.deleteReferencedServices(key, srvsToDelete)
 	s.associateServicesWithPolicies(key, tls.TargetRefs)
 	return true
 }
