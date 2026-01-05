@@ -80,3 +80,27 @@ func CloneToSimple[T comparable](in Set[T]) Set[T] {
 	next := maps.Clone(original)
 	return &simpleSet[T]{m: next}
 }
+
+// Less calculates the difference between the two input sets, given in set
+// notation as A - B, or A / B. Where A is empty or nil, the output is an empty
+// simple set. Where B is empty or nil, the output is a simple set containing
+// all of the elements in A and is equivalent to calling [CloneToSimple] on A.
+// In all other cases, the output is a simple set containing all of the
+// elements in A that are not present in B.
+func Less[T comparable](a Set[T], b Set[T]) Set[T] {
+	if a == nil || a.Size() == 0 {
+		return NewSimpleSet[T]()
+	}
+	if b == nil || b.Size() == 0 {
+		return CloneToSimple(a)
+	}
+
+	out := NewSimpleSet[T]()
+	a.ForEach(func(t T) {
+		if !b.Contains(t) {
+			out.Add(t)
+		}
+	})
+
+	return out
+}

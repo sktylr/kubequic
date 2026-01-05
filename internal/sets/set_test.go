@@ -576,3 +576,87 @@ func TestSetForEachUntil(t *testing.T) {
 		})
 	}
 }
+
+func TestSetsLess(t *testing.T) {
+	tests := []struct {
+		name string
+		a    []int
+		b    []int
+		want Set[int]
+	}{
+		{
+			name: "both nil",
+			want: nil,
+		},
+		{
+			name: "both empty",
+			a:    []int{},
+			b:    []int{},
+			want: NewSimpleSet[int](),
+		},
+		{
+			name: "A empty",
+			a:    []int{},
+			b:    []int{1},
+			want: NewSimpleSet[int](),
+		},
+		{
+			name: "A nil",
+			a:    nil,
+			b:    []int{1},
+			want: NewSimpleSet[int](),
+		},
+		{
+			name: "B empty",
+			a:    []int{1},
+			b:    []int{},
+			want: NewSimpleSetOf(1),
+		},
+		{
+			name: "B nil",
+			a:    []int{1},
+			b:    nil,
+			want: NewSimpleSetOf(1),
+		},
+		{
+			name: "both with elements, no difference",
+			a:    []int{1, 2, 3},
+			b:    []int{3, 2, 1},
+			want: NewSimpleSet[int](),
+		},
+		{
+			name: "both with elements 1 difference",
+			a:    []int{1, 2, 3, 4},
+			b:    []int{3, 2, 1},
+			want: NewSimpleSetOf(4),
+		},
+		{
+			name: "both with elements, multiple differences",
+			a:    []int{1, 2, 3, 4, 5, 6},
+			b:    []int{3, 2, 1},
+			want: NewSimpleSetOf(4, 5, 6),
+		},
+	}
+
+	for _, impl := range implementations[int]() {
+		t.Run(impl.name, func(t *testing.T) {
+			for _, tc := range tests {
+				t.Run(tc.name, func(t *testing.T) {
+					var a, b Set[int]
+					if tc.a != nil {
+						a = impl.newOf(tc.a...)
+					}
+					if tc.b != nil {
+						b = impl.newOf(tc.b...)
+					}
+
+					less := Less(a, b)
+
+					if !Equal(less, tc.want) {
+						t.Errorf("Less(...) = %+v, wanted %+v", less, tc.want)
+					}
+				})
+			}
+		})
+	}
+}
