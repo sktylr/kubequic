@@ -334,12 +334,16 @@ func (s *backendTLSStore) deleteReferencedServices(policy namespacedName, refs s
 		}
 		if ref.SectionName == "" {
 			srv.BasePolicies.Remove(policy)
-			return
 		}
 		section, exists := srv.Sections[ref.SectionName]
-		if !exists {
-			return
+		if exists {
+			section.Policies.Remove(policy)
+			if section.Policies.Size() == 0 {
+				delete(srv.Sections, ref.SectionName)
+			}
 		}
-		section.Policies.Remove(policy)
+		if srv.BasePolicies.Size() == 0 && len(srv.Sections) == 0 {
+			delete(s.services, key)
+		}
 	})
 }

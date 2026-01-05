@@ -2,6 +2,7 @@ package tls
 
 import (
 	"bytes"
+	"maps"
 	stdmaps "maps"
 	"testing"
 	"time"
@@ -192,6 +193,7 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 		key          namespacedName
 		initial      *backendTLSStore
 		wantDeletion bool
+		wantServices map[targetRef]service
 	}{
 		{
 			name:         "empty store",
@@ -246,6 +248,67 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 			}(),
 			wantDeletion: true,
 		},
+		{
+			name: "does not delete service if still referenced",
+			key:  namespacedName{Namespace: "ns", Name: "pol1"},
+			initial: func() *backendTLSStore {
+				s := newBackendTLSStore()
+				ref := TargetRef{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}
+				pol := BackendTLSPolicy{TargetRefs: sets.NewSimpleSetOf(ref)}
+				s.UpsertBackendPolicy("ns", "pol1", pol)
+				s.UpsertBackendPolicy("ns", "pol2", pol)
+				return s
+			}(),
+			wantDeletion: true,
+			wantServices: map[targetRef]service{
+				{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}: {
+					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "ns"}),
+				},
+			},
+		},
+		{
+			name: "does not delete services if still referenced in base and sectioned refs",
+			key:  namespacedName{Namespace: "ns", Name: "pol1"},
+			initial: func() *backendTLSStore {
+				s := newBackendTLSStore()
+				portRef := TargetRef{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc", SectionName: "https"}
+				srvRef := portRef
+				srvRef.SectionName = ""
+				pol := BackendTLSPolicy{TargetRefs: sets.NewSimpleSetOf(portRef, srvRef)}
+				s.UpsertBackendPolicy("ns", "pol1", pol)
+				s.UpsertBackendPolicy("ns", "pol2", pol)
+				return s
+			}(),
+			wantDeletion: true,
+			wantServices: map[targetRef]service{
+				{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}: {
+					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "ns"}),
+					Sections: map[string]serviceSection{
+						"https": {Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "ns"})},
+					},
+				},
+			},
+		},
+		{
+			name: "does not delete services if still sectioned refs",
+			key:  namespacedName{Namespace: "ns", Name: "pol1"},
+			initial: func() *backendTLSStore {
+				s := newBackendTLSStore()
+				ref := TargetRef{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc", SectionName: "https"}
+				pol := BackendTLSPolicy{TargetRefs: sets.NewSimpleSetOf(ref)}
+				s.UpsertBackendPolicy("ns", "pol1", pol)
+				s.UpsertBackendPolicy("ns", "pol2", pol)
+				return s
+			}(),
+			wantDeletion: true,
+			wantServices: map[targetRef]service{
+				{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}: {
+					Sections: map[string]serviceSection{
+						"https": {Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "ns"})},
+					},
+				},
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -271,6 +334,17 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 						t.Fatalf(`Found [%v] in section %+s of services when not expected`, tc.key, sn)
 					}
 				}
+				if val.BasePolicies.Size() == 0 && len(val.Sections) == 0 {
+					t.Fatalf(`expected services for %s to be removed`, tc.key)
+				}
+			}
+			if !maps.EqualFunc(tc.wantServices, store.services, func(a, b service) bool {
+				return sets.Equal(a.BasePolicies, b.BasePolicies) &&
+					maps.EqualFunc(a.Sections, b.Sections, func(a, b serviceSection) bool {
+						return a.Port == b.Port && sets.Equal(a.Policies, b.Policies)
+					})
+			}) {
+				t.Fatalf("services = %+v, wanted %+v", store.services, tc.wantServices)
 			}
 			store.mu.RUnlock()
 		})
