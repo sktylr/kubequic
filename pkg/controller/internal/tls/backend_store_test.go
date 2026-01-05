@@ -110,12 +110,29 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 		{
 			name: "target refs changed",
 			initial: map[namespacedName]BackendTLSPolicy{
-				{Namespace: "default", Name: "svc1"}: {TargetRefs: sets.NewSimpleSetOf(TargetRef{Namespace: "default", Name: "target"})},
+				{Namespace: "default", Name: "svc1"}: {
+					TargetRefs: sets.NewSimpleSetOf(
+						TargetRef{Namespace: "default", Name: "target"},
+						TargetRef{Namespace: "ns", Name: "keepMe"},
+					),
+				},
 			},
-			key:          namespacedName{Namespace: "default", Name: "svc1"},
-			newValue:     BackendTLSPolicy{TargetRefs: sets.NewSimpleSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
-			wantChanged:  true,
-			wantFinalVal: BackendTLSPolicy{TargetRefs: sets.NewSimpleSetOf(TargetRef{Namespace: "default", Name: "target-2"})},
+			key: namespacedName{Namespace: "default", Name: "svc1"},
+			newValue: BackendTLSPolicy{
+				TargetRefs: sets.NewSimpleSetOf(
+					TargetRef{Namespace: "ns", Name: "keepMe"},
+					TargetRef{Namespace: "ns", Name: "target-2"},
+					TargetRef{Namespace: "ns", Name: "target-3"},
+				),
+			},
+			wantChanged: true,
+			wantFinalVal: BackendTLSPolicy{
+				TargetRefs: sets.NewSimpleSetOf(
+					TargetRef{Namespace: "ns", Name: "keepMe"},
+					TargetRef{Namespace: "ns", Name: "target-2"},
+					TargetRef{Namespace: "ns", Name: "target-3"},
+				),
+			},
 		},
 		{
 			name: "created at changed",
@@ -136,10 +153,9 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 			if targetRefs == nil {
 				targetRefs = sets.NewSimpleSet[TargetRef]()
 			}
-
-			store.mu.Lock()
-			stdmaps.Copy(store.policies, tc.initial)
-			store.mu.Unlock()
+			for name, pol := range tc.initial {
+				store.UpsertBackendPolicy(name.Namespace, name.Name, pol)
+			}
 
 			changed := store.UpsertBackendPolicy(tc.key.Namespace, tc.key.Name, tc.newValue)
 
@@ -157,7 +173,8 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 			}
 			if got.Hostname != tc.wantFinalVal.Hostname ||
 				!sets.Equal(got.CACertificates, tc.wantFinalVal.CACertificates) ||
-				!sets.Equal(got.SubjectAltNames, tc.wantFinalVal.SubjectAltNames) {
+				!sets.Equal(got.SubjectAltNames, tc.wantFinalVal.SubjectAltNames) ||
+				!sets.Equal(got.TargetRefs, tc.wantFinalVal.TargetRefs) {
 				t.Fatalf("stored backend = %+v, want %+v", got, tc.wantFinalVal)
 			}
 			targetRefs.ForEach(func(ref TargetRef) {
@@ -183,6 +200,9 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 					t.Errorf(`expected [%v] to be present for ref %v`, tc.key, ref)
 				}
 			})
+			if targetRefs.Size() != uint(len(services)) {
+				t.Errorf("TargetRefs = %+v, services = %+v, expected equivalence", targetRefs, services)
+			}
 		})
 	}
 }
