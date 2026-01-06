@@ -107,7 +107,7 @@ func NewBackendTLSManager(c kclient.Client, log logr.Logger, adapter Adapter) Ba
 }
 
 func (m *backendManager) UpsertBackendPolicy(ns, name string, tls BackendTLSPolicy) {
-	if m.store.UpsertBackendPolicy(ns, name, tls) {
+	if m.store.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: ns, Name: name}, tls) {
 		m.fetchMissingCertificates(ns, name, tls)
 		m.fetchMissingServices(ns, name, tls)
 		m.onBackendChange()
@@ -115,7 +115,7 @@ func (m *backendManager) UpsertBackendPolicy(ns, name string, tls BackendTLSPoli
 }
 
 func (m *backendManager) DeleteBackendPolicy(ns, name string) {
-	_, didDelete := m.store.DeleteBackendPolicy(ns, name)
+	_, didDelete := m.store.DeleteBackendPolicy(BackendTLSPolicyName{Namespace: ns, Name: name})
 	if !didDelete {
 		return
 	}

@@ -13,7 +13,7 @@ import (
 // certificates to use.
 type backendTLSStore struct {
 	mu       sync.RWMutex
-	policies map[namespacedName]BackendTLSPolicy
+	policies map[BackendTLSPolicyName]BackendTLSPolicy
 	certs    map[CACertificateRef]Certificate
 	services map[targetRef]service
 }
@@ -22,7 +22,7 @@ type backendTLSStore struct {
 // [backendTLSStore], except it does not support writes or modifications. It
 // can be considered a snapshot of the store at a given point in time.
 type readonlyBackendTLSStore struct {
-	policies *maps.ReadonlyMap[namespacedName, BackendTLSPolicy]
+	policies *maps.ReadonlyMap[BackendTLSPolicyName, BackendTLSPolicy]
 	certs    *maps.ReadonlyMap[CACertificateRef, Certificate]
 	services *maps.ReadonlyMap[targetRef, service]
 }
@@ -30,16 +30,16 @@ type readonlyBackendTLSStore struct {
 // newBackendTLSStore instantiates a new [backendTLSStore] object.
 func newBackendTLSStore() *backendTLSStore {
 	return &backendTLSStore{
-		policies: make(map[namespacedName]BackendTLSPolicy),
+		policies: make(map[BackendTLSPolicyName]BackendTLSPolicy),
 		certs:    make(map[CACertificateRef]Certificate),
 		services: make(map[targetRef]service),
 	}
 }
 
 // UpsertBackendPolicy atomically inserts or replaces the backend under the
-// given namespace and string, returning true if the contents did not exist or
+// given namespace and name, returning true if the contents did not exist or
 // were different.
-func (s *backendTLSStore) UpsertBackendPolicy(ns, name string, tls BackendTLSPolicy) bool {
+func (s *backendTLSStore) UpsertBackendPolicy(name BackendTLSPolicyName, tls BackendTLSPolicy) bool {
 	certs := sets.NewSimpleSet[CACertificateRef]()
 	if tls.CACertificates != nil && !tls.UseSystemCertificates {
 		tls.CACertificates.ForEach(func(cr CACertificateRef) {
@@ -52,17 +52,16 @@ func (s *backendTLSStore) UpsertBackendPolicy(ns, name string, tls BackendTLSPol
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	key := namespacedName{Name: name, Namespace: ns}
-	old, exists := s.policies[key]
+	old, exists := s.policies[name]
 	if exists && old.Equal(tls) {
 		return false
 	}
 
-	s.policies[key] = tls
+	s.policies[name] = tls
 
 	srvsToDelete := sets.Less(old.TargetRefs, tls.TargetRefs)
-	s.deleteReferencedServices(key, srvsToDelete)
-	s.associateServicesWithPolicies(key, tls.TargetRefs)
+	s.deleteReferencedServices(name, srvsToDelete)
+	s.associateServicesWithPolicies(name, tls.TargetRefs)
 	return true
 }
 
@@ -70,18 +69,17 @@ func (s *backendTLSStore) UpsertBackendPolicy(ns, name string, tls BackendTLSPol
 // returning the deleted object and true if the object existed within the
 // store. When the object was not deleted (due to having been already deleted),
 // the return policy is a zero-value.
-func (s *backendTLSStore) DeleteBackendPolicy(ns, name string) (BackendTLSPolicy, bool) {
+func (s *backendTLSStore) DeleteBackendPolicy(name BackendTLSPolicyName) (BackendTLSPolicy, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	key := namespacedName{Name: name, Namespace: ns}
-	pol, exists := s.policies[key]
+	pol, exists := s.policies[name]
 	if !exists {
 		return pol, false
 	}
 
-	s.deleteReferencedServices(key, pol.TargetRefs)
-	delete(s.policies, key)
+	s.deleteReferencedServices(name, pol.TargetRefs)
+	delete(s.policies, name)
 	return pol, true
 }
 
@@ -180,13 +178,13 @@ func (s *backendTLSStore) UpsertServicePorts(ref targetRef, ports map[string]uin
 	srv, exists := s.services[ref]
 	if !exists {
 		srv = service{
-			BasePolicies: sets.NewConcurrentSet[namespacedName](),
+			BasePolicies: sets.NewConcurrentSet[BackendTLSPolicyName](),
 			Sections:     make(map[string]serviceSection, len(ports)),
 		}
 		for section, port := range ports {
 			srv.Sections[section] = serviceSection{
 				Port:     port,
-				Policies: sets.NewConcurrentSet[namespacedName](),
+				Policies: sets.NewConcurrentSet[BackendTLSPolicyName](),
 			}
 		}
 		s.services[ref] = srv
@@ -200,7 +198,7 @@ func (s *backendTLSStore) UpsertServicePorts(ref targetRef, ports map[string]uin
 		section, exists := old[sn]
 		if !exists {
 			changed = true
-			section = serviceSection{Policies: sets.NewConcurrentSet[namespacedName]()}
+			section = serviceSection{Policies: sets.NewConcurrentSet[BackendTLSPolicyName]()}
 		}
 		changed = changed || section.Port != port
 		section.Port = port
@@ -273,7 +271,7 @@ func (p BackendTLSPolicy) Equal(other BackendTLSPolicy) bool {
 // associateServicesWithPolicies associates services (target refs) with TLS
 // policies that reference them. The caller MUST have a write lock on the store
 // to invoke this.
-func (s *backendTLSStore) associateServicesWithPolicies(policy namespacedName, refs sets.Set[TargetRef]) {
+func (s *backendTLSStore) associateServicesWithPolicies(policy BackendTLSPolicyName, refs sets.Set[TargetRef]) {
 	if refs == nil {
 		return
 	}
@@ -290,7 +288,7 @@ func (s *backendTLSStore) associateServicesWithPolicies(policy namespacedName, r
 		if !exists {
 			srv = service{
 				Sections:     make(map[string]serviceSection),
-				BasePolicies: sets.NewConcurrentSet[namespacedName](),
+				BasePolicies: sets.NewConcurrentSet[BackendTLSPolicyName](),
 			}
 			s.services[key] = srv
 		}
@@ -300,7 +298,7 @@ func (s *backendTLSStore) associateServicesWithPolicies(policy namespacedName, r
 			section, exists := srv.Sections[ref.SectionName]
 			if !exists {
 				section = serviceSection{
-					Policies: sets.NewConcurrentSet[namespacedName](),
+					Policies: sets.NewConcurrentSet[BackendTLSPolicyName](),
 				}
 				srv.Sections[ref.SectionName] = section
 			}
@@ -312,7 +310,7 @@ func (s *backendTLSStore) associateServicesWithPolicies(policy namespacedName, r
 // deleteReferenceServices deletes the service entries that reference the given
 // TLS policy. It MUST only ever be called when the owning function has a write
 // lock on the store.
-func (s *backendTLSStore) deleteReferencedServices(policy namespacedName, refs sets.Set[TargetRef]) {
+func (s *backendTLSStore) deleteReferencedServices(policy BackendTLSPolicyName, refs sets.Set[TargetRef]) {
 	if refs == nil {
 		return
 	}
