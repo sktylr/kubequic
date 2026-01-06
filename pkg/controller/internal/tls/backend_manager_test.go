@@ -1046,7 +1046,7 @@ func TestBackendManagerUpsertServicePorts(t *testing.T) {
 			before := adapter.OnBackendChangeCalled
 			manager.version.Store(0)
 
-			manager.UpsertServicePorts("default", "svc", tc.ports)
+			manager.UpsertServicePorts(ServiceName{Namespace: "default", Name: "svc"}, tc.ports)
 
 			changed := adapter.OnBackendChangeCalled == before+1
 			if changed != tc.wantChanged {
@@ -1115,10 +1115,10 @@ func TestBackendManagerIsWatchedService(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			mgr := &backendManager{store: newBackendTLSStore(), adapter: &MockAdapter{}}
 			for _, ref := range tc.refs {
-				mgr.UpsertServicePorts(ref.Namespace, ref.Name, map[string]uint16{"https": 443})
+				mgr.UpsertServicePorts(ref, map[string]uint16{"https": 443})
 			}
 
-			watched := mgr.IsWatchedService(inputRef.Namespace, inputRef.Name)
+			watched := mgr.IsWatchedService(inputRef)
 
 			if watched != tc.want {
 				t.Errorf(`IsWatchedService() = %t, wanted %t`, watched, tc.want)
@@ -1145,8 +1145,8 @@ func TestBackendManagerDeleteService(t *testing.T) {
 			name: "element already deleted",
 			initial: func(m *MockAdapter) *backendManager {
 				mgr := &backendManager{adapter: m, store: newBackendTLSStore()}
-				mgr.UpsertServicePorts(inputRef.Namespace, inputRef.Name, map[string]uint16{"https": 443})
-				mgr.DeleteService(inputRef.Namespace, inputRef.Name)
+				mgr.UpsertServicePorts(inputRef, map[string]uint16{"https": 443})
+				mgr.DeleteService(inputRef)
 				return mgr
 			},
 			wantDeletion: false,
@@ -1155,7 +1155,7 @@ func TestBackendManagerDeleteService(t *testing.T) {
 			name: "element successfully deleted",
 			initial: func(m *MockAdapter) *backendManager {
 				mgr := &backendManager{adapter: m, store: newBackendTLSStore()}
-				mgr.UpsertServicePorts(inputRef.Namespace, inputRef.Name, map[string]uint16{"https": 443})
+				mgr.UpsertServicePorts(inputRef, map[string]uint16{"https": 443})
 				return mgr
 			},
 			wantDeletion: true,
@@ -1169,11 +1169,11 @@ func TestBackendManagerDeleteService(t *testing.T) {
 			manager.version.Store(0)
 			callsBefore := adapter.OnBackendChangeCalled
 
-			manager.DeleteService(inputRef.Namespace, inputRef.Name)
+			manager.DeleteService(inputRef)
 
 			changed := adapter.OnBackendChangeCalled == callsBefore+1
 			if changed != tc.wantDeletion {
-				t.Errorf(`DeleteService(%s, %s) = %t, wanted %t`, inputRef.Namespace, inputRef.Name, changed, tc.wantDeletion)
+				t.Errorf(`DeleteService(%+v) = %t, wanted %t`, inputRef, changed, tc.wantDeletion)
 			}
 			version := manager.version.Load()
 			if tc.wantDeletion && version != 1 {
@@ -1181,8 +1181,7 @@ func TestBackendManagerDeleteService(t *testing.T) {
 			} else if !tc.wantDeletion && version != 0 {
 				t.Errorf("version = %d, expected to be left at 0", version)
 			}
-
-			if manager.IsWatchedService(inputRef.Namespace, inputRef.Name) {
+			if manager.IsWatchedService(inputRef) {
 				t.Fatal("expected service to be removed")
 			}
 		})
@@ -1457,7 +1456,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					SubjectAltNames: sets.NewSimpleSet[string](),
 				})
 				m.UpsertCertificate(ca, testdata.CACertificatePEM)
-				m.UpsertServicePorts("default", "svc1", map[string]uint16{
+				m.UpsertServicePorts(ServiceName{Namespace: "default", Name: "svc1"}, map[string]uint16{
 					"https": 443,
 					"proxy": 8443,
 				})
@@ -1505,7 +1504,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					SubjectAltNames: sets.NewSimpleSet[string](),
 				})
 				m.UpsertCertificate(ca, testdata.CACertificatePEM)
-				m.UpsertServicePorts("default", "svc1", map[string]uint16{
+				m.UpsertServicePorts(ServiceName{Namespace: "default", Name: "svc1"}, map[string]uint16{
 					"https": 443,
 					"proxy": 8443,
 				})
@@ -1564,7 +1563,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					SubjectAltNames: sets.NewSimpleSet[string](),
 				})
 				m.UpsertCertificate(ca, testdata.CACertificatePEM)
-				m.UpsertServicePorts("default", "svc1", map[string]uint16{
+				m.UpsertServicePorts(ServiceName{Namespace: "default", Name: "svc1"}, map[string]uint16{
 					"https": 443,
 					"proxy": 8443,
 				})
