@@ -37,9 +37,9 @@ func (m *MockAdapter) OnCertificateChange() {
 }
 
 func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
-	secretRef := CACertificateRef{Namespace: "ns1", Name: "caA", Kind: "Secret"}
-	configMapRef := CACertificateRef{Namespace: "ns1", Name: "caB", Kind: "ConfigMap"}
-	invalidRef := CACertificateRef{Namespace: "ns1", Name: "caC", Kind: "foo"}
+	secretRef := CACertificateRef{Namespace: "ns1", Name: "caA", Kind: "Secret", Group: "core"}
+	configMapRef := CACertificateRef{Namespace: "ns1", Name: "caB", Kind: "ConfigMap", Group: "core"}
+	invalidRef := CACertificateRef{Namespace: "ns1", Name: "caC", Kind: "foo", Group: "bar"}
 	tests := []struct {
 		name         string
 		setup        func(*backendManager)
@@ -676,6 +676,14 @@ func TestBackendManagerIsWatchedCertificateRef(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "normalises input",
+			state: map[CACertificateRef]Certificate{
+				{Namespace: "default", Name: "secret", Kind: "Secret", Group: "core"}: {raw: []byte("my-secret")},
+			},
+			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
+			want: true,
+		},
+		{
 			name: "single element in cert store, no match",
 			state: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
@@ -706,9 +714,9 @@ func TestBackendManagerIsWatchedCertificateRef(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			manager := &backendManager{adapter: &MockAdapter{}, store: newBackendStore()}
-			manager.store.mu.Lock()
-			maps.Copy(manager.store.certs, tc.state)
-			manager.store.mu.Unlock()
+			for ref, cert := range tc.state {
+				manager.store.UpsertCertificate(ref, cert.raw)
+			}
 
 			got := manager.IsWatchedCertificateRef(tc.ref)
 
@@ -731,7 +739,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		{
 			name:        "empty starting state, valid CA certificate",
 			initial:     map[CACertificateRef]Certificate{},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
 			newValue:    testdata.CACertificatePEM,
 			wantChanged: true,
 			wantExists:  true,
@@ -739,7 +747,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		{
 			name:        "empty starting state, invalid CA certificate",
 			initial:     map[CACertificateRef]Certificate{},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
 			newValue:    []byte("invalid-cert"),
 			wantChanged: false,
 			wantExists:  false,
@@ -747,9 +755,9 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		{
 			name: "singleton starting state with overwrite, valid CA certificate",
 			initial: map[CACertificateRef]Certificate{
-				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
+				{Name: "ca-secret", Namespace: "default", Group: "core"}: {raw: []byte("hello")},
 			},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
 			newValue:    testdata.CACertificatePEM,
 			wantChanged: true,
 			wantExists:  true,
@@ -759,7 +767,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 			initial: map[CACertificateRef]Certificate{
 				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
 			},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
 			newValue:    []byte("invalid-cert"),
 			wantChanged: false,
 			wantExists:  true,
@@ -769,7 +777,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 			initial: map[CACertificateRef]Certificate{
 				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
 			},
-			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default"},
+			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default", Group: "core"},
 			newValue:    testdata.CACertificatePEM,
 			wantChanged: true,
 			wantExists:  true,
@@ -779,7 +787,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 			initial: map[CACertificateRef]Certificate{
 				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
 			},
-			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default"},
+			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default", Group: "core"},
 			newValue:    []byte("invalid-cert"),
 			wantChanged: false,
 			wantExists:  false,
@@ -787,10 +795,10 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		{
 			name: "multi-value starting state with overwrite, valid CA certificate",
 			initial: map[CACertificateRef]Certificate{
-				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
-				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
+				{Name: "ca-secret", Namespace: "default", Group: "core"}:    {raw: []byte("hello")},
+				{Name: "other-secret", Namespace: "default", Group: "core"}: {raw: []byte("other-secret")},
 			},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
 			newValue:    testdata.CACertificatePEM,
 			wantChanged: true,
 			wantExists:  true,
@@ -801,7 +809,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
 				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
 			},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default"},
+			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
 			newValue:    []byte("invalid-cert"),
 			wantChanged: false,
 			wantExists:  true,
@@ -812,7 +820,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
 				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
 			},
-			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default"},
+			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default", Group: "core"},
 			newValue:    testdata.CACertificatePEM,
 			wantChanged: true,
 			wantExists:  true,
@@ -823,7 +831,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
 				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
 			},
-			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default"},
+			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default", Group: "core"},
 			newValue:    []byte("invalid-cert"),
 			wantChanged: false,
 			wantExists:  false,
@@ -835,10 +843,12 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 			adapter := &MockAdapter{}
 			manager := &backendManager{adapter: adapter, store: newBackendStore()}
 			manager.version.Store(0)
+			for ref, cert := range tc.initial {
+				manager.store.UpsertCertificate(ref, cert.raw)
+			}
 
 			manager.store.mu.Lock()
-			maps.Copy(manager.store.certs, tc.initial)
-			original := tc.initial[tc.ref]
+			original := manager.store.certs[tc.ref]
 			manager.store.mu.Unlock()
 
 			manager.UpsertCertificate(tc.ref, tc.newValue)
@@ -904,6 +914,16 @@ func TestBackendManagerDeleteCertificate(t *testing.T) {
 		{
 			name: "element successfully deleted",
 			ref:  CACertificateRef{Namespace: "ns", Name: "foo"},
+			initial: func(m *MockAdapter) *backendManager {
+				s := newBackendStore()
+				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("certificate"))
+				return &backendManager{adapter: m, store: s}
+			},
+			wantDeletion: true,
+		},
+		{
+			name: "normalised input",
+			ref:  CACertificateRef{Namespace: "ns", Name: "foo", Group: "core"},
 			initial: func(m *MockAdapter) *backendManager {
 				s := newBackendStore()
 				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("certificate"))

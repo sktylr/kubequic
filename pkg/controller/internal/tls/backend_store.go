@@ -127,6 +127,7 @@ func (s *backendStore) DeleteCertificate(ref CACertificateRef) (Certificate, boo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	ref.normalise()
 	cert, exists := s.certs[ref]
 	if !exists {
 		return cert, false
