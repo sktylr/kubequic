@@ -8,10 +8,10 @@ import (
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
-// backendTLSStore stores information about how the gateway should communicate
+// backendStore stores information about how the gateway should communicate
 // with backend services, including the SNI, verification host names and CA
 // certificates to use.
-type backendTLSStore struct {
+type backendStore struct {
 	mu       sync.RWMutex
 	policies map[BackendTLSPolicyName]BackendTLSPolicy
 	certs    map[CACertificateRef]Certificate
@@ -19,17 +19,17 @@ type backendTLSStore struct {
 }
 
 // readonlyBackendTLSStore is a store with similar structure to the
-// [backendTLSStore], except it does not support writes or modifications. It
-// can be considered a snapshot of the store at a given point in time.
+// [backendStore], except it does not support writes or modifications. It can
+// be considered a snapshot of the store at a given point in time.
 type readonlyBackendTLSStore struct {
 	policies *maps.ReadonlyMap[BackendTLSPolicyName, BackendTLSPolicy]
 	certs    *maps.ReadonlyMap[CACertificateRef, Certificate]
 	services *maps.ReadonlyMap[targetRef, service]
 }
 
-// newBackendTLSStore instantiates a new [backendTLSStore] object.
-func newBackendTLSStore() *backendTLSStore {
-	return &backendTLSStore{
+// newBackendStore instantiates a new [backendStore] object.
+func newBackendStore() *backendStore {
+	return &backendStore{
 		policies: make(map[BackendTLSPolicyName]BackendTLSPolicy),
 		certs:    make(map[CACertificateRef]Certificate),
 		services: make(map[targetRef]service),
@@ -39,7 +39,7 @@ func newBackendTLSStore() *backendTLSStore {
 // UpsertBackendPolicy atomically inserts or replaces the backend under the
 // given namespace and name, returning true if the contents did not exist or
 // were different.
-func (s *backendTLSStore) UpsertBackendPolicy(name BackendTLSPolicyName, tls BackendTLSPolicy) bool {
+func (s *backendStore) UpsertBackendPolicy(name BackendTLSPolicyName, tls BackendTLSPolicy) bool {
 	certs := sets.NewSimpleSet[CACertificateRef]()
 	if tls.CACertificates != nil && !tls.UseSystemCertificates {
 		tls.CACertificates.ForEach(func(cr CACertificateRef) {
@@ -69,7 +69,7 @@ func (s *backendTLSStore) UpsertBackendPolicy(name BackendTLSPolicyName, tls Bac
 // returning the deleted object and true if the object existed within the
 // store. When the object was not deleted (due to having been already deleted),
 // the return policy is a zero-value.
-func (s *backendTLSStore) DeleteBackendPolicy(name BackendTLSPolicyName) (BackendTLSPolicy, bool) {
+func (s *backendStore) DeleteBackendPolicy(name BackendTLSPolicyName) (BackendTLSPolicy, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -85,7 +85,7 @@ func (s *backendTLSStore) DeleteBackendPolicy(name BackendTLSPolicyName) (Backen
 
 // IsWatchedCertificateRef indicates whether the given certificate ref is being
 // tracked by the store.
-func (s *backendTLSStore) IsWatchedCertificateRef(ref CACertificateRef) bool {
+func (s *backendStore) IsWatchedCertificateRef(ref CACertificateRef) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -98,7 +98,7 @@ func (s *backendTLSStore) IsWatchedCertificateRef(ref CACertificateRef) bool {
 // ref. If the certificate is created, or an existing certificate contains a
 // different value to the one provided, the return value is true, otherwise
 // false.
-func (s *backendTLSStore) UpsertCertificate(ref CACertificateRef, raw []byte) bool {
+func (s *backendStore) UpsertCertificate(ref CACertificateRef, raw []byte) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -123,7 +123,7 @@ func (s *backendTLSStore) UpsertCertificate(ref CACertificateRef, raw []byte) bo
 // a boolean value indicating whether it was deleted in this action or not.
 // Where the boolean value is false, the certificate return value is always a
 // zero-value certificate.
-func (s *backendTLSStore) DeleteCertificate(ref CACertificateRef) (Certificate, bool) {
+func (s *backendStore) DeleteCertificate(ref CACertificateRef) (Certificate, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -136,9 +136,9 @@ func (s *backendTLSStore) DeleteCertificate(ref CACertificateRef) (Certificate, 
 	return cert, true
 }
 
-// ReadonlyClone creates an immutable copy of the [backendTLSStore] in its
+// ReadonlyClone creates an immutable copy of the [backendStore] in its
 // current state.
-func (s *backendTLSStore) ReadonlyClone() readonlyBackendTLSStore {
+func (s *backendStore) ReadonlyClone() readonlyBackendTLSStore {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return readonlyBackendTLSStore{
@@ -171,7 +171,7 @@ func (s *backendTLSStore) ReadonlyClone() readonlyBackendTLSStore {
 // a given service, inserting the relationship if it doesn't exist. The method
 // returns true whenever a change was made. Where a section already has
 // policies attached, the port is replaced but the policies remain unchanged.
-func (s *backendTLSStore) UpsertServicePorts(ref targetRef, ports map[string]uint16) bool {
+func (s *backendStore) UpsertServicePorts(ref targetRef, ports map[string]uint16) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -213,7 +213,7 @@ func (s *backendTLSStore) UpsertServicePorts(ref targetRef, ports map[string]uin
 
 // IsWatchedService indicates whether the provided [targetRef] is being watched
 // by the store.
-func (s *backendTLSStore) IsWatchedService(ref targetRef) bool {
+func (s *backendStore) IsWatchedService(ref targetRef) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	_, exists := s.services[ref]
@@ -223,7 +223,7 @@ func (s *backendTLSStore) IsWatchedService(ref targetRef) bool {
 // DeleteService deletes a service if it exists in the store. Where the element
 // did exist in the store, it is returned alongside a true value, otherwise a
 // zero-value service and false are returned.
-func (s *backendTLSStore) DeleteService(ref targetRef) (service, bool) {
+func (s *backendStore) DeleteService(ref targetRef) (service, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -239,7 +239,7 @@ func (s *backendTLSStore) DeleteService(ref targetRef) (service, bool) {
 // AreAllPortsDefined indicates whether all tracked ports for a given service
 // have non-zero values. Where the service does not exist the return value is
 // false.
-func (s *backendTLSStore) AreAllPortsDefined(ref targetRef) bool {
+func (s *backendStore) AreAllPortsDefined(ref targetRef) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	srv, exists := s.services[ref]
@@ -271,7 +271,7 @@ func (p BackendTLSPolicy) Equal(other BackendTLSPolicy) bool {
 // associateServicesWithPolicies associates services (target refs) with TLS
 // policies that reference them. The caller MUST have a write lock on the store
 // to invoke this.
-func (s *backendTLSStore) associateServicesWithPolicies(policy BackendTLSPolicyName, refs sets.Set[TargetRef]) {
+func (s *backendStore) associateServicesWithPolicies(policy BackendTLSPolicyName, refs sets.Set[TargetRef]) {
 	if refs == nil {
 		return
 	}
@@ -310,7 +310,7 @@ func (s *backendTLSStore) associateServicesWithPolicies(policy BackendTLSPolicyN
 // deleteReferenceServices deletes the service entries that reference the given
 // TLS policy. It MUST only ever be called when the owning function has a write
 // lock on the store.
-func (s *backendTLSStore) deleteReferencedServices(policy BackendTLSPolicyName, refs sets.Set[TargetRef]) {
+func (s *backendStore) deleteReferencedServices(policy BackendTLSPolicyName, refs sets.Set[TargetRef]) {
 	if refs == nil {
 		return
 	}
