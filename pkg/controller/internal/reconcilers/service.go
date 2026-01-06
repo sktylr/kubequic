@@ -31,7 +31,8 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	l := r.log.WithValues("service", req.NamespacedName)
 	l.Info("Reconciling Service object...")
 
-	if !r.manager.IsWatchedService(req.Namespace, req.Name) {
+	name := tls.ServiceName{Namespace: req.Namespace, Name: req.Name}
+	if !r.manager.IsWatchedService(name) {
 		l.Info("Skipping as Service is not watched")
 		return ctrl.Result{}, nil
 	}
@@ -43,7 +44,7 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 			return ctrl.Result{}, err
 		}
 		l.Info("Deleting Service")
-		r.manager.DeleteService(req.Namespace, req.Name)
+		r.manager.DeleteService(name)
 		return ctrl.Result{}, nil
 	}
 
@@ -54,7 +55,7 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		ports[port.Name] = uint16(port.Port)
 	}
 
-	r.manager.UpsertServicePorts(req.Namespace, req.Name, ports)
+	r.manager.UpsertServicePorts(name, ports)
 	l.Info("Pushed updated ports to store")
 
 	return ctrl.Result{}, nil

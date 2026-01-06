@@ -14,6 +14,9 @@ type CACertificateRef = targetRef
 // [BackendTLSPolicy].
 type BackendTLSPolicyName = namespacedName
 
+// ServiceName stores the name and namespace for a given Service.
+type ServiceName = namespacedName
+
 // A TargetRef is a reference to a backend TLS target, typically a service.
 type TargetRef struct {
 	Namespace   string
@@ -61,12 +64,12 @@ type service struct {
 	// BasePolicies are policies that are not associated with a specific
 	// section of the service. They are to be used when a more specific section
 	// cannot be determined for the service.
-	BasePolicies sets.Set[namespacedName]
+	BasePolicies sets.Set[BackendTLSPolicyName]
 }
 
 type serviceSection struct {
 	Port     uint16
-	Policies sets.Set[namespacedName]
+	Policies sets.Set[BackendTLSPolicyName]
 }
 
 type namespacedName struct {

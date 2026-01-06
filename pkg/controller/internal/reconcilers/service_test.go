@@ -14,6 +14,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 func TestServiceReconcilerReconcile(t *testing.T) {
@@ -60,7 +61,7 @@ func TestServiceReconcilerReconcile(t *testing.T) {
 			},
 			wantUpsertCalls: []testutil.UpsertServicePortsArgs{
 				{
-					DeleteServiceArgs: testutil.DeleteServiceArgs{
+					Name: tls.ServiceName{
 						Namespace: "default",
 						Name:      "svc",
 					},
@@ -94,9 +95,7 @@ func TestServiceReconcilerReconcile(t *testing.T) {
 			}
 			if tc.wantUpsertCalls != nil {
 				if !slices.EqualFunc(tlsMgr.UpsertServicePortsCalls, tc.wantUpsertCalls, func(a, b testutil.UpsertServicePortsArgs) bool {
-					return a.Name == b.Name &&
-						a.Namespace == b.Namespace &&
-						maps.Equal(a.Ports, b.Ports)
+					return a.Name == b.Name && maps.Equal(a.Ports, b.Ports)
 				}) {
 					t.Fatalf(`upsert calls = %+v, wanted %+v`, tlsMgr.UpsertServicePortsCalls, tc.wantUpsertCalls)
 				}
