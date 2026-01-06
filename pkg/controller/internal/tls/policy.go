@@ -89,7 +89,7 @@ type targetRef struct {
 // checks and hashing for map keys, we need to explicitly normalise this so
 // that two otherwise identical [targetRef]s are deemed to be equal if they
 // both have "core" group.
-func (t targetRef) normalise() {
+func (t *targetRef) normalise() {
 	if t.Group == "" {
 		t.Group = "core"
 	}

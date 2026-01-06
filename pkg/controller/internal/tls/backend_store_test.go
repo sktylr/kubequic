@@ -11,8 +11,8 @@ import (
 )
 
 func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
-	refA := CACertificateRef{Namespace: "ns1", Name: "caA"}
-	refB := CACertificateRef{Namespace: "ns1", Name: "caB"}
+	refA := CACertificateRef{Namespace: "ns1", Name: "caA", Kind: "Secret", Group: "core"}
+	refB := CACertificateRef{Namespace: "ns1", Name: "caB", Kind: "ConfigMap", Group: "core"}
 	tests := []struct {
 		name         string
 		initial      map[BackendTLSPolicyName]BackendTLSPolicy
@@ -112,25 +112,25 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 			initial: map[BackendTLSPolicyName]BackendTLSPolicy{
 				{Namespace: "default", Name: "svc1"}: {
 					TargetRefs: sets.NewSimpleSetOf(
-						TargetRef{Namespace: "default", Name: "target"},
-						TargetRef{Namespace: "ns", Name: "keepMe"},
+						TargetRef{Namespace: "default", Name: "target", Kind: "Service", Group: "core"},
+						TargetRef{Namespace: "ns", Name: "keepMe", Kind: "Service", Group: "core"},
 					),
 				},
 			},
 			key: BackendTLSPolicyName{Namespace: "default", Name: "svc1"},
 			newValue: BackendTLSPolicy{
 				TargetRefs: sets.NewSimpleSetOf(
-					TargetRef{Namespace: "ns", Name: "keepMe"},
-					TargetRef{Namespace: "ns", Name: "target-2"},
-					TargetRef{Namespace: "ns", Name: "target-3"},
+					TargetRef{Namespace: "ns", Name: "keepMe", Kind: "Service", Group: "core"},
+					TargetRef{Namespace: "ns", Name: "target-2", Kind: "Service", Group: "core"},
+					TargetRef{Namespace: "ns", Name: "target-3", Kind: "Service", Group: "core"},
 				),
 			},
 			wantChanged: true,
 			wantFinalVal: BackendTLSPolicy{
 				TargetRefs: sets.NewSimpleSetOf(
-					TargetRef{Namespace: "ns", Name: "keepMe"},
-					TargetRef{Namespace: "ns", Name: "target-2"},
-					TargetRef{Namespace: "ns", Name: "target-3"},
+					TargetRef{Namespace: "ns", Name: "keepMe", Kind: "Service", Group: "core"},
+					TargetRef{Namespace: "ns", Name: "target-2", Kind: "Service", Group: "core"},
+					TargetRef{Namespace: "ns", Name: "target-3", Kind: "Service", Group: "core"},
 				),
 			},
 		},
@@ -171,10 +171,7 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 			if !ok {
 				t.Fatalf("expected backend to exist at key %q", tc.key)
 			}
-			if got.Hostname != tc.wantFinalVal.Hostname ||
-				!sets.Equal(got.CACertificates, tc.wantFinalVal.CACertificates) ||
-				!sets.Equal(got.SubjectAltNames, tc.wantFinalVal.SubjectAltNames) ||
-				!sets.Equal(got.TargetRefs, tc.wantFinalVal.TargetRefs) {
+			if !got.Equal(tc.wantFinalVal) {
 				t.Fatalf("stored backend = %+v, want %+v", got, tc.wantFinalVal)
 			}
 			targetRefs.ForEach(func(ref TargetRef) {
@@ -380,7 +377,7 @@ func TestBackendStoreIsWatchedCertificateRef(t *testing.T) {
 	}{
 		{
 			name: "empty cert store",
-			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
+			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret", Group: "core"},
 			want: false,
 		},
 		{
@@ -388,7 +385,7 @@ func TestBackendStoreIsWatchedCertificateRef(t *testing.T) {
 			state: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
 			},
-			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
+			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret", Group: "core"},
 			want: true,
 		},
 		{
@@ -396,7 +393,7 @@ func TestBackendStoreIsWatchedCertificateRef(t *testing.T) {
 			state: map[CACertificateRef]Certificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
 			},
-			ref:  CACertificateRef{Namespace: "default", Name: "other-secret", Kind: "Secret"},
+			ref:  CACertificateRef{Namespace: "default", Name: "other-secret", Kind: "Secret", Group: "core"},
 			want: false,
 		},
 		{
@@ -405,7 +402,7 @@ func TestBackendStoreIsWatchedCertificateRef(t *testing.T) {
 				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
 				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
 			},
-			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
+			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret", Group: "core"},
 			want: true,
 		},
 		{
@@ -414,7 +411,7 @@ func TestBackendStoreIsWatchedCertificateRef(t *testing.T) {
 				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
 				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
 			},
-			ref:  CACertificateRef{Namespace: "default", Name: "other-secret", Kind: "Secret"},
+			ref:  CACertificateRef{Namespace: "default", Name: "other-secret", Kind: "Secret", Group: "core"},
 			want: false,
 		},
 	}
@@ -422,9 +419,9 @@ func TestBackendStoreIsWatchedCertificateRef(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newBackendStore()
-			store.mu.Lock()
-			stdmaps.Copy(store.certs, tc.state)
-			store.mu.Unlock()
+			for ref, cert := range tc.state {
+				store.UpsertCertificate(ref, cert.raw)
+			}
 
 			got := store.IsWatchedCertificateRef(tc.ref)
 
@@ -553,6 +550,16 @@ func TestBackendStoreDeleteCertificate(t *testing.T) {
 			}(),
 			wantDeletion: true,
 		},
+		{
+			name: "normalised input",
+			ref:  CACertificateRef{Namespace: "ns", Name: "foo", Group: "core"},
+			initial: func() *backendStore {
+				s := newBackendStore()
+				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("certificate"))
+				return s
+			}(),
+			wantDeletion: true,
+		},
 	}
 
 	for _, tc := range tests {
@@ -638,7 +645,7 @@ func TestBackendStoreReadonlyClone(t *testing.T) {
 			},
 			assert: func(t *testing.T, clone readonlyBackendTLSStore) {
 				keys := clone.services.Keys()
-				ref := targetRef{Namespace: "default", Name: "svc", Kind: "Service"}
+				ref := targetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}
 				vals, exists := clone.services.Get(ref)
 				if !exists || keys.Size() != 1 || !keys.Contains(ref) {
 					t.Fatalf("services clone mutated: %v", keys)
