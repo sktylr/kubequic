@@ -15,24 +15,24 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 	refB := CACertificateRef{Namespace: "ns1", Name: "caB"}
 	tests := []struct {
 		name         string
-		initial      map[namespacedName]BackendTLSPolicy
-		key          namespacedName
+		initial      map[BackendTLSPolicyName]BackendTLSPolicy
+		key          BackendTLSPolicyName
 		newValue     BackendTLSPolicy
 		wantChanged  bool
 		wantFinalVal BackendTLSPolicy
 	}{
 		{
 			name:         "insert new backend",
-			initial:      map[namespacedName]BackendTLSPolicy{},
-			key:          namespacedName{Namespace: "default", Name: "svc1"},
+			initial:      map[BackendTLSPolicyName]BackendTLSPolicy{},
+			key:          BackendTLSPolicyName{Namespace: "default", Name: "svc1"},
 			newValue:     BackendTLSPolicy{Hostname: "example.com"},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com"},
 		},
 		{
 			name:    "insert new backend with sectioned target ref",
-			initial: map[namespacedName]BackendTLSPolicy{},
-			key:     namespacedName{Namespace: "default", Name: "policy1"},
+			initial: map[BackendTLSPolicyName]BackendTLSPolicy{},
+			key:     BackendTLSPolicyName{Namespace: "default", Name: "policy1"},
 			newValue: BackendTLSPolicy{
 				TargetRefs: sets.NewSimpleSetOf(TargetRef{
 					Namespace:   "default",
@@ -55,14 +55,14 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 		},
 		{
 			name: "no change when all fields identical",
-			initial: map[namespacedName]BackendTLSPolicy{
+			initial: map[BackendTLSPolicyName]BackendTLSPolicy{
 				{Namespace: "default", Name: "svc1"}: {
 					Hostname:        "example.com",
 					SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
 					CACertificates:  sets.NewSimpleSetOf(refA),
 				},
 			},
-			key: namespacedName{Namespace: "default", Name: "svc1"},
+			key: BackendTLSPolicyName{Namespace: "default", Name: "svc1"},
 			newValue: BackendTLSPolicy{
 				Hostname:        "example.com",
 				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
@@ -77,20 +77,20 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 		},
 		{
 			name: "hostname differs",
-			initial: map[namespacedName]BackendTLSPolicy{
+			initial: map[BackendTLSPolicyName]BackendTLSPolicy{
 				{Namespace: "default", Name: "svc1"}: {Hostname: "old.example.com"},
 			},
-			key:          namespacedName{Namespace: "default", Name: "svc1"},
+			key:          BackendTLSPolicyName{Namespace: "default", Name: "svc1"},
 			newValue:     BackendTLSPolicy{Hostname: "new.example.com"},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{Hostname: "new.example.com"},
 		},
 		{
 			name: "subjectAltNames grows by 1 element",
-			initial: map[namespacedName]BackendTLSPolicy{
+			initial: map[BackendTLSPolicyName]BackendTLSPolicy{
 				{Namespace: "default", Name: "svc1"}: {SubjectAltNames: sets.NewSimpleSetOf("a.example.com")},
 			},
-			key: namespacedName{Namespace: "default", Name: "svc1"},
+			key: BackendTLSPolicyName{Namespace: "default", Name: "svc1"},
 			newValue: BackendTLSPolicy{
 				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
 			},
@@ -99,17 +99,17 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 		},
 		{
 			name: "CA certificates change changed",
-			initial: map[namespacedName]BackendTLSPolicy{
+			initial: map[BackendTLSPolicyName]BackendTLSPolicy{
 				{Namespace: "default", Name: "svc1"}: {CACertificates: sets.NewSimpleSetOf(refA)},
 			},
-			key:          namespacedName{Namespace: "default", Name: "svc1"},
+			key:          BackendTLSPolicyName{Namespace: "default", Name: "svc1"},
 			newValue:     BackendTLSPolicy{CACertificates: sets.NewSimpleSetOf(refA, refB)},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{CACertificates: sets.NewSimpleSetOf(refA, refB)},
 		},
 		{
 			name: "target refs changed",
-			initial: map[namespacedName]BackendTLSPolicy{
+			initial: map[BackendTLSPolicyName]BackendTLSPolicy{
 				{Namespace: "default", Name: "svc1"}: {
 					TargetRefs: sets.NewSimpleSetOf(
 						TargetRef{Namespace: "default", Name: "target"},
@@ -117,7 +117,7 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 					),
 				},
 			},
-			key: namespacedName{Namespace: "default", Name: "svc1"},
+			key: BackendTLSPolicyName{Namespace: "default", Name: "svc1"},
 			newValue: BackendTLSPolicy{
 				TargetRefs: sets.NewSimpleSetOf(
 					TargetRef{Namespace: "ns", Name: "keepMe"},
@@ -136,10 +136,10 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 		},
 		{
 			name: "created at changed",
-			initial: map[namespacedName]BackendTLSPolicy{
+			initial: map[BackendTLSPolicyName]BackendTLSPolicy{
 				{Namespace: "default", Name: "svc1"}: {CreatedAt: time.Date(2025, time.December, 7, 18, 42, 0, 0, time.UTC)},
 			},
-			key:          namespacedName{Namespace: "default", Name: "svc1"},
+			key:          BackendTLSPolicyName{Namespace: "default", Name: "svc1"},
 			newValue:     BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 7, 18, 43, 0, 0, time.UTC)},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{CreatedAt: time.Date(2025, time.December, 7, 18, 43, 0, 0, time.UTC)},
@@ -154,10 +154,10 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 				targetRefs = sets.NewSimpleSet[TargetRef]()
 			}
 			for name, pol := range tc.initial {
-				store.UpsertBackendPolicy(name.Namespace, name.Name, pol)
+				store.UpsertBackendPolicy(name, pol)
 			}
 
-			changed := store.UpsertBackendPolicy(tc.key.Namespace, tc.key.Name, tc.newValue)
+			changed := store.UpsertBackendPolicy(tc.key, tc.newValue)
 
 			if changed != tc.wantChanged {
 				t.Fatalf("UpsertBackend made change = %v, want %v", changed, tc.wantChanged)
@@ -210,44 +210,44 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 	tests := []struct {
 		name         string
-		key          namespacedName
+		key          BackendTLSPolicyName
 		initial      *backendTLSStore
 		wantDeletion bool
 		wantServices map[targetRef]service
 	}{
 		{
 			name:         "empty store",
-			key:          namespacedName{Namespace: "ns", Name: "foo"},
+			key:          BackendTLSPolicyName{Namespace: "ns", Name: "foo"},
 			initial:      newBackendTLSStore(),
 			wantDeletion: false,
 		},
 		{
 			name: "element already deleted",
-			key:  namespacedName{Namespace: "ns", Name: "foo"},
+			key:  BackendTLSPolicyName{Namespace: "ns", Name: "foo"},
 			initial: func() *backendTLSStore {
 				s := newBackendTLSStore()
-				s.UpsertBackendPolicy("ns", "foo", BackendTLSPolicy{})
-				s.DeleteBackendPolicy("ns", "foo")
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"}, BackendTLSPolicy{})
+				s.DeleteBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"})
 				return s
 			}(),
 			wantDeletion: false,
 		},
 		{
 			name: "element successfully deleted",
-			key:  namespacedName{Namespace: "ns", Name: "foo"},
+			key:  BackendTLSPolicyName{Namespace: "ns", Name: "foo"},
 			initial: func() *backendTLSStore {
 				s := newBackendTLSStore()
-				s.UpsertBackendPolicy("ns", "foo", BackendTLSPolicy{})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"}, BackendTLSPolicy{})
 				return s
 			}(),
 			wantDeletion: true,
 		},
 		{
 			name: "cleans up service associations",
-			key:  namespacedName{Namespace: "ns", Name: "foo"},
+			key:  BackendTLSPolicyName{Namespace: "ns", Name: "foo"},
 			initial: func() *backendTLSStore {
 				s := newBackendTLSStore()
-				s.UpsertBackendPolicy("ns", "foo", BackendTLSPolicy{
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"}, BackendTLSPolicy{
 					TargetRefs: sets.NewSimpleSetOf(TargetRef{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}),
 				})
 				return s
@@ -256,10 +256,10 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 		},
 		{
 			name: "cleans up sectioned service associations",
-			key:  namespacedName{Namespace: "ns", Name: "foo"},
+			key:  BackendTLSPolicyName{Namespace: "ns", Name: "foo"},
 			initial: func() *backendTLSStore {
 				s := newBackendTLSStore()
-				s.UpsertBackendPolicy("ns", "foo", BackendTLSPolicy{
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"}, BackendTLSPolicy{
 					TargetRefs: sets.NewSimpleSetOf(TargetRef{
 						Namespace: "ns", Group: "core", Kind: "Service", SectionName: "https", Name: "svc",
 					}),
@@ -270,61 +270,61 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 		},
 		{
 			name: "does not delete service if still referenced",
-			key:  namespacedName{Namespace: "ns", Name: "pol1"},
+			key:  BackendTLSPolicyName{Namespace: "ns", Name: "pol1"},
 			initial: func() *backendTLSStore {
 				s := newBackendTLSStore()
 				ref := TargetRef{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}
 				pol := BackendTLSPolicy{TargetRefs: sets.NewSimpleSetOf(ref)}
-				s.UpsertBackendPolicy("ns", "pol1", pol)
-				s.UpsertBackendPolicy("ns", "pol2", pol)
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "pol1"}, pol)
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "pol2"}, pol)
 				return s
 			}(),
 			wantDeletion: true,
 			wantServices: map[targetRef]service{
 				{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}: {
-					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "ns"}),
+					BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "ns"}),
 				},
 			},
 		},
 		{
 			name: "does not delete services if still referenced in base and sectioned refs",
-			key:  namespacedName{Namespace: "ns", Name: "pol1"},
+			key:  BackendTLSPolicyName{Namespace: "ns", Name: "pol1"},
 			initial: func() *backendTLSStore {
 				s := newBackendTLSStore()
 				portRef := TargetRef{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc", SectionName: "https"}
 				srvRef := portRef
 				srvRef.SectionName = ""
 				pol := BackendTLSPolicy{TargetRefs: sets.NewSimpleSetOf(portRef, srvRef)}
-				s.UpsertBackendPolicy("ns", "pol1", pol)
-				s.UpsertBackendPolicy("ns", "pol2", pol)
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "pol1"}, pol)
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "pol2"}, pol)
 				return s
 			}(),
 			wantDeletion: true,
 			wantServices: map[targetRef]service{
 				{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}: {
-					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "ns"}),
+					BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "ns"}),
 					Sections: map[string]serviceSection{
-						"https": {Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "ns"})},
+						"https": {Policies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "ns"})},
 					},
 				},
 			},
 		},
 		{
 			name: "does not delete services if still sectioned refs",
-			key:  namespacedName{Namespace: "ns", Name: "pol1"},
+			key:  BackendTLSPolicyName{Namespace: "ns", Name: "pol1"},
 			initial: func() *backendTLSStore {
 				s := newBackendTLSStore()
 				ref := TargetRef{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc", SectionName: "https"}
 				pol := BackendTLSPolicy{TargetRefs: sets.NewSimpleSetOf(ref)}
-				s.UpsertBackendPolicy("ns", "pol1", pol)
-				s.UpsertBackendPolicy("ns", "pol2", pol)
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "pol1"}, pol)
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "pol2"}, pol)
 				return s
 			}(),
 			wantDeletion: true,
 			wantServices: map[targetRef]service{
 				{Namespace: "ns", Group: "core", Kind: "Service", Name: "svc"}: {
 					Sections: map[string]serviceSection{
-						"https": {Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "ns"})},
+						"https": {Policies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "ns"})},
 					},
 				},
 			},
@@ -335,10 +335,10 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := tc.initial
 
-			_, changed := store.DeleteBackendPolicy(tc.key.Namespace, tc.key.Name)
+			_, changed := store.DeleteBackendPolicy(tc.key)
 
 			if changed != tc.wantDeletion {
-				t.Errorf(`DeleteBackend(%s, %s) = %t, wanted %t`, tc.key.Namespace, tc.key.Name, changed, tc.wantDeletion)
+				t.Errorf(`DeleteBackend(%+v) = %t, wanted %t`, tc.key, changed, tc.wantDeletion)
 			}
 
 			store.mu.RLock()
@@ -585,7 +585,7 @@ func TestBackendStoreReadonlyClone(t *testing.T) {
 			name:  "empty store remains empty after mutation",
 			setup: func(s *backendTLSStore) {},
 			mutate: func(s *backendTLSStore) {
-				s.UpsertBackendPolicy("ns", "a", BackendTLSPolicy{})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "a"}, BackendTLSPolicy{})
 			},
 			assert: func(t *testing.T, clone readonlyBackendTLSStore) {
 				if keys := clone.policies.Keys(); keys.Size() != 0 {
@@ -596,18 +596,18 @@ func TestBackendStoreReadonlyClone(t *testing.T) {
 		{
 			name: "single policy snapshot is immutable",
 			setup: func(s *backendTLSStore) {
-				s.UpsertBackendPolicy("default", "backend", BackendTLSPolicy{
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "default", Name: "backend"}, BackendTLSPolicy{
 					CreatedAt: time.Unix(100, 0),
 					Hostname:  "example.com",
 				})
 			},
 			mutate: func(s *backendTLSStore) {
-				s.DeleteBackendPolicy("default", "backend")
-				s.UpsertBackendPolicy("default", "other", BackendTLSPolicy{Hostname: "mutated.com"})
+				s.DeleteBackendPolicy(BackendTLSPolicyName{Namespace: "default", Name: "backend"})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "default", Name: "other"}, BackendTLSPolicy{Hostname: "mutated.com"})
 			},
 			assert: func(t *testing.T, clone readonlyBackendTLSStore) {
 				keys := clone.policies.Keys()
-				want := []namespacedName{{Name: "backend", Namespace: "default"}}
+				want := []BackendTLSPolicyName{{Name: "backend", Namespace: "default"}}
 				if keys.Size() != uint(len(want)) {
 					t.Fatalf(`unexpected clone: got %+v, wanted %+v`, keys, want)
 				}
@@ -630,11 +630,11 @@ func TestBackendStoreReadonlyClone(t *testing.T) {
 			name: "services map is independently cloned",
 			setup: func(s *backendTLSStore) {
 				tr := TargetRef{Namespace: "default", Name: "svc", Kind: "Service"}
-				s.UpsertBackendPolicy("default", "backend", BackendTLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "default", Name: "backend"}, BackendTLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
 			},
 			mutate: func(s *backendTLSStore) {
 				tr := TargetRef{Namespace: "default", Name: "svc", Kind: "Service"}
-				s.UpsertBackendPolicy("default", "another-backend", BackendTLSPolicy{TargetRefs: sets.NewSimpleSetOf(tr)})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "default", Name: "another-backend"}, BackendTLSPolicy{TargetRefs: sets.NewSimpleSetOf(tr)})
 			},
 			assert: func(t *testing.T, clone readonlyBackendTLSStore) {
 				keys := clone.services.Keys()
@@ -643,7 +643,7 @@ func TestBackendStoreReadonlyClone(t *testing.T) {
 				if !exists || keys.Size() != 1 || !keys.Contains(ref) {
 					t.Fatalf("services clone mutated: %v", keys)
 				}
-				if vals.BasePolicies.Size() != 1 || !vals.BasePolicies.Contains(namespacedName{Name: "backend", Namespace: "default"}) {
+				if vals.BasePolicies.Size() != 1 || !vals.BasePolicies.Contains(BackendTLSPolicyName{Name: "backend", Namespace: "default"}) {
 					t.Fatalf(`values = %+v, wanted {Name: "backend", Namespace: "default"}`, vals.BasePolicies)
 				}
 			},
@@ -652,13 +652,13 @@ func TestBackendStoreReadonlyClone(t *testing.T) {
 			name: "services map with sections",
 			setup: func(s *backendTLSStore) {
 				tr := TargetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}
-				s.UpsertBackendPolicy("default", "backend1", BackendTLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "default", Name: "backend1"}, BackendTLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
 				tr.SectionName = "section"
-				s.UpsertBackendPolicy("default", "backend2", BackendTLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "default", Name: "backend2"}, BackendTLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
 			},
 			mutate: func(s *backendTLSStore) {
 				tr := TargetRef{Namespace: "default", Name: "svc", Kind: "Service", Group: "core"}
-				s.UpsertBackendPolicy("default", "another", BackendTLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "default", Name: "another"}, BackendTLSPolicy{Hostname: "hostname.com", TargetRefs: sets.NewSimpleSetOf(tr)})
 			},
 			assert: func(t *testing.T, clone readonlyBackendTLSStore) {
 				keys := clone.services.Keys()
@@ -667,14 +667,14 @@ func TestBackendStoreReadonlyClone(t *testing.T) {
 				if !exists || keys.Size() != 1 {
 					t.Fatalf("expected only %+v to exist in %+v", ref, keys)
 				}
-				if service.BasePolicies.Size() != 1 || !service.BasePolicies.Contains(namespacedName{Name: "backend1", Namespace: "default"}) {
+				if service.BasePolicies.Size() != 1 || !service.BasePolicies.Contains(BackendTLSPolicyName{Name: "backend1", Namespace: "default"}) {
 					t.Fatalf(`base policies = %+v, wanted {Name: "backend", Namespace: "default"}`, service.BasePolicies)
 				}
 				section, exists := service.Sections["section"]
 				if !exists {
 					t.Fatalf(`expected section "section" to be present in %+v`, service.Sections)
 				}
-				if section.Policies.Size() != 1 || !section.Policies.Contains(namespacedName{Namespace: "default", Name: "backend2"}) {
+				if section.Policies.Size() != 1 || !section.Policies.Contains(BackendTLSPolicyName{Namespace: "default", Name: "backend2"}) {
 					t.Fatalf(`policies for "section" = %+v, wanted {Name: "backend2", Namespace: "default"} to be present`, section.Policies)
 				}
 			},
@@ -713,10 +713,10 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 			wantChanged: true,
 			wantServices: map[targetRef]service{
 				inputRef: {
-					BasePolicies: sets.NewConcurrentSet[namespacedName](),
+					BasePolicies: sets.NewConcurrentSet[BackendTLSPolicyName](),
 					Sections: map[string]serviceSection{
 						"https": {
-							Policies: sets.NewConcurrentSet[namespacedName](),
+							Policies: sets.NewConcurrentSet[BackendTLSPolicyName](),
 							Port:     443,
 						},
 					},
@@ -728,10 +728,10 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 			setup: func(s *backendTLSStore) {
 				s.services = map[targetRef]service{
 					inputRef: {
-						BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+						BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol1", Namespace: "default"}),
 						Sections: map[string]serviceSection{
 							"https": {
-								Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+								Policies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "default"}),
 								Port:     443,
 							},
 						},
@@ -742,10 +742,10 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 			wantChanged: false,
 			wantServices: map[targetRef]service{
 				inputRef: {
-					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+					BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol1", Namespace: "default"}),
 					Sections: map[string]serviceSection{
 						"https": {
-							Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+							Policies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "default"}),
 							Port:     443,
 						},
 					},
@@ -757,10 +757,10 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 			setup: func(s *backendTLSStore) {
 				s.services = map[targetRef]service{
 					inputRef: {
-						BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+						BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol1", Namespace: "default"}),
 						Sections: map[string]serviceSection{
 							"https": {
-								Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+								Policies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "default"}),
 								Port:     443,
 							},
 						},
@@ -771,14 +771,14 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 			wantChanged: true,
 			wantServices: map[targetRef]service{
 				inputRef: {
-					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+					BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol1", Namespace: "default"}),
 					Sections: map[string]serviceSection{
 						"https": {
-							Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+							Policies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "default"}),
 							Port:     443,
 						},
 						"tls": {
-							Policies: sets.NewConcurrentSet[namespacedName](),
+							Policies: sets.NewConcurrentSet[BackendTLSPolicyName](),
 							Port:     8443,
 						},
 					},
@@ -790,14 +790,14 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 			setup: func(s *backendTLSStore) {
 				s.services = map[targetRef]service{
 					inputRef: {
-						BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+						BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol1", Namespace: "default"}),
 						Sections: map[string]serviceSection{
 							"https": {
-								Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+								Policies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "default"}),
 								Port:     443,
 							},
 							"tls": {
-								Policies: sets.NewConcurrentSet[namespacedName](),
+								Policies: sets.NewConcurrentSet[BackendTLSPolicyName](),
 								Port:     8443,
 							},
 						},
@@ -808,10 +808,10 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 			wantChanged: true,
 			wantServices: map[targetRef]service{
 				inputRef: {
-					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+					BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol1", Namespace: "default"}),
 					Sections: map[string]serviceSection{
 						"https": {
-							Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+							Policies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "default"}),
 							Port:     443,
 						},
 					},
@@ -823,10 +823,10 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 			setup: func(s *backendTLSStore) {
 				s.services = map[targetRef]service{
 					inputRef: {
-						BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+						BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol1", Namespace: "default"}),
 						Sections: map[string]serviceSection{
 							"https": {
-								Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+								Policies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "default"}),
 								Port:     8443,
 							},
 						},
@@ -837,10 +837,10 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 			wantChanged: true,
 			wantServices: map[targetRef]service{
 				inputRef: {
-					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+					BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol1", Namespace: "default"}),
 					Sections: map[string]serviceSection{
 						"https": {
-							Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+							Policies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "default"}),
 							Port:     443,
 						},
 					},
@@ -852,14 +852,14 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 			setup: func(s *backendTLSStore) {
 				s.services = map[targetRef]service{
 					inputRef: {
-						BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+						BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol1", Namespace: "default"}),
 						Sections: map[string]serviceSection{
 							"https": {
-								Policies: sets.NewConcurrentSetOf(namespacedName{Name: "pol2", Namespace: "default"}),
+								Policies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "default"}),
 								Port:     443,
 							},
 							"tls": {
-								Policies: sets.NewConcurrentSet[namespacedName](),
+								Policies: sets.NewConcurrentSet[BackendTLSPolicyName](),
 								Port:     8443,
 							},
 						},
@@ -870,7 +870,7 @@ func TestBackendStoreUpsertServicePorts(t *testing.T) {
 			wantChanged: true,
 			wantServices: map[targetRef]service{
 				inputRef: {
-					BasePolicies: sets.NewConcurrentSetOf(namespacedName{Name: "pol1", Namespace: "default"}),
+					BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Name: "pol1", Namespace: "default"}),
 				},
 			},
 		},
@@ -972,11 +972,11 @@ func TestBackendStoreDeleteService(t *testing.T) {
 				s.UpsertServicePorts(ref, map[string]uint16{"https": 8080})
 			},
 			wantService: service{
-				BasePolicies: sets.NewConcurrentSet[namespacedName](),
+				BasePolicies: sets.NewConcurrentSet[BackendTLSPolicyName](),
 				Sections: map[string]serviceSection{
 					"https": {
 						Port:     8080,
-						Policies: sets.NewConcurrentSet[namespacedName](),
+						Policies: sets.NewConcurrentSet[BackendTLSPolicyName](),
 					},
 				},
 			},
@@ -1052,7 +1052,7 @@ func TestBackendStoreAreAllPortsDefined(t *testing.T) {
 		{
 			name: "1 section without ports",
 			setup: func(s *backendTLSStore) {
-				s.UpsertBackendPolicy("ns", "pol1", BackendTLSPolicy{
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "pol1"}, BackendTLSPolicy{
 					TargetRefs: sets.NewSimpleSetOf(
 						TargetRef{Namespace: inputRef.Namespace, Name: inputRef.Name, Group: inputRef.Group, Kind: inputRef.Kind, SectionName: "https"},
 					),

@@ -607,8 +607,8 @@ func TestBackendManagerDeleteBackendPolicy(t *testing.T) {
 			key:  namespacedName{Namespace: "ns", Name: "foo"},
 			initial: func(m *MockAdapter) *backendManager {
 				s := newBackendTLSStore()
-				s.UpsertBackendPolicy("ns", "foo", BackendTLSPolicy{})
-				s.DeleteBackendPolicy("ns", "foo")
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"}, BackendTLSPolicy{})
+				s.DeleteBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"})
 				return &backendManager{adapter: m, store: s}
 			},
 			wantDeletion: false,
@@ -618,7 +618,7 @@ func TestBackendManagerDeleteBackendPolicy(t *testing.T) {
 			key:  namespacedName{Namespace: "ns", Name: "foo"},
 			initial: func(m *MockAdapter) *backendManager {
 				s := newBackendTLSStore()
-				s.UpsertBackendPolicy("ns", "foo", BackendTLSPolicy{})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"}, BackendTLSPolicy{})
 				return &backendManager{adapter: m, store: s}
 			},
 			wantDeletion: true,

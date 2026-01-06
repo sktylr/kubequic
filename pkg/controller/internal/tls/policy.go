@@ -10,6 +10,10 @@ import (
 // CACertificateRef stores metadata about the source of a CA certificate
 type CACertificateRef = targetRef
 
+// BackendTLSPolicyName stores the name and namespace for a given
+// [BackendTLSPolicy].
+type BackendTLSPolicyName = namespacedName
+
 // A TargetRef is a reference to a backend TLS target, typically a service.
 type TargetRef struct {
 	Namespace   string
