@@ -80,7 +80,7 @@ type BackendManager interface {
 type backendManager struct {
 	log     logr.Logger
 	client  kclient.Client
-	store   *backendTLSStore
+	store   *backendStore
 	adapter Adapter
 	version atomic.Uint64
 }
@@ -95,7 +95,7 @@ type requestBuildingContext struct {
 
 // NewBackendTLSManager instantiates a new [BackendManager].
 func NewBackendTLSManager(c kclient.Client, log logr.Logger, adapter Adapter) BackendManager {
-	m := &backendManager{client: c, log: log, store: newBackendTLSStore(), adapter: adapter}
+	m := &backendManager{client: c, log: log, store: newBackendStore(), adapter: adapter}
 	// We initialise the version with the current unix timestamp to avoid the
 	// version going backwards in case of process restarts. There is a slim
 	// chance due to clock skew that this could actually go backwards however
