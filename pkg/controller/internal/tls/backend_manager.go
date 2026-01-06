@@ -40,12 +40,12 @@ type Adapter interface {
 
 type BackendManager interface {
 	// UpsertBackendPolicy atomically inserts or replaces the backend under the
-	// given namespace and string, invoking necessary callbacks if the contents
+	// given namespace and name, invoking necessary callbacks if the contents
 	// did not exist or were different.
-	UpsertBackendPolicy(ns, name string, tls BackendTLSPolicy)
+	UpsertBackendPolicy(name BackendTLSPolicyName, tls BackendTLSPolicy)
 	// DeleteBackendPolicy atomically deletes a backend's entry in the store,
 	// invoking necessary callbacks if the object existed within the store.
-	DeleteBackendPolicy(ns, name string)
+	DeleteBackendPolicy(name BackendTLSPolicyName)
 	// IsWatchedCertificateRef indicates whether the given certificate ref is
 	// being tracked by the manager.
 	IsWatchedCertificateRef(ref CACertificateRef) bool
@@ -106,16 +106,16 @@ func NewBackendTLSManager(c kclient.Client, log logr.Logger, adapter Adapter) Ba
 	return m
 }
 
-func (m *backendManager) UpsertBackendPolicy(ns, name string, tls BackendTLSPolicy) {
-	if m.store.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: ns, Name: name}, tls) {
-		m.fetchMissingCertificates(ns, name, tls)
-		m.fetchMissingServices(ns, name, tls)
+func (m *backendManager) UpsertBackendPolicy(name BackendTLSPolicyName, tls BackendTLSPolicy) {
+	if m.store.UpsertBackendPolicy(name, tls) {
+		m.fetchMissingCertificates(name, tls)
+		m.fetchMissingServices(name, tls)
 		m.onBackendChange()
 	}
 }
 
-func (m *backendManager) DeleteBackendPolicy(ns, name string) {
-	_, didDelete := m.store.DeleteBackendPolicy(BackendTLSPolicyName{Namespace: ns, Name: name})
+func (m *backendManager) DeleteBackendPolicy(name BackendTLSPolicyName) {
+	_, didDelete := m.store.DeleteBackendPolicy(name)
 	if !didDelete {
 		return
 	}
@@ -216,7 +216,7 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 
 // findHighestPriority finds the [BackendTLSPolicy] that has the highest
 // priority from the given service's policies.
-func (m *backendManager) findHighestPriorityPolicy(servicePols sets.Set[namespacedName], policies *maps.ReadonlyMap[namespacedName, BackendTLSPolicy]) *BackendTLSPolicy {
+func (m *backendManager) findHighestPriorityPolicy(servicePols sets.Set[BackendTLSPolicyName], policies *maps.ReadonlyMap[BackendTLSPolicyName, BackendTLSPolicy]) *BackendTLSPolicy {
 	if servicePols.Size() == 0 {
 		// TODO: log!
 		return nil
@@ -228,9 +228,9 @@ func (m *backendManager) findHighestPriorityPolicy(servicePols sets.Set[namespac
 		}
 		return &tlsPol
 	} else {
-		var currentName namespacedName
+		var currentName BackendTLSPolicyName
 		var policy BackendTLSPolicy
-		servicePols.ForEach(func(policyName namespacedName) {
+		servicePols.ForEach(func(policyName BackendTLSPolicyName) {
 			tlsPol, exists := policies.Get(policyName)
 			if !exists {
 				return
@@ -268,7 +268,7 @@ func (m *backendManager) onCertificateChange() {
 // tracked by the TLS store. Where the [CACertificateRef] is invalid, or the
 // certificate is malformed or stored incorrectly, we will silently fail to
 // abide by Kubernetes' eventual consistency model.
-func (m *backendManager) fetchMissingCertificates(ns, name string, tls BackendTLSPolicy) {
+func (m *backendManager) fetchMissingCertificates(name BackendTLSPolicyName, tls BackendTLSPolicy) {
 	if tls.UseSystemCertificates {
 		return
 	}
@@ -276,7 +276,7 @@ func (m *backendManager) fetchMissingCertificates(ns, name string, tls BackendTL
 		if m.IsWatchedCertificateRef(certRef) {
 			return
 		}
-		m.log.Info("Attempting to fetch certificate for TLS policy", "cert", certRef, "namespace", ns, "name", name)
+		m.log.Info("Attempting to fetch certificate for TLS policy", "cert", certRef, "name", name)
 
 		// Regardless of whether the certificate ref points to a valid
 		// certificate, we want to make sure we store the ref. This means that
@@ -348,7 +348,7 @@ func (m *backendManager) fetchMissingCertificate(certRef CACertificateRef) ([]by
 // information for services defined in the [BackendTLSPolicy]. Where we fail to
 // fetch or encounter a service that is already tracked, we silently fail and
 // rely on asynchronous reconciliation to handle the rest.
-func (m *backendManager) fetchMissingServices(ns, name string, tls BackendTLSPolicy) {
+func (m *backendManager) fetchMissingServices(name BackendTLSPolicyName, tls BackendTLSPolicy) {
 	refs := sets.NewSimpleSet[targetRef]()
 	tls.TargetRefs.ForEach(func(tr TargetRef) {
 		ref := targetRef{Namespace: tr.Namespace, Name: tr.Name, Kind: tr.Kind, Group: tr.Group}
@@ -365,7 +365,7 @@ func (m *backendManager) fetchMissingServices(ns, name string, tls BackendTLSPol
 			return
 		}
 
-		m.log.Info("Attempting to fetch service for TLS policy", "service", ref, "namespace", ns, "name", name)
+		m.log.Info("Attempting to fetch service for TLS policy", "service", ref, "name", name)
 
 		if ref.Kind != "Service" {
 			m.log.Error(errUnsupportedTargetRefKind, "Unsupported kind", "ref", ref)

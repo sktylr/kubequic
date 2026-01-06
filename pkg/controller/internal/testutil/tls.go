@@ -21,11 +21,11 @@ type FakeBackendTLSManager struct {
 }
 
 type UpsertBackendPolicyArgs struct {
-	DeleteBackendPolicyArgs
+	Name   tls.BackendTLSPolicyName
 	Policy tls.BackendTLSPolicy
 }
 
-type DeleteBackendPolicyArgs namespacedName
+type DeleteBackendPolicyArgs = tls.BackendTLSPolicyName
 
 type UpsertCertificateArgs struct {
 	Ref tls.CACertificateRef
@@ -63,23 +63,16 @@ func NewFakeBackendTLSManager() tls.BackendManager {
 	}
 }
 
-func (m *FakeBackendTLSManager) UpsertBackendPolicy(ns, name string, pol tls.BackendTLSPolicy) {
+func (m *FakeBackendTLSManager) UpsertBackendPolicy(name tls.BackendTLSPolicyName, pol tls.BackendTLSPolicy) {
 	args := UpsertBackendPolicyArgs{
-		DeleteBackendPolicyArgs: DeleteBackendPolicyArgs{
-			Namespace: ns,
-			Name:      name,
-		},
+		Name:   name,
 		Policy: pol,
 	}
 	m.UpsertBackendCalls = append(m.UpsertBackendCalls, args)
 }
 
-func (m *FakeBackendTLSManager) DeleteBackendPolicy(ns, name string) {
-	args := DeleteBackendPolicyArgs{
-		Namespace: ns,
-		Name:      name,
-	}
-	m.DeleteBackendCalls = append(m.DeleteBackendCalls, args)
+func (m *FakeBackendTLSManager) DeleteBackendPolicy(name tls.BackendTLSPolicyName) {
+	m.DeleteBackendCalls = append(m.DeleteBackendCalls, name)
 }
 
 func (m *FakeBackendTLSManager) IsWatchedCertificateRef(ref tls.CACertificateRef) bool {

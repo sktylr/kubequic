@@ -42,7 +42,7 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 			return ctrl.Result{}, err
 		}
 		l.Info("deleting BackendTLSPolicy")
-		r.tlsMgr.DeleteBackendPolicy(req.Namespace, req.Name)
+		r.tlsMgr.DeleteBackendPolicy(tls.BackendTLSPolicyName{Namespace: req.Namespace, Name: req.Name})
 		return ctrl.Result{}, nil
 	}
 
@@ -95,7 +95,7 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 		}
 	}
 
-	r.tlsMgr.UpsertBackendPolicy(req.Namespace, req.Name, tlsRef)
+	r.tlsMgr.UpsertBackendPolicy(tls.BackendTLSPolicyName{Namespace: req.Namespace, Name: req.Name}, tlsRef)
 	l.Info("Pushed change to CA store")
 
 	return ctrl.Result{}, nil

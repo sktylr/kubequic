@@ -64,7 +64,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 			},
 			wantUpsertCalls: []testutil.UpsertBackendPolicyArgs{
 				{
-					DeleteBackendPolicyArgs: testutil.DeleteBackendPolicyArgs{
+					Name: tls.BackendTLSPolicyName{
 						Namespace: "default",
 						Name:      "backend",
 					},
@@ -128,7 +128,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 			},
 			wantUpsertCalls: []testutil.UpsertBackendPolicyArgs{
 				{
-					DeleteBackendPolicyArgs: testutil.DeleteBackendPolicyArgs{
+					Name: tls.BackendTLSPolicyName{
 						Namespace: "custom",
 						Name:      "backend",
 					},
@@ -206,7 +206,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 			},
 			wantUpsertCalls: []testutil.UpsertBackendPolicyArgs{
 				{
-					DeleteBackendPolicyArgs: testutil.DeleteBackendPolicyArgs{
+					Name: tls.BackendTLSPolicyName{
 						Namespace: "default",
 						Name:      "backend",
 					},
@@ -270,7 +270,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 			}
 			if tc.wantUpsertCalls != nil {
 				if !slices.EqualFunc(tlsMgr.UpsertBackendCalls, tc.wantUpsertCalls, func(a, b testutil.UpsertBackendPolicyArgs) bool {
-					return a.DeleteBackendPolicyArgs == b.DeleteBackendPolicyArgs && a.Policy.Equal(b.Policy)
+					return a.Name == b.Name && a.Policy.Equal(b.Policy)
 				}) {
 					t.Fatalf(`upsert calls = %+v, wanted %+v`, tlsMgr.UpsertBackendCalls, tc.wantUpsertCalls)
 				}
