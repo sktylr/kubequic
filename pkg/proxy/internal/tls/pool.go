@@ -54,7 +54,7 @@ func (p *Pool) ConfigForHostAndPort(host, port string) (*tls.Config, ConfigSourc
 	custom.RootCAs = config.CAPool
 	custom.InsecureSkipVerify = false
 	sans := config.SubjectAltNames
-	if sans.Size() == 0 {
+	if sans == nil || sans.Size() == 0 {
 		// Where a Hostname and SANs are included on a config, the hostname
 		// should only be used as an SNI for connecting to the backend and at
 		// least 1 of the SANs must be verified by the cert presented. Where
