@@ -52,14 +52,20 @@ func (p *Pool) ConfigForHostAndPort(host, port string) (*tls.Config, ConfigSourc
 	custom := p.base.Clone()
 	custom.ServerName = config.ServerName
 	custom.RootCAs = config.CAPool
-	// We have to ensure InsecureSkipVerify is true here to disable the default
-	// verification that takes place. This does not disable VerifyConnection
-	// and ensures the verification does not prematurely exit.
-	custom.InsecureSkipVerify = true
+	custom.InsecureSkipVerify = false
+	sans := config.SubjectAltNames
+	if sans.Size() == 0 {
+		// Where a Hostname and SANs are included on a config, the hostname
+		// should only be used as an SNI for connecting to the backend and at
+		// least 1 of the SANs must be verified by the cert presented. Where
+		// there are no SANs, the hostname is used both as the SNI and as the
+		// only verification point.
+		sans = sets.NewSimpleSetOf(config.ServerName)
+	}
 	custom.VerifyConnection = func(cs tls.ConnectionState) error {
 		leaf := cs.PeerCertificates[0]
 		var err error
-		config.SubjectAltNames.ForEachUntil(func(s string) bool {
+		sans.ForEachUntil(func(s string) bool {
 			err = leaf.VerifyHostname(s)
 			return err == nil
 		})
