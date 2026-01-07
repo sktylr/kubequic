@@ -73,10 +73,11 @@ func TestReverseTrieLookup(t *testing.T) {
 
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
-				trie := newReverseTrie[int]()
+				b := NewReverseTrieBuilder[int]()
 				for k, v := range tc.in {
-					trie.Insert(k, &v)
+					b.Add(k, &v)
 				}
+				trie := b.Build()
 
 				val, found := trie.Find(tc.search)
 				if found || val != nil {
@@ -162,10 +163,11 @@ func TestReverseTrieLookup(t *testing.T) {
 
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
-				trie := newReverseTrie[int]()
+				b := NewReverseTrieBuilder[int]()
 				for k, v := range tc.in {
-					trie.Insert(k, &v)
+					b.Add(k, &v)
 				}
+				trie := b.Build()
 
 				got, found := trie.Find(tc.search)
 

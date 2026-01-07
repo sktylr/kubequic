@@ -36,9 +36,6 @@ func newReverseTrieNode[V any](key string, nsegs int) *reverseTrieNode[V] {
 	return n
 }
 
-// Find attempts to lookup an element in the trie with the given key. It
-// returns a tuple containing the value and a boolean indicating whether the
-// element was found successfully.
 func (t *reverseTrie[V]) Find(s string) (*V, bool) {
 	terminal := make([]*reverseTrieNode[V], 0)
 	eligible := []*reverseTrieNode[V]{t.root}
