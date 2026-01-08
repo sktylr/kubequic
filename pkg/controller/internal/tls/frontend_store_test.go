@@ -3,6 +3,9 @@ package tls
 import (
 	"bytes"
 	"testing"
+	"time"
+
+	"github.com/sktylr/kubequic/internal/sets"
 )
 
 func TestFrontendStoreUpsertCertificate(t *testing.T) {
@@ -207,6 +210,198 @@ func TestFrontendStoreDeleteCertificate(t *testing.T) {
 				t.Errorf(`Expected [%+v] to be deleted, was still present`, ref)
 			}
 			store.mu.RUnlock()
+		})
+	}
+}
+
+func TestFrontendStoreUpsertGateway(t *testing.T) {
+	ref := GatewayRef{Namespace: "default", Name: "gw"}
+	tests := []struct {
+		name    string
+		initial map[GatewayRef]Gateway
+		gw      Gateway
+		want    bool
+	}{
+		{
+			name:    "empty store",
+			initial: map[GatewayRef]Gateway{},
+			gw: Gateway{
+				CreatedAt: time.Now(),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com"}: {
+						Certificates: sets.NewSimpleSetOf(
+							CertificateRef{Name: "tls", Namespace: "default", Kind: "Secret", Group: "core"},
+						),
+					},
+				},
+			},
+			want: true,
+		},
+		{
+			name: "gateway already populated and no change",
+			initial: map[GatewayRef]Gateway{
+				ref: {
+					CreatedAt: time.Date(2026, time.January, 8, 0, 0, 0, 0, time.UTC),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.example.com", Port: 8443}: {
+							Certificates: sets.NewSimpleSetOf(
+								CertificateRef{Namespace: "ns", Name: "tls-1"},
+							),
+						},
+						{Hostname: "test.example.com", Port: 8443}: {
+							Certificates: sets.NewSimpleSetOf(
+								CertificateRef{Namespace: "ns", Name: "tls-2"},
+							),
+						},
+					},
+				},
+			},
+			gw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 8, 0, 0, 0, 0, time.UTC),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com", Port: 8443}: {
+						Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "ns", Name: "tls-1"}),
+					},
+					{Hostname: "test.example.com", Port: 8443}: {
+						Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "ns", Name: "tls-2"}),
+					},
+				},
+			},
+			want: false,
+		},
+		{
+			name: "created at changed",
+			initial: map[GatewayRef]Gateway{
+				ref: {
+					CreatedAt: time.Date(2026, time.January, 8, 7, 6, 5, 4, time.UTC),
+					Listeners: map[ListenerRef]Listener{},
+				},
+			},
+			gw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 9, 8, 7, 6, 5, time.UTC),
+				Listeners: map[ListenerRef]Listener{},
+			},
+			want: true,
+		},
+		{
+			name: "listeners changed certificate references",
+			initial: map[GatewayRef]Gateway{
+				ref: {
+					CreatedAt: time.Date(2026, time.January, 8, 0, 0, 0, 0, time.UTC),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.example.com", Port: 8443}: {
+							Certificates: sets.NewSimpleSetOf(
+								CertificateRef{Namespace: "ns", Name: "tls-1"},
+							),
+						},
+						{Hostname: "test.example.com", Port: 8443}: {
+							Certificates: sets.NewSimpleSetOf(
+								CertificateRef{Namespace: "ns", Name: "tls-2"},
+							),
+						},
+					},
+				},
+			},
+			gw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 8, 0, 0, 0, 0, time.UTC),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com", Port: 8443}: {
+						Certificates: sets.NewSimpleSetOf(
+							CertificateRef{Namespace: "ns", Name: "tls-2"},
+						),
+					},
+					{Hostname: "test.example.com", Port: 8443}: {
+						Certificates: sets.NewSimpleSetOf(
+							CertificateRef{Namespace: "ns", Name: "tls-1"},
+						),
+					},
+				},
+			},
+			want: true,
+		},
+		{
+			name: "listener deleted",
+			initial: map[GatewayRef]Gateway{
+				ref: {
+					CreatedAt: time.Date(2026, time.January, 8, 0, 0, 0, 0, time.UTC),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.example.com", Port: 8443}: {
+							Certificates: sets.NewSimpleSetOf(
+								CertificateRef{Namespace: "ns", Name: "tls-1"},
+							),
+						},
+						{Hostname: "test.example.com", Port: 8443}: {
+							Certificates: sets.NewSimpleSetOf(
+								CertificateRef{Namespace: "ns", Name: "tls-2"},
+							),
+						},
+					},
+				},
+			},
+			gw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 8, 0, 0, 0, 0, time.UTC),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com", Port: 8443}: {
+						Certificates: sets.NewSimpleSetOf(
+							CertificateRef{Namespace: "ns", Name: "tls-1"},
+						),
+					},
+				},
+			},
+			want: true,
+		},
+		{
+			name: "listener added",
+			initial: map[GatewayRef]Gateway{
+				ref: {
+					CreatedAt: time.Date(2026, time.January, 8, 0, 0, 0, 0, time.UTC),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.example.com", Port: 8443}: {
+							Certificates: sets.NewSimpleSetOf(
+								CertificateRef{Namespace: "ns", Name: "tls-1"},
+							),
+						},
+					},
+				},
+			},
+			gw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 8, 0, 0, 0, 0, time.UTC),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com", Port: 8443}: {
+						Certificates: sets.NewSimpleSetOf(
+							CertificateRef{Namespace: "ns", Name: "tls-1"},
+						),
+					},
+					{Hostname: "test.example.com", Port: 8443}: {
+						Certificates: sets.NewSimpleSetOf(
+							CertificateRef{Namespace: "ns", Name: "tls-2"},
+						),
+					},
+				},
+			},
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFrontendStore()
+			for ref, gw := range tc.initial {
+				store.UpsertGateway(ref, gw)
+			}
+
+			got := store.UpsertGateway(ref, tc.gw)
+
+			store.mu.RLock()
+			gw := store.gateways[ref]
+			store.mu.RUnlock()
+
+			if got != tc.want {
+				t.Errorf("UpsertGateway = %t, wanted %t", got, tc.want)
+			}
+			if !gw.equal(tc.gw) {
+				t.Errorf("stored gateway = %+v, wanted %+v", gw, tc.gw)
+			}
 		})
 	}
 }

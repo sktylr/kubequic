@@ -2,7 +2,11 @@ package tls
 
 import (
 	"bytes"
+	"maps"
 	"sync"
+	"time"
+
+	"github.com/sktylr/kubequic/internal/sets"
 )
 
 // frontendStore tracks TLS information for the client-facing portion of the
@@ -10,12 +14,57 @@ import (
 // certificates that are presented to the client when establishing a TLS
 // connection.
 type frontendStore struct {
-	mu    sync.RWMutex
-	certs map[CertificateRef]Certificate
+	mu       sync.RWMutex
+	certs    map[CertificateRef]Certificate
+	gateways map[GatewayRef]Gateway
+}
+
+// Hostname defines a virtual hostname that the Gateway accepts traffic on. It
+// is logically equivalent to a TLS SNI or a HTTP Host header. It can either be
+// an exact match (e.g, "example.com"), or a wildcard match (e.g.
+// "*.example.com"), where the wildcard character may only appear once and must
+// appear as the leftmost character, immediately followed by a separator (".").
+// The wildcard can match any number of segments - e.g. "foo.test.example.com"
+// and "test.example.com" would match "*.example.com", but "example.com" would
+// not.
+type Hostname string
+
+// GatewayRef defines the name and namespace under which a [Gateway] is known.
+type GatewayRef = namespacedName
+
+// Gateway is a config that instructs the data plane how to accept traffic.
+type Gateway struct {
+	// CreatedAt references the time the Gateway was created in Kubernetes.
+	CreatedAt time.Time
+	// Listeners are the (hostname, port) pairs that the Gateway "binds" to and
+	// includes listener-specific information, such as client-facing TLS
+	// configs.
+	Listeners map[ListenerRef]Listener
+}
+
+// ListenerRef defines the (hostname, pair) that a listener binds to.
+type ListenerRef struct {
+	Hostname Hostname
+	Port     uint16
+}
+
+// Listener contains information about how the Gateway should accept traffic on
+// the specific (hostname, port) pair.
+type Listener struct {
+	// Certificates is the list of certificates that the server should present
+	// to a client during the TLS handshake. Although Certificates is a
+	// [sets.Set], behaviour is ambiguous whenever more than 1 certificate is
+	// present. In such cases, the data plane will present one of the
+	// certificates to the client during the handshake, but there is no control
+	// over which of those are chosen.
+	Certificates sets.Set[CertificateRef]
 }
 
 func newFrontendStore() *frontendStore {
-	return &frontendStore{certs: make(map[CertificateRef]Certificate)}
+	return &frontendStore{
+		certs:    make(map[CertificateRef]Certificate),
+		gateways: make(map[GatewayRef]Gateway),
+	}
 }
 
 // UpsertCertificate atomically replaces the (cert, key) pair under the given
@@ -71,4 +120,30 @@ func (s *frontendStore) DeleteCertificate(ref CertificateRef) (Certificate, bool
 	cert, exists := s.certs[ref]
 	delete(s.certs, ref)
 	return cert, exists
+}
+
+// UpsertGateway atomically inserts or updates a [Gateway] object in the store.
+// If the object was inserted or was different to the previously stored object,
+// this function returns true.
+func (s *frontendStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	old, exists := s.gateways[ref]
+	if exists && old.equal(gw) {
+		return false
+	}
+
+	s.gateways[ref] = gw
+
+	return true
+}
+
+// equal compares two [Gateway] objects to determine if they are logically
+// equivalent.
+func (g Gateway) equal(other Gateway) bool {
+	return g.CreatedAt.Equal(other.CreatedAt) &&
+		maps.EqualFunc(g.Listeners, other.Listeners, func(a, b Listener) bool {
+			return sets.Equal(a.Certificates, b.Certificates)
+		})
 }
