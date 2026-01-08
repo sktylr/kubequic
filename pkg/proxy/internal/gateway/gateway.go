@@ -38,10 +38,6 @@ type GatewayConfig struct {
 type certificates struct {
 	// The certificates that are stored under a hostname pattern.
 	Certs trie.ReverseTrie[tls.Certificate]
-	// Fallback is used when a more specific match cannot be determined using
-	// [certificates.Certs]. It is not mandatory and is only used if no match
-	// can be found and it is non-nil.
-	Fallback *tls.Certificate
 	// Version tracks the current version of the [Gateway] to ensure we can be
 	// idempotent when updating the internal state.
 	Version uint64
@@ -61,9 +57,6 @@ func (g *Gateway) CertificateForHost(host string) (*tls.Certificate, error) {
 	conf := g.certs.Load()
 	cert, ok := conf.Certs.Find(host)
 	if !ok {
-		if conf.Fallback != nil {
-			return conf.Fallback, nil
-		}
 		return nil, fmt.Errorf("%w: hostname=%s", ErrUnrecognisedHost, host)
 	}
 	return cert, nil
@@ -74,13 +67,15 @@ func (g *Gateway) CertificateForHost(host string) (*tls.Certificate, error) {
 // if the requested version exceeds that which is already stored. Additionally,
 // the operation can be cancelled externally by using [context.CancelFunc].
 func (g *Gateway) CompareAndSwapCertificates(ctx context.Context, conf GatewayConfig, version uint64) error {
-	next := &certificates{
-		Version:  version,
-		Fallback: conf.Fallback,
-	}
+	next := &certificates{Version: version}
 	tb := trie.NewReverseTrieBuilder[tls.Certificate]()
 	for host, cert := range conf.PerHostCertificates {
 		tb.Add(host, cert)
+	}
+	// The fallback will match against any host so long as a more specific
+	// host does not exist.
+	if conf.Fallback != nil {
+		tb.Add("*", conf.Fallback)
 	}
 	next.Certs = tb.Build()
 
