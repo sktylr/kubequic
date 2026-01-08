@@ -44,7 +44,9 @@ func TestGatewayCertificateForHost(t *testing.T) {
 			name: "empty with fallback",
 			setup: func(g *Gateway) {
 				old := g.certs.Load()
-				old.Fallback = &tls.Certificate{Certificate: match}
+				old.Certs = trie.NewReverseTrieBuilder[tls.Certificate]().
+					Add("*", &tls.Certificate{Certificate: match}).
+					Build()
 				g.certs.Store(old)
 			},
 			host: "foo.example.com",
@@ -57,8 +59,9 @@ func TestGatewayCertificateForHost(t *testing.T) {
 					Add("foo.example.com", &tls.Certificate{Certificate: noMatch}).
 					Add("example.org", &tls.Certificate{Certificate: noMatch}).
 					Add("*.example.com", &tls.Certificate{Certificate: noMatch}).
+					// Fallback:
+					Add("*", &tls.Certificate{Certificate: match}).
 					Build()
-				old.Fallback = &tls.Certificate{Certificate: match}
 				g.certs.Store(old)
 			},
 			host: "example.com",
@@ -209,6 +212,7 @@ func TestGatewayCompareAndSwapCertificates(t *testing.T) {
 					"*.baz.com":   {Certificate: [][]byte{[]byte("*.baz.com")}},
 					"*.test.org":  {Certificate: [][]byte{[]byte("*.test.org")}},
 				},
+				Fallback: &tls.Certificate{Certificate: [][]byte{[]byte("fallback")}},
 			}
 			err := gw.CompareAndSwapCertificates(ctx, conf, tc.nextVersion)
 
@@ -228,6 +232,13 @@ func TestGatewayCompareAndSwapCertificates(t *testing.T) {
 					if !slices.EqualFunc(cert.Certificate, inCert.Certificate, bytes.Equal) {
 						t.Errorf("cert = %s, wanted %s", cert.Certificate, inCert.Certificate)
 					}
+				}
+				host, err := gw.CertificateForHost("no.match.com")
+				if err != nil {
+					t.Errorf(`CertificateForHost("no.match.com") = _, %+v, did not expect error`, err)
+				}
+				if !slices.EqualFunc(host.Certificate, [][]byte{[]byte("fallback")}, bytes.Equal) {
+					t.Errorf(`Certificate = %s, wanted "fallback"`, host.Certificate)
 				}
 			}
 		})
