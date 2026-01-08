@@ -139,6 +139,19 @@ func (s *frontendStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 	return true
 }
 
+// DeleteGateway deletes the [Gateway] object under the given ref, returning
+// the deleted object and a boolean indicating success. Where the object has
+// already been deleted from the store, a zero-value [Gateway] and false are
+// returned.
+func (s *frontendStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	old, exists := s.gateways[ref]
+	delete(s.gateways, ref)
+	return old, exists
+}
+
 // equal compares two [Gateway] objects to determine if they are logically
 // equivalent.
 func (g Gateway) equal(other Gateway) bool {
