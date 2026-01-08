@@ -148,3 +148,65 @@ func TestFrontendStoreIsWatchedCertificate(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendStoreDeleteCertificate(t *testing.T) {
+	ref := CertificateRef{Namespace: "ns", Name: "tls", Kind: "Secret"}
+	tests := []struct {
+		name         string
+		initial      *frontendStore
+		wantDeletion bool
+	}{
+		{
+			name:         "empty store",
+			initial:      newFrontendStore(),
+			wantDeletion: false,
+		},
+		{
+			name: "element already deleted",
+			initial: func() *frontendStore {
+				s := newFrontendStore()
+				s.UpsertCertificate(ref, []byte("cert"), []byte("key"))
+				s.DeleteCertificate(ref)
+				return s
+			}(),
+			wantDeletion: false,
+		},
+		{
+			name: "element successfully deleted",
+			initial: func() *frontendStore {
+				s := newFrontendStore()
+				s.UpsertCertificate(ref, []byte("cert"), []byte("key"))
+				return s
+			}(),
+			wantDeletion: true,
+		},
+		{
+			name: "different group",
+			initial: func() *frontendStore {
+				s := newFrontendStore()
+				r := CertificateRef{Namespace: ref.Namespace, Name: ref.Name, Kind: ref.Kind, Group: "other group"}
+				s.UpsertCertificate(r, []byte("cert"), []byte("key"))
+				return s
+			}(),
+			wantDeletion: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := tc.initial
+
+			_, changed := store.DeleteCertificate(ref)
+
+			if changed != tc.wantDeletion {
+				t.Errorf(`DeleteCertificate(%+v) = %t, wanted %t`, ref, changed, tc.wantDeletion)
+			}
+
+			store.mu.RLock()
+			if _, exists := store.certs[ref]; exists {
+				t.Errorf(`Expected [%+v] to be deleted, was still present`, ref)
+			}
+			store.mu.RUnlock()
+		})
+	}
+}
