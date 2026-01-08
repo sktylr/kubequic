@@ -1,0 +1,94 @@
+package tls
+
+import (
+	"bytes"
+	"testing"
+)
+
+func TestFrontendStoreUpsertCertificate(t *testing.T) {
+	inputRef := CertificateRef{Namespace: "default", Name: "tls-secret", Kind: "Secret", Group: "core"}
+	certRaw := []byte("certificate")
+	keyRaw := []byte("super secret private key")
+	tests := []struct {
+		name        string
+		initial     map[CertificateRef]Certificate
+		wantChanged bool
+	}{
+		{
+			name:        "empty store",
+			initial:     map[CertificateRef]Certificate{},
+			wantChanged: true,
+		},
+		{
+			name: "store has elements, none matching ref",
+			initial: map[CertificateRef]Certificate{
+				{Namespace: "default", Name: "secret1", Kind: "Secret"}:       {cert: []byte("cert"), key: []byte("key")},
+				{Namespace: "default", Name: "configmap1", Kind: "ConfigMap"}: {cert: []byte("cert"), key: []byte("key")},
+			},
+			wantChanged: true,
+		},
+		{
+			name: "element present with different cert and key content",
+			initial: map[CertificateRef]Certificate{
+				inputRef: {cert: []byte("this is different"), key: []byte("this is also different")},
+			},
+			wantChanged: true,
+		},
+		{
+			name: "element present with different cert content",
+			initial: map[CertificateRef]Certificate{
+				inputRef: {cert: []byte("this is different"), key: keyRaw},
+			},
+			wantChanged: true,
+		},
+		{
+			name: "element present with different key content",
+			initial: map[CertificateRef]Certificate{
+				inputRef: {cert: certRaw, key: []byte("this is also different")},
+			},
+			wantChanged: true,
+		},
+		{
+			name: "element present with same cert and key content",
+			initial: map[CertificateRef]Certificate{
+				inputRef: {cert: certRaw, key: keyRaw},
+			},
+			wantChanged: false,
+		},
+		{
+			name: "normalises key before insertion",
+			initial: map[CertificateRef]Certificate{
+				{Name: inputRef.Name, Namespace: inputRef.Namespace, Kind: inputRef.Kind}: {cert: certRaw, key: []byte("this is also different")},
+			},
+			wantChanged: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFrontendStore()
+			for ref, cert := range tc.initial {
+				store.UpsertCertificate(ref, cert.cert, cert.key)
+			}
+
+			changed := store.UpsertCertificate(inputRef, certRaw, keyRaw)
+
+			store.mu.RLock()
+			cert, ok := store.certs[inputRef]
+			store.mu.RUnlock()
+
+			if changed != tc.wantChanged {
+				t.Errorf("UpsertCertificate = %t, wanted %t", changed, tc.wantChanged)
+			}
+			if !ok {
+				t.Fatal("cert was not present in store")
+			}
+			if !bytes.Equal(cert.cert, certRaw) {
+				t.Errorf("Certificate.cert = %s, wanted %s", cert.cert, certRaw)
+			}
+			if !bytes.Equal(cert.key, keyRaw) {
+				t.Errorf("Certificate.key = %s, wanted %s", cert.key, keyRaw)
+			}
+		})
+	}
+}
