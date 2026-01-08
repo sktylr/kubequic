@@ -6,6 +6,8 @@ import (
 	"github.com/sktylr/kubequic/pkg/proxy/internal/cmp"
 )
 
+const wildcardCharacter = "*"
+
 type reverseTrie[V any] struct {
 	root *reverseTrieNode[V]
 }
@@ -25,7 +27,7 @@ func newReverseTrie[V any]() *reverseTrie[V] {
 func newReverseTrieNode[V any](key string, nsegs int) *reverseTrieNode[V] {
 	n := &reverseTrieNode[V]{
 		nsegs:    nsegs,
-		wildcard: key == "*",
+		wildcard: key == wildcardCharacter,
 		children: make([]*reverseTrieNode[V], 0),
 	}
 	if n.wildcard {
@@ -98,7 +100,7 @@ func (t *reverseTrie[V]) Insert(s string, val *V) {
 // GetOrCreateChild finds the child of the current node corresponding to the
 // given key, creating a new child if needed.
 func (n *reverseTrieNode[V]) GetOrCreateChild(key string, nsegs int) *reverseTrieNode[V] {
-	wildcard := key == "*"
+	wildcard := key == wildcardCharacter
 	var best *reverseTrieNode[V]
 	for _, child := range n.children {
 		if child.SameKey(key) {
@@ -152,5 +154,5 @@ func (n *reverseTrieNode[V]) HasStrictlyGreaterPrecedence(other *reverseTrieNode
 // equivalent to the current key. It should only be used in the context of
 // insertions as it does not correctly match for lookups.
 func (n *reverseTrieNode[V]) SameKey(key string) bool {
-	return (n.wildcard && key == "*") || (!n.wildcard && n.m.Matches(key))
+	return (n.wildcard && key == wildcardCharacter) || (!n.wildcard && n.m.Matches(key))
 }

@@ -27,6 +27,12 @@ func (b *ReverseTrieBuilder[V]) Add(key string, val *V) *ReverseTrieBuilder[V] {
 	return b
 }
 
+// AddFallback inserts a catch-all fallback that will be returned by
+// [ReverseTrie.Find] if no keys match the input key.
+func (b *ReverseTrieBuilder[V]) AddFallback(val *V) *ReverseTrieBuilder[V] {
+	return b.Add(wildcardCharacter, val)
+}
+
 // Build constructs a new [ReverseTrie] instance from the elements added to the
 // builder. It should only be used once per builder, as it wipes its context
 // after each call.

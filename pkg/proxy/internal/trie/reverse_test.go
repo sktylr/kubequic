@@ -159,6 +159,25 @@ func TestReverseTrieLookup(t *testing.T) {
 				search: "example.com",
 				want:   10,
 			},
+			{
+				name: "uses fallback if no other match found",
+				in: map[string]int{
+					"foo.example.bar": 10,
+					"*.org":           11,
+					wildcardCharacter: 20,
+				},
+				search: "foo.example.com",
+				want:   20,
+			},
+			{
+				name: "fallback has less priority than any other match",
+				in: map[string]int{
+					"*.com":           20,
+					wildcardCharacter: 10,
+				},
+				search: "hello.com",
+				want:   20,
+			},
 		}
 
 		for _, tc := range tests {
