@@ -58,3 +58,17 @@ func (s *frontendStore) IsWatchedCertificateRef(ref CertificateRef) bool {
 	_, exists := s.certs[ref]
 	return exists
 }
+
+// DeleteCertificate atomically deletes the certificate under the given ref,
+// returning the original certificate before the deletion took place. A boolean
+// value is also returned indicating whether the deletion took place.
+func (s *frontendStore) DeleteCertificate(ref CertificateRef) (Certificate, bool) {
+	ref.normalise()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cert, exists := s.certs[ref]
+	delete(s.certs, ref)
+	return cert, exists
+}
