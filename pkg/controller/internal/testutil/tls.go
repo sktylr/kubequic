@@ -39,11 +39,6 @@ type UpsertServicePortsArgs struct {
 	Ports map[string]uint16
 }
 
-type namespacedName struct {
-	Namespace string
-	Name      string
-}
-
 // NewFakeBackendTLSManager provides an implementation of [tls.BackendManager]
 // that can be used in unit tests. It exposes the arguments made in function
 // calls in the order they were made. It is not natively thread-safe so should
