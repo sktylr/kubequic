@@ -72,10 +72,8 @@ func (g *Gateway) CompareAndSwapCertificates(ctx context.Context, conf GatewayCo
 	for host, cert := range conf.PerHostCertificates {
 		tb.Add(host, cert)
 	}
-	// The fallback will match against any host so long as a more specific
-	// host does not exist.
 	if conf.Fallback != nil {
-		tb.Add("*", conf.Fallback)
+		tb.AddFallback(conf.Fallback)
 	}
 	next.Certs = tb.Build()
 
