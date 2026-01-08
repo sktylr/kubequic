@@ -53,8 +53,8 @@ type BackendTLSPolicy struct {
 	SubjectAltNames sets.Set[string]
 }
 
-// A Certificate stores a raw PEM-encoded certificate.
-type Certificate struct {
+// A CACertificate stores a raw base64-encoded PEM-encoded CA certificate.
+type CACertificate struct {
 	raw []byte
 }
 
