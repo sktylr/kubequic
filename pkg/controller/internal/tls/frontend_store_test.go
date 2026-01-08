@@ -405,3 +405,80 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendStoreDeleteGateway(t *testing.T) {
+	ref := GatewayRef{Namespace: "ns", Name: "gw-1"}
+	tests := []struct {
+		name       string
+		setup      func(s *frontendStore)
+		wantDelete bool
+		wantGw     Gateway
+	}{
+		{
+			name:       "empty store",
+			setup:      func(s *frontendStore) {},
+			wantDelete: false,
+			wantGw:     Gateway{},
+		},
+		{
+			name: "populated store but element not present",
+			setup: func(s *frontendStore) {
+				s.UpsertGateway(GatewayRef{Namespace: "ns", Name: "gw-2"}, Gateway{CreatedAt: time.Now()})
+			},
+			wantDelete: false,
+			wantGw:     Gateway{},
+		},
+		{
+			name: "element inserted but deleted already",
+			setup: func(s *frontendStore) {
+				s.UpsertGateway(ref, Gateway{CreatedAt: time.Now()})
+				s.DeleteGateway(ref)
+			},
+			wantDelete: false,
+			wantGw:     Gateway{},
+		},
+		{
+			name: "successful deletion",
+			setup: func(s *frontendStore) {
+				s.UpsertGateway(ref, Gateway{
+					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "example.com", Port: 443}: {
+							Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls"}),
+						},
+					},
+				})
+			},
+			wantDelete: true,
+			wantGw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "example.com", Port: 443}: {
+						Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls"}),
+					},
+				},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFrontendStore()
+			tc.setup(store)
+
+			gw, deleted := store.DeleteGateway(ref)
+
+			if deleted != tc.wantDelete {
+				t.Errorf("DeleteGateway(...) = %t, wanted %t", deleted, tc.wantDelete)
+			}
+			if !gw.equal(tc.wantGw) {
+				t.Errorf("gw = %+v, wanted %+v", gw, tc.wantGw)
+			}
+			store.mu.RLock()
+			if _, exists := store.gateways[ref]; exists {
+				t.Fatal("expected gateway to be deleted")
+			}
+			store.mu.RUnlock()
+		})
+	}
+}
