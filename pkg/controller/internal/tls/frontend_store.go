@@ -46,3 +46,15 @@ func (s *frontendStore) UpsertCertificate(ref CertificateRef, certRaw, keyRaw []
 	s.certs[ref] = cert
 	return changed
 }
+
+// IsWatchedCertificateRef indicates whether the given ref is stored within the
+// store.
+func (s *frontendStore) IsWatchedCertificateRef(ref CertificateRef) bool {
+	ref.normalise()
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	_, exists := s.certs[ref]
+	return exists
+}

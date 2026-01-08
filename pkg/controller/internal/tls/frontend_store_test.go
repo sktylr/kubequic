@@ -92,3 +92,59 @@ func TestFrontendStoreUpsertCertificate(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendStoreIsWatchedCertificate(t *testing.T) {
+	ref := CertificateRef{Namespace: "ns", Name: "name", Kind: "Secret"}
+	tests := []struct {
+		name    string
+		initial map[CertificateRef]Certificate
+		want    bool
+	}{
+		{
+			name:    "empty store",
+			initial: map[CertificateRef]Certificate{},
+			want:    false,
+		},
+		{
+			name: "non-empty store but no match",
+			initial: map[CertificateRef]Certificate{
+				{Namespace: "ns", Name: "other-secret", Kind: "Secret"}: {cert: []byte("cert"), key: []byte("key")},
+			},
+			want: false,
+		},
+		{
+			name: "same name and namespace but different kind",
+			initial: map[CertificateRef]Certificate{
+				{Namespace: ref.Namespace, Name: ref.Name, Kind: "ConfigMap"}: {cert: []byte("cert"), key: []byte("key")},
+			},
+			want: false,
+		},
+		{
+			name: "same name, namespace and kind, but different group",
+			initial: map[CertificateRef]Certificate{
+				{Namespace: ref.Namespace, Name: ref.Name, Kind: ref.Kind, Group: "v2"}: {cert: []byte("cert"), key: []byte("key")},
+			},
+			want: false,
+		},
+		{
+			name:    "exists",
+			initial: map[CertificateRef]Certificate{ref: {cert: []byte("cert"), key: []byte("key")}},
+			want:    true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFrontendStore()
+			for ref, cert := range tc.initial {
+				store.UpsertCertificate(ref, cert.cert, cert.key)
+			}
+
+			got := store.IsWatchedCertificateRef(ref)
+
+			if got != tc.want {
+				t.Errorf("IsWatchedCertificate(...) = %t, wanted %t", got, tc.want)
+			}
+		})
+	}
+}
