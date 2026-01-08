@@ -48,7 +48,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 		client       func(*fake.ClientBuilder) kclient.Client
 		wantChanged  bool
 		wantFinalVal BackendTLSPolicy
-		wantCerts    map[CACertificateRef]Certificate
+		wantCerts    map[CACertificateRef]CACertificate
 		wantServices map[targetRef]service
 	}{
 		{
@@ -69,7 +69,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
-			wantCerts: map[CACertificateRef]Certificate{
+			wantCerts: map[CACertificateRef]CACertificate{
 				secretRef: {raw: testdata.CACertificateBase64},
 			},
 		},
@@ -91,7 +91,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
-			wantCerts: map[CACertificateRef]Certificate{
+			wantCerts: map[CACertificateRef]CACertificate{
 				configMapRef: {raw: testdata.CACertificateBase64},
 			},
 		},
@@ -151,7 +151,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 					TargetRef{Namespace: "default", Name: "svc2", Kind: "Service", Group: "core", SectionName: "https"},
 				),
 			},
-			wantCerts: map[CACertificateRef]Certificate{
+			wantCerts: map[CACertificateRef]CACertificate{
 				secretRef: {raw: testdata.CACertificateBase64},
 			},
 			wantServices: map[targetRef]service{
@@ -201,7 +201,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 					TargetRef{Namespace: "default", Name: "svc2", Kind: "Service", Group: "core", SectionName: "https"},
 				),
 			},
-			wantCerts: map[CACertificateRef]Certificate{},
+			wantCerts: map[CACertificateRef]CACertificate{},
 			wantServices: map[targetRef]service{
 				{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core"}: {
 					BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Namespace: "default", Name: "pol1"}),
@@ -238,7 +238,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 				CACertificates: sets.NewSimpleSet[CACertificateRef](),
 				TargetRefs:     sets.NewSimpleSetOf(TargetRef{Namespace: "default", Name: "svc1", Kind: "Foo", Group: "core"}),
 			},
-			wantCerts: map[CACertificateRef]Certificate{},
+			wantCerts: map[CACertificateRef]CACertificate{},
 			wantServices: map[targetRef]service{
 				{Namespace: "default", Name: "svc1", Kind: "Foo", Group: "core"}: {
 					BasePolicies: sets.NewConcurrentSetOf(BackendTLSPolicyName{Namespace: "default", Name: "pol1"}),
@@ -262,7 +262,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			client:       func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
-			wantCerts: map[CACertificateRef]Certificate{
+			wantCerts: map[CACertificateRef]CACertificate{
 				secretRef: {raw: []byte{}},
 			},
 		},
@@ -274,7 +274,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			client:       func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
-			wantCerts: map[CACertificateRef]Certificate{
+			wantCerts: map[CACertificateRef]CACertificate{
 				configMapRef: {raw: []byte{}},
 			},
 		},
@@ -302,7 +302,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
-			wantCerts: map[CACertificateRef]Certificate{
+			wantCerts: map[CACertificateRef]CACertificate{
 				secretRef: {raw: []byte{}},
 			},
 		},
@@ -321,7 +321,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
-			wantCerts: map[CACertificateRef]Certificate{
+			wantCerts: map[CACertificateRef]CACertificate{
 				configMapRef: {raw: []byte{}},
 			},
 		},
@@ -343,7 +343,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
-			wantCerts: map[CACertificateRef]Certificate{
+			wantCerts: map[CACertificateRef]CACertificate{
 				secretRef: {raw: []byte{}},
 			},
 		},
@@ -365,7 +365,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(secretRef)},
-			wantCerts: map[CACertificateRef]Certificate{
+			wantCerts: map[CACertificateRef]CACertificate{
 				secretRef: {raw: []byte{}},
 			},
 		},
@@ -387,7 +387,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{Hostname: "example.com", CACertificates: sets.NewSimpleSetOf(configMapRef)},
-			wantCerts: map[CACertificateRef]Certificate{
+			wantCerts: map[CACertificateRef]CACertificate{
 				configMapRef: {raw: []byte{}},
 			},
 		},
@@ -429,7 +429,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 						CACertificates:  sets.NewSimpleSetOf(secretRef),
 					},
 				})
-				m.store.certs[secretRef] = Certificate{raw: testdata.CACertificatePEM}
+				m.store.certs[secretRef] = CACertificate{raw: testdata.CACertificatePEM}
 				m.store.mu.Unlock()
 			},
 			key: BackendTLSPolicyName{Namespace: "default", Name: "svc1"},
@@ -445,7 +445,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
 				CACertificates:  sets.NewSimpleSetOf(secretRef),
 			},
-			wantCerts: map[CACertificateRef]Certificate{secretRef: {raw: testdata.CACertificatePEM}},
+			wantCerts: map[CACertificateRef]CACertificate{secretRef: {raw: testdata.CACertificatePEM}},
 		},
 		{
 			name: "hostname differs",
@@ -522,7 +522,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			wantFinalVal: BackendTLSPolicy{
 				CACertificates: sets.NewSimpleSetOf(secretRef, configMapRef),
 			},
-			wantCerts: map[CACertificateRef]Certificate{
+			wantCerts: map[CACertificateRef]CACertificate{
 				secretRef:    {raw: testdata.CACertificateBase64},
 				configMapRef: {raw: testdata.CACertificateBase64},
 			},
@@ -570,7 +570,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 				!sets.Equal(got.TargetRefs, tc.wantFinalVal.TargetRefs) {
 				t.Fatalf("stored backend = %+v, want %+v", got, tc.wantFinalVal)
 			}
-			if !maps.EqualFunc(certs, tc.wantCerts, func(a, b Certificate) bool {
+			if !maps.EqualFunc(certs, tc.wantCerts, func(a, b CACertificate) bool {
 				return bytes.Equal(a.raw, b.raw)
 			}) {
 				t.Fatalf("expected %s to equal %s", certs, tc.wantCerts)
@@ -658,7 +658,7 @@ func TestBackendManagerDeleteBackendPolicy(t *testing.T) {
 func TestBackendManagerIsWatchedCertificateRef(t *testing.T) {
 	tests := []struct {
 		name  string
-		state map[CACertificateRef]Certificate
+		state map[CACertificateRef]CACertificate
 		ref   CACertificateRef
 		want  bool
 	}{
@@ -669,7 +669,7 @@ func TestBackendManagerIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "single element in cert store, matches",
-			state: map[CACertificateRef]Certificate{
+			state: map[CACertificateRef]CACertificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
 			},
 			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
@@ -677,7 +677,7 @@ func TestBackendManagerIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "normalises input",
-			state: map[CACertificateRef]Certificate{
+			state: map[CACertificateRef]CACertificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret", Group: "core"}: {raw: []byte("my-secret")},
 			},
 			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
@@ -685,7 +685,7 @@ func TestBackendManagerIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "single element in cert store, no match",
-			state: map[CACertificateRef]Certificate{
+			state: map[CACertificateRef]CACertificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
 			},
 			ref:  CACertificateRef{Namespace: "default", Name: "other-secret", Kind: "Secret"},
@@ -693,7 +693,7 @@ func TestBackendManagerIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "multiple elements in cert store, matches",
-			state: map[CACertificateRef]Certificate{
+			state: map[CACertificateRef]CACertificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
 				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
 			},
@@ -702,7 +702,7 @@ func TestBackendManagerIsWatchedCertificateRef(t *testing.T) {
 		},
 		{
 			name: "multiple elements in cert store, no match",
-			state: map[CACertificateRef]Certificate{
+			state: map[CACertificateRef]CACertificate{
 				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
 				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
 			},
@@ -730,7 +730,7 @@ func TestBackendManagerIsWatchedCertificateRef(t *testing.T) {
 func TestBackendManagerUpsertCertificate(t *testing.T) {
 	tests := []struct {
 		name        string
-		initial     map[CACertificateRef]Certificate
+		initial     map[CACertificateRef]CACertificate
 		ref         CACertificateRef
 		newValue    []byte
 		wantChanged bool
@@ -738,7 +738,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 	}{
 		{
 			name:        "empty starting state, valid CA certificate",
-			initial:     map[CACertificateRef]Certificate{},
+			initial:     map[CACertificateRef]CACertificate{},
 			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
 			newValue:    testdata.CACertificatePEM,
 			wantChanged: true,
@@ -746,7 +746,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		},
 		{
 			name:        "empty starting state, invalid CA certificate",
-			initial:     map[CACertificateRef]Certificate{},
+			initial:     map[CACertificateRef]CACertificate{},
 			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
 			newValue:    []byte("invalid-cert"),
 			wantChanged: false,
@@ -754,7 +754,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		},
 		{
 			name: "singleton starting state with overwrite, valid CA certificate",
-			initial: map[CACertificateRef]Certificate{
+			initial: map[CACertificateRef]CACertificate{
 				{Name: "ca-secret", Namespace: "default", Group: "core"}: {raw: []byte("hello")},
 			},
 			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
@@ -764,7 +764,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		},
 		{
 			name: "singleton starting state with overwrite, invalid CA certificate",
-			initial: map[CACertificateRef]Certificate{
+			initial: map[CACertificateRef]CACertificate{
 				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
 			},
 			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
@@ -774,7 +774,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		},
 		{
 			name: "singleton starting state with insertion, valid CA certificate",
-			initial: map[CACertificateRef]Certificate{
+			initial: map[CACertificateRef]CACertificate{
 				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
 			},
 			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default", Group: "core"},
@@ -784,7 +784,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		},
 		{
 			name: "singleton starting state with insertion, invalid CA certificate",
-			initial: map[CACertificateRef]Certificate{
+			initial: map[CACertificateRef]CACertificate{
 				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
 			},
 			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default", Group: "core"},
@@ -794,7 +794,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		},
 		{
 			name: "multi-value starting state with overwrite, valid CA certificate",
-			initial: map[CACertificateRef]Certificate{
+			initial: map[CACertificateRef]CACertificate{
 				{Name: "ca-secret", Namespace: "default", Group: "core"}:    {raw: []byte("hello")},
 				{Name: "other-secret", Namespace: "default", Group: "core"}: {raw: []byte("other-secret")},
 			},
@@ -805,7 +805,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		},
 		{
 			name: "multi-value starting state with overwrite, invalid CA certificate",
-			initial: map[CACertificateRef]Certificate{
+			initial: map[CACertificateRef]CACertificate{
 				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
 				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
 			},
@@ -816,7 +816,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		},
 		{
 			name: "multi-value starting state with insertion, valid CA certificate",
-			initial: map[CACertificateRef]Certificate{
+			initial: map[CACertificateRef]CACertificate{
 				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
 				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
 			},
@@ -827,7 +827,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 		},
 		{
 			name: "multi-value starting state with insertion, invalid CA certificate",
-			initial: map[CACertificateRef]Certificate{
+			initial: map[CACertificateRef]CACertificate{
 				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
 				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
 			},
