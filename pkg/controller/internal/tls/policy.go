@@ -15,10 +15,10 @@ type CertificateRef = targetRef
 
 // BackendTLSPolicyName stores the name and namespace for a given
 // [BackendTLSPolicy].
-type BackendTLSPolicyName = namespacedName
+type BackendTLSPolicyName namespacedName
 
 // ServiceName stores the name and namespace for a given Service.
-type ServiceName = namespacedName
+type ServiceName namespacedName
 
 // A TargetRef is a reference to a backend TLS target, typically a service.
 type TargetRef struct {

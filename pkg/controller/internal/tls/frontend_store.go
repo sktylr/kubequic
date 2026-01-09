@@ -31,11 +31,11 @@ type frontendStore struct {
 type Hostname string
 
 // GatewayRef defines the name and namespace under which a [Gateway] is known.
-type GatewayRef = namespacedName
+type GatewayRef namespacedName
 
 // GatewayClassRef defines the name and namespace under which a [GatewayClass]
 // is known.
-type GatewayClassRef = namespacedName
+type GatewayClassRef namespacedName
 
 // GatewayClass is described as the template under which [Gateway]s should be
 // created. A class may have multiple gateways attached to it, and for our
