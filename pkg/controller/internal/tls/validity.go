@@ -9,7 +9,7 @@ import (
 
 var (
 	ErrCACertificateInvalid    = errors.New("controller/tls: CA certificate is invalid")
-	ErrCertificateInvalid      = errors.New("controller/tls: certificate is invalid")
+	ErrLeafCertificateInvalid  = errors.New("controller/tls: leaf certificate is invalid")
 	errFailedToDecodePEM       = errors.New("controller/tls: failed to decode PEM")
 	errCertificateDatesInvalid = errors.New("controller/tls: certificate dates invalid")
 	errBasicConstraintsInvalid = errors.New("controller/tls: basic constraints invalid")
@@ -31,15 +31,21 @@ func ValidateCACertificate(raw []byte) error {
 	return nil
 }
 
-// ValidateCertificate performs basic validation checks on the provided raw
-// certificate, intended to represent a PEM encoded leaf certificate.
-func ValidateCertificate(raw []byte) error {
-	cert, err := validateCertificate(raw)
+// ValidateLeafCertificatePair performs basic validation checks on the private
+// (cert, key) pair, intended to be PEM encoded representations of the cert and
+// private key for a leaf certificate. Validation does not stretch as far as
+// ensuring the private key is correctly associated with the certificate.
+func ValidateLeafCertificatePair(craw, kraw []byte) error {
+	kblock, _ := pem.Decode(kraw)
+	if kblock == nil {
+		return errors.Join(ErrLeafCertificateInvalid, errFailedToDecodePEM)
+	}
+	cert, err := validateCertificate(craw)
 	if err == nil && cert.IsCA {
 		err = errCertificateIsCA
 	}
 	if err != nil {
-		return errors.Join(ErrCertificateInvalid, err)
+		return errors.Join(ErrLeafCertificateInvalid, err)
 	}
 
 	return nil
