@@ -15,10 +15,10 @@ import (
 
 func TestValidateCACertificate(t *testing.T) {
 	now := time.Now()
-	validCA := makeTestCert(true, now.Add(-time.Hour), now.Add(time.Hour))
-	expiredCA := makeTestCert(true, now.Add(-2*time.Hour), now.Add(-time.Hour))
-	notYetCA := makeTestCert(true, now.Add(time.Hour), now.Add(2*time.Hour))
-	nonCA := makeTestCert(false, now.Add(-time.Hour), now.Add(time.Hour))
+	validCA, _ := makeTestCertPair(true, now.Add(-time.Hour), now.Add(time.Hour))
+	expiredCA, _ := makeTestCertPair(true, now.Add(-2*time.Hour), now.Add(-time.Hour))
+	notYetCA, _ := makeTestCertPair(true, now.Add(time.Hour), now.Add(2*time.Hour))
+	nonCA, _ := makeTestCertPair(false, now.Add(-time.Hour), now.Add(time.Hour))
 
 	tests := []struct {
 		name    string
@@ -75,44 +75,63 @@ func TestValidateCACertificate(t *testing.T) {
 
 func TestValidateCertificate(t *testing.T) {
 	now := time.Now()
-	validLeaf := makeTestCert(false, now.Add(-time.Hour), now.Add(time.Hour))
-	expiredLeaf := makeTestCert(false, now.Add(-2*time.Hour), now.Add(-time.Hour))
-	notYetLeaf := makeTestCert(false, now.Add(time.Hour), now.Add(2*time.Hour))
-	leaf := makeTestCert(true, now.Add(-time.Hour), now.Add(time.Hour))
+	validLeafCert, validLeafKey := makeTestCertPair(false, now.Add(-time.Hour), now.Add(time.Hour))
+	expiredLeafCert, expiredLeafKey := makeTestCertPair(false, now.Add(-2*time.Hour), now.Add(-time.Hour))
+	notYetLeafCert, notYetLeafKey := makeTestCertPair(false, now.Add(time.Hour), now.Add(2*time.Hour))
+	caCert, caKey := makeTestCertPair(true, now.Add(-time.Hour), now.Add(time.Hour))
 
 	tests := []struct {
 		name    string
-		raw     []byte
+		cert    []byte
+		key     []byte
 		wantErr error
 	}{
 		{
 			name:    "valid leaf certificate",
-			raw:     validLeaf,
+			cert:    validLeafCert,
+			key:     validLeafKey,
 			wantErr: nil,
 		},
 		{
 			name:    "expired leaf certificate",
-			raw:     expiredLeaf,
+			cert:    expiredLeafCert,
+			key:     expiredLeafKey,
 			wantErr: errCertificateDatesInvalid,
 		},
 		{
 			name:    "not yet valid leaf certificate",
-			raw:     notYetLeaf,
+			cert:    notYetLeafCert,
+			key:     notYetLeafKey,
 			wantErr: errCertificateDatesInvalid,
 		},
 		{
 			name:    "CA certificate",
-			raw:     leaf,
+			cert:    caCert,
+			key:     caKey,
 			wantErr: errCertificateIsCA,
 		},
 		{
-			name:    "malformed PEM",
-			raw:     []byte("this is not PEM"),
+			name:    "malformed PEM in cert",
+			cert:    []byte("this is not PEM"),
+			key:     validLeafKey,
+			wantErr: errFailedToDecodePEM,
+		},
+		{
+			name:    "malformed PEM in key",
+			cert:    validLeafCert,
+			key:     []byte("this is not PEM"),
 			wantErr: errFailedToDecodePEM,
 		},
 		{
 			name:    "valid leaf certificate with trailing PEM (rest non-empty)",
-			raw:     append(validLeaf, []byte("-----BEGIN FOO-----\nabc\n-----END FOO-----\n")...),
+			cert:    append(validLeafCert, []byte("-----BEGIN FOO-----\nabc\n-----END FOO-----\n")...),
+			key:     validLeafKey,
+			wantErr: nil,
+		},
+		{
+			name:    "valid leaf certificate with trailing PEM in key (rest non-empty)",
+			cert:    validLeafCert,
+			key:     append(validLeafCert, []byte("-----BEGIN FOO-----\nabc\n-----END FOO-----\n")...),
 			wantErr: nil,
 		},
 	}
@@ -121,19 +140,19 @@ func TestValidateCertificate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := ValidateCertificate(tc.raw)
+			err := ValidateLeafCertificatePair(tc.cert, tc.key)
 
 			if !errors.Is(err, tc.wantErr) {
-				t.Errorf("ValidateCertificate(...) = %v, wanted %v", err, tc.wantErr)
+				t.Errorf("ValidateLeafCertificatePair(...) = %v, wanted %v", err, tc.wantErr)
 			}
-			if err != nil && !errors.Is(err, ErrCertificateInvalid) {
-				t.Errorf("ValidateCertificate(...) = %v, should always wrap %v", err, ErrCertificateInvalid)
+			if err != nil && !errors.Is(err, ErrLeafCertificateInvalid) {
+				t.Errorf("ValidateLeafCertificatePair(...) = %v, should always wrap %v", err, ErrLeafCertificateInvalid)
 			}
 		})
 	}
 }
 
-func makeTestCert(isCA bool, notBefore, notAfter time.Time) []byte {
+func makeTestCertPair(isCA bool, notBefore, notAfter time.Time) ([]byte, []byte) {
 	priv, _ := rsa.GenerateKey(rand.Reader, 2048)
 	template := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
@@ -144,9 +163,12 @@ func makeTestCert(isCA bool, notBefore, notAfter time.Time) []byte {
 		BasicConstraintsValid: true,
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
 	}
-	der, _ := x509.CreateCertificate(rand.Reader, template, template, &priv.PublicKey, priv)
+	cder, _ := x509.CreateCertificate(rand.Reader, template, template, &priv.PublicKey, priv)
+	kder, _ := x509.MarshalPKCS8PrivateKey(priv)
 
-	var buf bytes.Buffer
-	pem.Encode(&buf, &pem.Block{Type: "CERTIFICATE", Bytes: der})
-	return buf.Bytes()
+	var cbuf, kbuf bytes.Buffer
+	pem.Encode(&cbuf, &pem.Block{Type: "CERTIFICATE", Bytes: cder})
+	pem.Encode(&kbuf, &pem.Block{Type: "PRIVATE KEY", Bytes: kder})
+
+	return cbuf.Bytes(), kbuf.Bytes()
 }
