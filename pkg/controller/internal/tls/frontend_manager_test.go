@@ -131,6 +131,75 @@ func TestFrontendManagerUpsertCertificate(t *testing.T) {
 	}
 }
 
+func TestFrontendManagerDeleteCertificate(t *testing.T) {
+	ref := CertificateRef{Name: "tls", Namespace: "default", Kind: "Secret", Group: "core"}
+	tests := []struct {
+		name         string
+		setup        func(m *frontendManager)
+		wantDeletion bool
+	}{
+		{
+			name:         "empty store",
+			setup:        func(m *frontendManager) {},
+			wantDeletion: false,
+		},
+		{
+			name: "element already deleted",
+			setup: func(m *frontendManager) {
+				m.UpsertCertificate(ref, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				m.DeleteCertificate(ref)
+			},
+			wantDeletion: false,
+		},
+		{
+			name: "element successfully deleted",
+			setup: func(m *frontendManager) {
+				m.UpsertCertificate(ref, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+			},
+			wantDeletion: true,
+		},
+		{
+			name: "normalises key",
+			setup: func(m *frontendManager) {
+				m.UpsertCertificate(
+					CertificateRef{Name: ref.Name, Namespace: ref.Namespace, Kind: ref.Kind, Group: ""},
+					testdata.LeafCertificatePEM,
+					testdata.LeafPrivateKeyPEM,
+				)
+			},
+			wantDeletion: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := &MockFrontendAdapter{}
+			manager := &frontendManager{s: newFrontendStore(), onChangeFn: adapter.OnChange}
+			tc.setup(manager)
+			manager.version.Store(0)
+			adapter.Calls = 0
+
+			manager.DeleteCertificate(ref)
+
+			changed := adapter.Calls == 1
+			if changed != tc.wantDeletion {
+				t.Errorf(`DeleteCertificate(...) = %t, wanted %t`, changed, tc.wantDeletion)
+			}
+			version := manager.version.Load()
+			if tc.wantDeletion && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantDeletion && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
+			}
+			manager.s.mu.RLock()
+			if _, exists := manager.s.certs[ref]; exists {
+				t.Errorf(`Expected [%v] to be deleted, was still present`, ref)
+			}
+			manager.s.mu.RUnlock()
+		})
+	}
+}
+
 func TestFrontendManagerIsWatchedCertificateRef(t *testing.T) {
 	ref := CertificateRef{Namespace: "ns", Name: "name", Kind: "Secret"}
 	tests := []struct {
