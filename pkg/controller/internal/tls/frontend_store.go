@@ -209,10 +209,32 @@ func (s *frontendStore) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass
 	if exists && old.CreatedAt.Equal(gwc.CreatedAt) {
 		return false
 	}
+	if !exists {
+		old.Gateways = sets.NewSimpleSet[GatewayRef]()
+	}
 
 	old.CreatedAt = gwc.CreatedAt
 	s.classes[ref] = old
 
+	return true
+}
+
+// DeleteGatewayClass deletes a gateway class if present and atomically deletes
+// all [Gateway] objects owned by the class.
+func (s *frontendStore) DeleteGatewayClass(ref GatewayClassRef) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	old, exists := s.classes[ref]
+	if !exists {
+		return false
+	}
+	if old.Gateways != nil {
+		old.Gateways.ForEach(func(gr GatewayRef) {
+			delete(s.gateways, gr)
+		})
+	}
+	delete(s.classes, ref)
 	return true
 }
 
