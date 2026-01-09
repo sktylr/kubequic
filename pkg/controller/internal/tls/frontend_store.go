@@ -198,6 +198,14 @@ func (s *frontendStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
 	return old, exists
 }
 
+// IsWatchedGateway indicates whether the given gateway is stored in the store.
+func (s *frontendStore) IsWatchedGateway(ref GatewayRef) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, exists := s.gateways[ref]
+	return exists
+}
+
 // UpsertGatewayClass atomically updates or inserts the given [GatewayClass]
 // into the store under the provided [GatewayClassRef]. It returns a boolean
 // indicating whether the operation was meaningful.
