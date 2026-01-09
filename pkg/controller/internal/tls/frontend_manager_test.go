@@ -130,3 +130,73 @@ func TestFrontendManagerUpsertCertificate(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendManagerIsWatchedCertificateRef(t *testing.T) {
+	ref := CertificateRef{Namespace: "ns", Name: "name", Kind: "Secret"}
+	tests := []struct {
+		name    string
+		initial map[CertificateRef]Certificate
+		want    bool
+	}{
+		{
+			name:    "empty store",
+			initial: map[CertificateRef]Certificate{},
+			want:    false,
+		},
+		{
+			name: "non-empty store but no match",
+			initial: map[CertificateRef]Certificate{
+				{Namespace: "ns", Name: "other-secret", Kind: "Secret"}: {
+					cert: testdata.LeafCertificatePEM,
+					key:  testdata.LeafPrivateKeyPEM,
+				},
+			},
+			want: false,
+		},
+		{
+			name: "same name and namespace but different kind",
+			initial: map[CertificateRef]Certificate{
+				{Namespace: ref.Namespace, Name: ref.Name, Kind: "ConfigMap"}: {
+					cert: testdata.LeafCertificatePEM,
+					key:  testdata.LeafPrivateKeyPEM,
+				},
+			},
+			want: false,
+		},
+		{
+			name: "same name, namespace and kind, but different group",
+			initial: map[CertificateRef]Certificate{
+				{Namespace: ref.Namespace, Name: ref.Name, Kind: ref.Kind, Group: "v2"}: {
+					cert: testdata.LeafCertificatePEM,
+					key:  testdata.LeafPrivateKeyPEM,
+				},
+			},
+			want: false,
+		},
+		{
+			name: "exists",
+			initial: map[CertificateRef]Certificate{
+				ref: {
+					cert: testdata.LeafCertificatePEM,
+					key:  testdata.LeafPrivateKeyPEM,
+				},
+			},
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			manager := &frontendManager{s: newFrontendStore(), onChangeFn: func() {}}
+			for ref, cert := range tc.initial {
+				manager.UpsertCertificate(ref, cert.cert, cert.key)
+			}
+
+			got := manager.IsWatchedCertificateRef(ref)
+
+			if got != tc.want {
+				t.Errorf("IsWatchedCertificateRef(...) = %t, wanted %t", got, tc.want)
+			}
+		})
+	}
+}
