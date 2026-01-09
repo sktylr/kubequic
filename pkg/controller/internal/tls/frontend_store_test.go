@@ -706,3 +706,115 @@ func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
+	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	tests := []struct {
+		name         string
+		setup        func(s *frontendStore)
+		wantDeletion bool
+		wantClasses  map[GatewayClassRef]gatewayClass
+		wantGws      map[GatewayRef]Gateway
+	}{
+		{
+			name:         "empty store",
+			setup:        func(s *frontendStore) {},
+			wantDeletion: false,
+			wantClasses:  map[GatewayClassRef]gatewayClass{},
+			wantGws:      map[GatewayRef]Gateway{},
+		},
+		{
+			name: "successful deletion with no referenced gateways",
+			setup: func(s *frontendStore) {
+				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+			},
+			wantDeletion: true,
+			wantClasses:  map[GatewayClassRef]gatewayClass{},
+			wantGws:      map[GatewayRef]Gateway{},
+		},
+		{
+			name: "successful deletion with referenced gateways",
+			setup: func(s *frontendStore) {
+				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
+				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{Class: ref})
+			},
+			wantDeletion: true,
+			wantClasses:  map[GatewayClassRef]gatewayClass{},
+			wantGws:      map[GatewayRef]Gateway{},
+		},
+		{
+			name: "successful deletion only deletes referenced gateways",
+			setup: func(s *frontendStore) {
+				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
+				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{
+					Class: GatewayClassRef{Namespace: "default", Name: "gwc-2"}},
+				)
+			},
+			wantDeletion: true,
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				{Namespace: "default", Name: "gwc-2"}: {
+					Gateways: sets.NewSimpleSetOf(GatewayRef{Namespace: "default", Name: "gw-2"}),
+				},
+			},
+			wantGws: map[GatewayRef]Gateway{
+				{Namespace: "default", Name: "gw-2"}: {Class: GatewayClassRef{Namespace: "default", Name: "gwc-2"}},
+			},
+		},
+		{
+			name: "successful deletion only deletes referenced class",
+			setup: func(s *frontendStore) {
+				ref2 := GatewayClassRef{Name: "gwc-2", Namespace: "default"}
+				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+				s.UpsertGatewayClass(ref2, GatewayClass{CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC)})
+				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
+				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{Class: ref2})
+				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-3"}, Gateway{Class: ref})
+			},
+			wantDeletion: true,
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				{Namespace: "default", Name: "gwc-2"}: {
+					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
+					Gateways:  sets.NewSimpleSetOf(GatewayRef{Namespace: "default", Name: "gw-2"}),
+				},
+			},
+			wantGws: map[GatewayRef]Gateway{
+				{Namespace: "default", Name: "gw-2"}: {Class: GatewayClassRef{Namespace: "default", Name: "gwc-2"}},
+			},
+		},
+		{
+			name: "repeated deletion has no effect",
+			setup: func(s *frontendStore) {
+				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+				s.DeleteGatewayClass(ref)
+			},
+			wantDeletion: false,
+			wantClasses:  map[GatewayClassRef]gatewayClass{},
+			wantGws:      map[GatewayRef]Gateway{},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFrontendStore()
+			tc.setup(store)
+
+			got := store.DeleteGatewayClass(ref)
+
+			if got != tc.wantDeletion {
+				t.Errorf("DeleteGatewayClass(...) = %t, wanted %t", got, tc.wantDeletion)
+			}
+			store.mu.RLock()
+			if !maps.EqualFunc(store.classes, tc.wantClasses, func(a, b gatewayClass) bool {
+				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways)
+			}) {
+				t.Errorf("classes = %+v, wanted %+v", store.classes, tc.wantClasses)
+			}
+			if !maps.EqualFunc(store.gateways, tc.wantGws, Gateway.equal) {
+				t.Errorf("gateways = %+v, wanted %+v", store.gateways, tc.wantGws)
+			}
+			store.mu.RUnlock()
+		})
+	}
+}
