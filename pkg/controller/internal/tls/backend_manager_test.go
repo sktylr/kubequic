@@ -1103,25 +1103,25 @@ func TestBackendManagerUpsertServicePorts(t *testing.T) {
 }
 
 func TestBackendManagerIsWatchedService(t *testing.T) {
-	inputRef := BackendTLSPolicyName{Namespace: "default", Name: "svc"}
+	inputRef := ServiceName{Namespace: "default", Name: "svc"}
 	tests := []struct {
 		name string
-		refs []BackendTLSPolicyName
+		refs []ServiceName
 		want bool
 	}{
 		{
 			name: "no refs watched",
-			refs: make([]BackendTLSPolicyName, 0),
+			refs: make([]ServiceName, 0),
 			want: false,
 		},
 		{
 			name: "watched",
-			refs: []BackendTLSPolicyName{inputRef},
+			refs: []ServiceName{inputRef},
 			want: true,
 		},
 		{
 			name: "multiple watched, no match",
-			refs: []BackendTLSPolicyName{
+			refs: []ServiceName{
 				{Namespace: inputRef.Namespace, Name: "svc1"},
 				{Namespace: inputRef.Namespace, Name: "svc2"},
 				{Namespace: inputRef.Namespace, Name: "sVC"},
@@ -1148,7 +1148,7 @@ func TestBackendManagerIsWatchedService(t *testing.T) {
 }
 
 func TestBackendManagerDeleteService(t *testing.T) {
-	inputRef := BackendTLSPolicyName{Namespace: "default", Name: "svc"}
+	inputRef := ServiceName{Namespace: "default", Name: "svc"}
 	tests := []struct {
 		name         string
 		initial      func(m *MockAdapter) *backendManager
