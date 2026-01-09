@@ -20,7 +20,7 @@ COVERAGE_OUT := $(COVERAGE_DIR)/coverage.out
 COVERAGE_REPORT := $(COVERAGE_DIR)/coverage.html
 
 unit-test:
-	go test -v ./... -race
+	go test ./... -race
 
 coverage:
 	mkdir -p $(COVERAGE_DIR)
