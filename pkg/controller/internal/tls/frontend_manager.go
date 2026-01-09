@@ -16,6 +16,9 @@ type FrontendManager interface {
 	// If the insertion or update is meaningful, [OnFrontendChangeFunc] is
 	// called.
 	UpsertCertificate(ref CertificateRef, cert, key []byte)
+	// DeleteCertificate deletes the certificate under the given ref, invoking
+	// the [OnFrontendChangeFunc] if a deletion occurred.
+	DeleteCertificate(ref CertificateRef)
 	// IsWatchedCertificateRef indicates whether the provided leaf certificate
 	// ref is watched by the manager.
 	IsWatchedCertificateRef(ref CertificateRef) bool
@@ -57,6 +60,12 @@ func (m *frontendManager) UpsertCertificate(ref CertificateRef, cert, key []byte
 	base64.StdEncoding.Encode(keyB64, key)
 
 	if m.s.UpsertCertificate(ref, certB64, keyB64) {
+		m.onChange()
+	}
+}
+
+func (m *frontendManager) DeleteCertificate(ref CertificateRef) {
+	if _, deleted := m.s.DeleteCertificate(ref); deleted {
 		m.onChange()
 	}
 }
