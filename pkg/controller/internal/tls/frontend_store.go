@@ -198,6 +198,24 @@ func (s *frontendStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
 	return old, exists
 }
 
+// UpsertGatewayClass atomically updates or inserts the given [GatewayClass]
+// into the store under the provided [GatewayClassRef]. It returns a boolean
+// indicating whether the operation was meaningful.
+func (s *frontendStore) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	old, exists := s.classes[ref]
+	if exists && old.CreatedAt.Equal(gwc.CreatedAt) {
+		return false
+	}
+
+	old.CreatedAt = gwc.CreatedAt
+	s.classes[ref] = old
+
+	return true
+}
+
 // deleteGatewayFromClass removes a gateway from its owning class, deleting the
 // class if it no longer has any gateways. The calling function MUST have a
 // write lock on the store.

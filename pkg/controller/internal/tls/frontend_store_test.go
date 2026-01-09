@@ -624,3 +624,85 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
+	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	now := time.Now()
+	tests := []struct {
+		name        string
+		initial     map[GatewayClassRef]GatewayClass
+		gwc         GatewayClass
+		want        bool
+		wantClasses map[GatewayClassRef]gatewayClass
+	}{
+		{
+			name:    "empty store",
+			initial: map[GatewayClassRef]GatewayClass{},
+			gwc:     GatewayClass{CreatedAt: now},
+			want:    true,
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				ref: {CreatedAt: now},
+			},
+		},
+		{
+			name: "non-empty store but element is new",
+			initial: map[GatewayClassRef]GatewayClass{
+				{Namespace: ref.Namespace, Name: "other"}: {
+					CreatedAt: now.Add(time.Hour),
+				},
+			},
+			gwc:  GatewayClass{CreatedAt: now},
+			want: true,
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				ref: {CreatedAt: now},
+				{Namespace: ref.Namespace, Name: "other"}: {
+					CreatedAt: now.Add(time.Hour),
+				},
+			},
+		},
+		{
+			name: "element exists and created at is unchanged",
+			initial: map[GatewayClassRef]GatewayClass{
+				ref: {CreatedAt: now.Add(time.Hour)},
+			},
+			gwc:  GatewayClass{CreatedAt: now.Add(time.Hour)},
+			want: false,
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				ref: {CreatedAt: now.Add(time.Hour)},
+			},
+		},
+		{
+			name: "element exists and created at changed",
+			initial: map[GatewayClassRef]GatewayClass{
+				ref: {CreatedAt: now},
+			},
+			gwc:  GatewayClass{CreatedAt: now.Add(time.Hour)},
+			want: true,
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				ref: {CreatedAt: now.Add(time.Hour)},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFrontendStore()
+			for ref, gwc := range tc.initial {
+				store.UpsertGatewayClass(ref, gwc)
+			}
+
+			got := store.UpsertGatewayClass(ref, tc.gwc)
+
+			if got != tc.want {
+				t.Errorf("UpsertGatewayClass(...) = %t, wanted %t", got, tc.want)
+			}
+			store.mu.RLock()
+			if !maps.EqualFunc(store.classes, tc.wantClasses, func(a, b gatewayClass) bool {
+				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways)
+			}) {
+				t.Errorf("classes = %+v, wanted %+v", store.classes, tc.wantClasses)
+			}
+			store.mu.RUnlock()
+		})
+	}
+}
