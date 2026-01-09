@@ -625,6 +625,56 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 	}
 }
 
+func TestFrontendStoreIsWatchedGateway(t *testing.T) {
+	ref := GatewayRef{Namespace: "default", Name: "gw"}
+	tests := []struct {
+		name  string
+		setup func(s *frontendStore)
+		want  bool
+	}{
+		{
+			name:  "empty store",
+			setup: func(s *frontendStore) {},
+			want:  false,
+		},
+		{
+			name: "not present",
+			setup: func(s *frontendStore) {
+				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{})
+			},
+			want: false,
+		},
+		{
+			name: "present then deleted",
+			setup: func(s *frontendStore) {
+				s.UpsertGateway(ref, Gateway{})
+				s.DeleteGateway(ref)
+			},
+			want: false,
+		},
+		{
+			name: "present",
+			setup: func(s *frontendStore) {
+				s.UpsertGateway(ref, Gateway{})
+			},
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFrontendStore()
+			tc.setup(store)
+
+			got := store.IsWatchedGateway(ref)
+
+			if got != tc.want {
+				t.Errorf("IsWatchedGateway(...) = %t, wanted %t", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
 	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
 	now := time.Now()
