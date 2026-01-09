@@ -17,6 +17,7 @@ type frontendStore struct {
 	mu       sync.RWMutex
 	certs    map[CertificateRef]Certificate
 	gateways map[GatewayRef]Gateway
+	classes  map[GatewayClassRef]gatewayClass
 }
 
 // Hostname defines a virtual hostname that the Gateway accepts traffic on. It
@@ -32,6 +33,23 @@ type Hostname string
 // GatewayRef defines the name and namespace under which a [Gateway] is known.
 type GatewayRef = namespacedName
 
+// GatewayClassRef defines the name and namespace under which a [GatewayClass]
+// is known.
+type GatewayClassRef = namespacedName
+
+// GatewayClass is described as the template under which [Gateway]s should be
+// created. A class may have multiple gateways attached to it, and for our
+// purposes we combine all gateways and classes into one single data plane.
+type GatewayClass struct {
+	// The time at which the class was created in Kubernetes.
+	CreatedAt time.Time
+}
+
+type gatewayClass struct {
+	CreatedAt time.Time
+	Gateways  sets.Set[GatewayRef]
+}
+
 // Gateway is a config that instructs the data plane how to accept traffic.
 type Gateway struct {
 	// CreatedAt references the time the Gateway was created in Kubernetes.
@@ -40,6 +58,8 @@ type Gateway struct {
 	// includes listener-specific information, such as client-facing TLS
 	// configs.
 	Listeners map[ListenerRef]Listener
+	// The class that the gateway belongs to.
+	Class GatewayClassRef
 }
 
 // ListenerRef defines the (hostname, pair) that a listener binds to.
@@ -64,6 +84,7 @@ func newFrontendStore() *frontendStore {
 	return &frontendStore{
 		certs:    make(map[CertificateRef]Certificate),
 		gateways: make(map[GatewayRef]Gateway),
+		classes:  make(map[GatewayClassRef]gatewayClass),
 	}
 }
 
@@ -136,6 +157,23 @@ func (s *frontendStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 
 	s.gateways[ref] = gw
 
+	if gw.Class == (GatewayClassRef{}) {
+		// This technically shouldn't happen, however we want to ensure we
+		// don't store it as it is a nonsensical value.
+		return true
+	}
+	if gw.Class == old.Class {
+		return true
+	}
+
+	s.deleteGatewayFromClass(old.Class, ref)
+	class, ok := s.classes[gw.Class]
+	if !ok {
+		class.Gateways = sets.NewSimpleSet[GatewayRef]()
+	}
+	class.Gateways.Add(ref)
+	s.classes[gw.Class] = class
+
 	return true
 }
 
@@ -148,8 +186,30 @@ func (s *frontendStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
 	defer s.mu.Unlock()
 
 	old, exists := s.gateways[ref]
+	if !exists {
+		return old, exists
+	}
+
+	if old.Class != (GatewayClassRef{}) {
+		s.deleteGatewayFromClass(old.Class, ref)
+	}
 	delete(s.gateways, ref)
+
 	return old, exists
+}
+
+// deleteGatewayFromClass removes a gateway from its owning class, deleting the
+// class if it no longer has any gateways. The calling function MUST have a
+// write lock on the store.
+func (s *frontendStore) deleteGatewayFromClass(class GatewayClassRef, gw GatewayRef) {
+	gwc, ok := s.classes[class]
+	if !ok {
+		return
+	}
+	gwc.Gateways.Remove(gw)
+	if gwc.Gateways.Size() == 0 {
+		delete(s.classes, class)
+	}
 }
 
 // equal compares two [Gateway] objects to determine if they are logically
