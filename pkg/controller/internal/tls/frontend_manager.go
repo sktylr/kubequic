@@ -16,6 +16,9 @@ type FrontendManager interface {
 	// If the insertion or update is meaningful, [OnFrontendChangeFunc] is
 	// called.
 	UpsertCertificate(ref CertificateRef, cert, key []byte)
+	// IsWatchedCertificateRef indicates whether the provided leaf certificate
+	// ref is watched by the manager.
+	IsWatchedCertificateRef(ref CertificateRef) bool
 }
 
 type frontendManager struct {
@@ -56,6 +59,10 @@ func (m *frontendManager) UpsertCertificate(ref CertificateRef, cert, key []byte
 	if m.s.UpsertCertificate(ref, certB64, keyB64) {
 		m.onChange()
 	}
+}
+
+func (m *frontendManager) IsWatchedCertificateRef(ref CertificateRef) bool {
+	return m.s.IsWatchedCertificateRef(ref)
 }
 
 // onChange increments the manager's version and then invokes the
