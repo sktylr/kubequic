@@ -1,12 +1,22 @@
 package tls
 
 import (
+	"context"
 	"encoding/base64"
+	"errors"
 	"sync/atomic"
 	"time"
 
 	"github.com/go-logr/logr"
+	"github.com/sktylr/kubequic/internal/sets"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/types"
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+var (
+	errMissingTLSCertKey = errors.New(`controller/tls: missing required key "tls.crt"`)
+	errMissingTLSKeyKey  = errors.New(`controller/tls: missing required key "tls.key"`)
 )
 
 // FrontendManager manages the state of client-facing TLS within a cluster.
@@ -22,6 +32,10 @@ type FrontendManager interface {
 	// IsWatchedCertificateRef indicates whether the provided leaf certificate
 	// ref is watched by the manager.
 	IsWatchedCertificateRef(ref CertificateRef) bool
+	// UpsertGateway atomically updates or inserts the gateway under the given
+	// ref. If an insertion or meaningful update takes place, the manager's
+	// [OnFrontendChangeFunc] callback is invoked.
+	UpsertGateway(ref GatewayRef, gw Gateway)
 }
 
 type frontendManager struct {
@@ -74,6 +88,54 @@ func (m *frontendManager) IsWatchedCertificateRef(ref CertificateRef) bool {
 	return m.s.IsWatchedCertificateRef(ref)
 }
 
+func (m *frontendManager) UpsertGateway(ref GatewayRef, gw Gateway) {
+	if !m.s.UpsertGateway(ref, gw) {
+		return
+	}
+
+	certs := sets.NewSimpleSet[CertificateRef]()
+	for _, ln := range gw.Listeners {
+		ln.Certificates.ForEach(certs.Add)
+	}
+
+	certs.ForEach(func(cr CertificateRef) {
+		if m.IsWatchedCertificateRef(cr) {
+			return
+		}
+
+		m.log.Info("Attempting to fetch certificate for gateway", "cert", cr, "gw", ref)
+
+		// Regardless of whether the certificate ref points to a valid
+		// certificate, we want to make sure we store the ref. This means that
+		// if we fail to fetch it now, we will respond to any changes made to
+		// the object via our reconcilers later since it has been inserted into
+		// the store. The only exception to this is when the ref has an invalid
+		// kind.
+		cert, key, err := m.fetchMissingCertificate(cr)
+		if errors.Is(err, errUnsupportedCertificateKind) {
+			return
+		}
+		if err == nil {
+			err = ValidateLeafCertificatePair(cert, key)
+		}
+		var certToStore, keyToStore []byte
+		if err != nil {
+			m.log.Error(err, "Failed to pre-fetch certificate", "ref", cr)
+			certToStore, keyToStore = nil, nil
+		} else {
+			certToStore = make([]byte, base64.StdEncoding.EncodedLen(len(cert)))
+			base64.StdEncoding.Encode(certToStore, cert)
+			keyToStore = make([]byte, base64.StdEncoding.EncodedLen(len(key)))
+			base64.StdEncoding.Encode(keyToStore, key)
+		}
+
+		// TODO: think about this more - should we check the certificate is not watched again?
+		m.s.UpsertCertificate(cr, certToStore, keyToStore)
+	})
+
+	m.onChange()
+}
+
 // onChange increments the manager's version and then invokes the
 // [OnFrontendChangeFunc] callback. When the callback executes, the manager
 // will have at least the version we have incremented to, though it may be
@@ -81,4 +143,56 @@ func (m *frontendManager) IsWatchedCertificateRef(ref CertificateRef) bool {
 func (m *frontendManager) onChange() {
 	m.version.Add(1)
 	m.onChangeFn()
+}
+
+// fetchMissingCertificate attempts to fetch a leaf certificate and return its
+// base64 PEM-encoded (cert, key) pair. If the certificate cannot be fetched,
+// an error will be returned indicating the reason for failure.
+func (m *frontendManager) fetchMissingCertificate(cr CertificateRef) ([]byte, []byte, error) {
+	// TODO: this kind of logic between frontend and backend managers should be unified.
+	certName := types.NamespacedName{Namespace: cr.Namespace, Name: cr.Name}
+	switch cr.Kind {
+	case "Secret":
+		var secret corev1.Secret
+		// TODO: could be good to thread the context through here
+		if err := m.client.Get(context.Background(), certName, &secret); err != nil {
+			m.log.Error(err, "Failed to fetch secret", "secret", certName)
+			return nil, nil, errors.Join(err, errFailedToFetchCertificate)
+		}
+
+		cert, exists := secret.Data["tls.crt"]
+		if !exists {
+			m.log.Error(errMissingTLSCertKey, `Secret does not contain "tls.crt" key`)
+			return nil, nil, errMissingTLSCertKey
+		}
+		key, exists := secret.Data["tls.key"]
+		if !exists {
+			m.log.Error(errMissingTLSKeyKey, `Secret does not contain "tls.key" key`)
+			return nil, nil, errMissingTLSKeyKey
+		}
+
+		return cert, key, nil
+	case "ConfigMap":
+		var cm corev1.ConfigMap
+		if err := m.client.Get(context.Background(), certName, &cm); err != nil {
+			m.log.Error(err, "Failed to fetch configmap", "configmap", certName)
+			return nil, nil, errors.Join(err, errFailedToFetchCertificate)
+		}
+
+		cert, exists := cm.Data["tls.crt"]
+		if !exists {
+			m.log.Error(errMissingTLSCertKey, `Secret does not contain "tls.crt" key`)
+			return nil, nil, errMissingTLSCertKey
+		}
+		key, exists := cm.Data["tls.key"]
+		if !exists {
+			m.log.Error(errMissingTLSKeyKey, `Secret does not contain "tls.key" key`)
+			return nil, nil, errMissingTLSKeyKey
+		}
+
+		return []byte(cert), []byte(key), nil
+	default:
+		m.log.Info("Certificate has unsupported kind", "cert", cr)
+		return nil, nil, errUnsupportedCertificateKind
+	}
 }
