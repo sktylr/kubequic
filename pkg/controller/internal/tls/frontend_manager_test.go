@@ -2,9 +2,18 @@ package tls
 
 import (
 	"bytes"
+	"maps"
 	"testing"
+	"time"
 
+	"github.com/go-logr/logr"
+	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/internal/testdata"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	kclient "sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
 type MockFrontendAdapter struct {
@@ -265,6 +274,303 @@ func TestFrontendManagerIsWatchedCertificateRef(t *testing.T) {
 
 			if got != tc.want {
 				t.Errorf("IsWatchedCertificateRef(...) = %t, wanted %t", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFrontendManagerUpsertGateway(t *testing.T) {
+	ref := GatewayRef{Namespace: "default", Name: "gw"}
+	gwc := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	secretRef := CertificateRef{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}
+	cmRef := CertificateRef{Namespace: "default", Name: "tls", Kind: "ConfigMap", Group: "core"}
+	invalidKindRef := CertificateRef{Namespace: "default", Name: "tls", Kind: "foo", Group: "bar"}
+	tests := []struct {
+		name         string
+		client       func(*fake.ClientBuilder) kclient.Client
+		setup        func(m *frontendManager)
+		gw           Gateway
+		wantCallback bool
+		wantCerts    map[CertificateRef]Certificate
+		wantClasses  map[GatewayClassRef]gatewayClass
+	}{
+		{
+			name:   "empty store, certificate fetches fail",
+			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
+			setup:  func(m *frontendManager) {},
+			gw: Gateway{
+				CreatedAt: time.Now(),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com", Port: 443}: {
+						Certificates: sets.NewSimpleSetOf(secretRef, cmRef),
+					},
+				},
+				Class: gwc,
+			},
+			wantCallback: true,
+			wantCerts: map[CertificateRef]Certificate{
+				secretRef: {},
+				cmRef:     {},
+			},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+			},
+		},
+		{
+			name:   "empty store, certificate has invalid kind",
+			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
+			setup:  func(m *frontendManager) {},
+			gw: Gateway{
+				CreatedAt: time.Now(),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com", Port: 443}: {
+						Certificates: sets.NewSimpleSetOf(invalidKindRef),
+					},
+				},
+				Class: gwc,
+			},
+			wantCallback: true,
+			wantCerts:    map[CertificateRef]Certificate{},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+			},
+		},
+		{
+			name: "empty store, certificates succeed but invalid content",
+			client: func(cb *fake.ClientBuilder) kclient.Client {
+				secret := corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      secretRef.Name,
+						Namespace: secretRef.Namespace,
+					},
+					Data: map[string][]byte{
+						// We have the correct keys here, but the encoding is
+						// wrong so it fails.
+						"tls.crt": testdata.LeafCertificateBase64,
+						"tls.key": testdata.LeafPrivateKeyBase64,
+					},
+				}
+				cm := corev1.ConfigMap{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      cmRef.Name,
+						Namespace: cmRef.Namespace,
+					},
+					Data: map[string]string{},
+				}
+				return cb.WithObjects(&secret, &cm).Build()
+			},
+			setup: func(m *frontendManager) {},
+			gw: Gateway{
+				CreatedAt: time.Now(),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com", Port: 443}: {
+						Certificates: sets.NewSimpleSetOf(secretRef, cmRef),
+					},
+				},
+				Class: gwc,
+			},
+			wantCallback: true,
+			wantCerts: map[CertificateRef]Certificate{
+				secretRef: {},
+				cmRef:     {},
+			},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+			},
+		},
+		{
+			name: "empty store, certificates partially succeed",
+			client: func(cb *fake.ClientBuilder) kclient.Client {
+				return cb.WithObjects(&corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      secretRef.Name,
+						Namespace: secretRef.Namespace,
+					},
+					Data: map[string][]byte{
+						"tls.crt": testdata.LeafCertificatePEM,
+						"tls.key": testdata.LeafPrivateKeyPEM,
+					},
+				}).Build()
+			},
+			setup: func(m *frontendManager) {},
+			gw: Gateway{
+				CreatedAt: time.Now(),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com", Port: 443}: {
+						Certificates: sets.NewSimpleSetOf(secretRef, cmRef),
+					},
+				},
+				Class: gwc,
+			},
+			wantCallback: true,
+			wantCerts: map[CertificateRef]Certificate{
+				secretRef: {
+					cert: testdata.LeafCertificateBase64,
+					key:  testdata.LeafPrivateKeyBase64,
+				},
+				cmRef: {},
+			},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+			},
+		},
+		{
+			name: "empty store, certificates succeed",
+			client: func(cb *fake.ClientBuilder) kclient.Client {
+				secret := corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      secretRef.Name,
+						Namespace: secretRef.Namespace,
+					},
+					Data: map[string][]byte{
+						"tls.crt": testdata.LeafCertificatePEM,
+						"tls.key": testdata.LeafPrivateKeyPEM,
+					},
+				}
+				cm := corev1.ConfigMap{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      cmRef.Name,
+						Namespace: cmRef.Namespace,
+					},
+					Data: map[string]string{
+						"tls.crt": string(testdata.LeafCertificatePEM),
+						"tls.key": string(testdata.LeafPrivateKeyPEM),
+					},
+				}
+				return cb.WithObjects(&secret, &cm).Build()
+			},
+			setup: func(m *frontendManager) {},
+			gw: Gateway{
+				CreatedAt: time.Now(),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com", Port: 443}: {
+						Certificates: sets.NewSimpleSetOf(secretRef),
+					},
+					{Hostname: "test.example.com", Port: 443}: {
+						Certificates: sets.NewSimpleSetOf(cmRef),
+					},
+				},
+				Class: gwc,
+			},
+			wantCallback: true,
+			wantCerts: map[CertificateRef]Certificate{
+				secretRef: {
+					cert: testdata.LeafCertificateBase64,
+					key:  testdata.LeafPrivateKeyBase64,
+				},
+				cmRef: {
+					cert: testdata.LeafCertificateBase64,
+					key:  testdata.LeafPrivateKeyBase64,
+				},
+			},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+			},
+		},
+		{
+			name:   "gateway not changed",
+			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
+			setup: func(m *frontendManager) {
+				m.UpsertGateway(ref, Gateway{
+					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
+					Class:     gwc,
+				})
+			},
+			gw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
+				Class:     gwc,
+			},
+			wantCallback: false,
+			wantCerts:    map[CertificateRef]Certificate{},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+			},
+		},
+		{
+			name:   "gateway changed but certificates already watched",
+			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
+			setup: func(m *frontendManager) {
+				m.UpsertGateway(ref, Gateway{
+					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
+					Class:     gwc,
+				})
+				m.UpsertCertificate(secretRef, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				m.UpsertCertificate(cmRef, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+			},
+			gw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 10, 2, 3, 4, 5, time.UTC),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com", Port: 443}: {
+						Certificates: sets.NewSimpleSetOf(secretRef),
+					},
+					{Hostname: "test.example.com", Port: 443}: {
+						Certificates: sets.NewSimpleSetOf(cmRef),
+					},
+				},
+				Class: gwc,
+			},
+			wantCallback: true,
+			wantCerts: map[CertificateRef]Certificate{
+				secretRef: {
+					cert: testdata.LeafCertificateBase64,
+					key:  testdata.LeafPrivateKeyBase64,
+				},
+				cmRef: {
+					cert: testdata.LeafCertificateBase64,
+					key:  testdata.LeafPrivateKeyBase64,
+				},
+			},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			scheme := runtime.NewScheme()
+			corev1.AddToScheme(scheme)
+			cl := tc.client(fake.NewClientBuilder().WithScheme(scheme))
+			adapter := &MockFrontendAdapter{}
+			manager := NewFrontendManager(cl, logr.Discard(), adapter.OnChange).(*frontendManager)
+			tc.setup(manager)
+			adapter.Calls = 0
+			manager.version.Store(0)
+
+			manager.UpsertGateway(ref, tc.gw)
+
+			callback := adapter.Calls == 1
+			if callback != tc.wantCallback {
+				t.Fatalf("UpsertGateway(...) callback invoked = %t, wanted %t", callback, tc.wantCallback)
+			}
+			version := manager.version.Load()
+			if tc.wantCallback && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantCallback && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
+			}
+
+			manager.s.mu.RLock()
+			gw, ok := manager.s.gateways[ref]
+			certs := manager.s.certs
+			classes := manager.s.classes
+			manager.s.mu.RUnlock()
+
+			if !ok {
+				t.Fatal("expected gateway to exist")
+			}
+			if !gw.equal(tc.gw) {
+				t.Fatalf("stored gateway = %+v, wanted %+v", gw, tc.gw)
+			}
+			if !maps.EqualFunc(certs, tc.wantCerts, func(a, b Certificate) bool {
+				return bytes.Equal(a.cert, b.cert) && bytes.Equal(a.key, b.key)
+			}) {
+				t.Fatalf("certs = %+v, wanted %+v", certs, tc.wantCerts)
+			}
+			if !maps.EqualFunc(classes, tc.wantClasses, func(a, b gatewayClass) bool {
+				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways)
+			}) {
+				t.Fatalf("classes = %+v, wanted %+v", classes, tc.wantClasses)
 			}
 		})
 	}
