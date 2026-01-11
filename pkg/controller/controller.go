@@ -28,10 +28,11 @@ var (
 )
 
 type Controller struct {
-	client     client.Client
-	log        logr.Logger
-	mgr        ctrl.Manager
-	backendTLS tls.BackendManager
+	client      client.Client
+	log         logr.Logger
+	mgr         ctrl.Manager
+	backendTLS  tls.BackendManager
+	frontendTLS tls.FrontendManager
 }
 
 func newScheme() *runtime.Scheme {
@@ -63,7 +64,8 @@ func (c *Controller) Configure() error {
 
 	c.log = ctrl.Log.WithName("controllers")
 	c.backendTLS = tls.NewBackendTLSManager(mgr.GetClient(), c.log.WithValues("backendtlsmanager"), c.onBackendTLSChange)
-	if err = reconcilers.ConfigureReconcilers(mgr, c.log, c.backendTLS); err != nil {
+	c.frontendTLS = tls.NewFrontendManager(mgr.GetClient(), c.log.WithValues("frontendtlsmanager"), c.onFrontendTLSChange)
+	if err = reconcilers.ConfigureReconcilers(mgr, c.log, c.backendTLS, c.frontendTLS); err != nil {
 		return err
 	}
 
@@ -91,4 +93,10 @@ func (c *Controller) onBackendTLSChange() {
 	} else {
 		l.Info("Successfully pushed change to data plane")
 	}
+}
+
+// onFrontendTLSChange is invoked whenever a [tls.FrontendManager] processes a
+// change that is meaningful to the TLS state of the data plane.
+func (c *Controller) onFrontendTLSChange() {
+	c.log.Info("Frontend TLS change noticed, doing nothing ...")
 }
