@@ -39,6 +39,9 @@ type FrontendManager interface {
 	// DeleteGateway deletes the gateway under the given ref, invoking
 	// the [OnFrontendChangeFunc] if a deletion occurred.
 	DeleteGateway(ref GatewayRef)
+	// IsWatchedGateway indicates whether the provided gateway ref is watched
+	// by the manager
+	IsWatchedGateway(ref GatewayRef) bool
 }
 
 type frontendManager struct {
@@ -143,6 +146,10 @@ func (m *frontendManager) DeleteGateway(ref GatewayRef) {
 	if _, deleted := m.s.DeleteGateway(ref); deleted {
 		m.onChange()
 	}
+}
+
+func (m *frontendManager) IsWatchedGateway(ref GatewayRef) bool {
+	return m.s.IsWatchedGateway(ref)
 }
 
 // onChange increments the manager's version and then invokes the
