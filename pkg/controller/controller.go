@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,15 +19,19 @@ import (
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/config"
 	"github.com/sktylr/kubequic/pkg/controller/internal/reconcilers"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
-var ErrControllerConfigurationFailed = errors.New("controller configuration failed")
+var (
+	ErrControllerConfigurationFailed = errors.New("controller configuration failed")
+	errResponseUnsuccessful          = errors.New("controller/tls: response is unsuccessful")
+)
 
 type Controller struct {
 	client     client.Client
 	log        logr.Logger
 	mgr        ctrl.Manager
-	tlsAdapter *tlsAdapter
+	backendTLS tls.BackendManager
 }
 
 func newScheme() *runtime.Scheme {
@@ -57,8 +62,8 @@ func (c *Controller) Configure() error {
 	}
 
 	c.log = ctrl.Log.WithName("controllers")
-	c.tlsAdapter = newTLSAdapter(c.client, mgr.GetClient(), c.log)
-	if err = reconcilers.ConfigureReconcilers(mgr, c.log, c.tlsAdapter.mgr); err != nil {
+	c.backendTLS = tls.NewBackendTLSManager(mgr.GetClient(), c.log.WithValues("backendtlsmanager"), c.onBackendTLSChange)
+	if err = reconcilers.ConfigureReconcilers(mgr, c.log, c.backendTLS); err != nil {
 		return err
 	}
 
@@ -68,4 +73,22 @@ func (c *Controller) Configure() error {
 
 func (c *Controller) Start() error {
 	return c.mgr.Start(ctrl.SetupSignalHandler())
+}
+
+// onBackendTLSChange is invoked whenever a [tls.BackendManager] notices a
+// meaningful change to the backend's TLS state that should be propagated to
+// the data plane.
+func (c *Controller) onBackendTLSChange() {
+	c.log.Info("Backend TLS change noticed, propagating change ...")
+	req := c.backendTLS.SnapshotToRequest()
+	// TODO: see if we can do something about the context here
+	res, err := c.client.UpsertTLSPool(context.Background(), req)
+	l := c.log.WithValues("version", req.Version)
+	if err != nil {
+		l.Error(err, "Failed to push change to data plane")
+	} else if !res.Success {
+		l.Error(errResponseUnsuccessful, "Failed to push change to data plane")
+	} else {
+		l.Info("Successfully pushed change to data plane")
+	}
 }

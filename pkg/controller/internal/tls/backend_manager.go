@@ -26,17 +26,10 @@ var (
 	errUnassignedPort             = errors.New("controller/tls: section has unassigned port")
 )
 
-// An Adapter is used whenever an update in the store causes a change that an
-// owner may be interested in.
-type Adapter interface {
-	// OnBackendChange is called whenever a single backend service's TLS
-	// configuration is changed. This includes insertions and deletions
-	// alongside content modifications.
-	OnBackendChange()
-	// OnCertificateChange is triggered whenever one or more CA certificates
-	// are modified in any way, such as creation, deletion or modification.
-	OnCertificateChange()
-}
+// OnBackendChangeFunc is invoked any time the [BackendManager] processes a
+// change that is deemed meaningful to the data plane. This may be a
+// certificate modification, or a policy creation or deletion for example.
+type OnBackendChangeFunc func()
 
 type BackendManager interface {
 	// UpsertBackendPolicy atomically inserts or replaces the backend under the
@@ -78,11 +71,11 @@ type BackendManager interface {
 // A BackendManager tracks the state of TLS within the cluster, including
 // tracking CA certs and their association with the signing of service certs.
 type backendManager struct {
-	log     logr.Logger
-	client  kclient.Client
-	store   *backendStore
-	adapter Adapter
-	version atomic.Uint64
+	log        logr.Logger
+	client     kclient.Client
+	store      *backendStore
+	version    atomic.Uint64
+	onChangeFn OnBackendChangeFunc
 }
 
 // requestBuildingContext stores contextual information about the request
@@ -94,8 +87,8 @@ type requestBuildingContext struct {
 }
 
 // NewBackendTLSManager instantiates a new [BackendManager].
-func NewBackendTLSManager(c kclient.Client, log logr.Logger, adapter Adapter) BackendManager {
-	m := &backendManager{client: c, log: log, store: newBackendStore(), adapter: adapter}
+func NewBackendTLSManager(c kclient.Client, log logr.Logger, onChangeFn OnBackendChangeFunc) BackendManager {
+	m := &backendManager{client: c, log: log, store: newBackendStore(), onChangeFn: onChangeFn}
 	// We initialise the version with the current unix timestamp to avoid the
 	// version going backwards in case of process restarts. There is a slim
 	// chance due to clock skew that this could actually go backwards however
@@ -110,7 +103,7 @@ func (m *backendManager) UpsertBackendPolicy(name BackendTLSPolicyName, tls Back
 	if m.store.UpsertBackendPolicy(name, tls) {
 		m.fetchMissingCertificates(name, tls)
 		m.fetchMissingServices(name, tls)
-		m.onBackendChange()
+		m.onChange()
 	}
 }
 
@@ -119,7 +112,7 @@ func (m *backendManager) DeleteBackendPolicy(name BackendTLSPolicyName) {
 	if !didDelete {
 		return
 	}
-	m.onBackendChange()
+	m.onChange()
 }
 
 func (m *backendManager) IsWatchedCertificateRef(ref CACertificateRef) bool {
@@ -134,7 +127,7 @@ func (m *backendManager) UpsertCertificate(ref CACertificateRef, raw []byte) {
 	b64 := make([]byte, base64.StdEncoding.EncodedLen(len(raw)))
 	base64.StdEncoding.Encode(b64, raw)
 	if m.store.UpsertCertificate(ref, b64) {
-		m.onCertificateChange()
+		m.onChange()
 	}
 }
 
@@ -142,13 +135,13 @@ func (m *backendManager) DeleteCertificate(ref CACertificateRef) {
 	if _, deleted := m.store.DeleteCertificate(ref); !deleted {
 		return
 	}
-	m.onCertificateChange()
+	m.onChange()
 }
 
 func (m *backendManager) UpsertServicePorts(name ServiceName, ports map[string]uint16) {
 	ref := targetRef{Namespace: name.Namespace, Name: name.Name, Kind: "Service", Group: "core"}
 	if m.store.UpsertServicePorts(ref, ports) {
-		m.onBackendChange()
+		m.onChange()
 	}
 }
 
@@ -162,7 +155,7 @@ func (m *backendManager) DeleteService(name ServiceName) {
 	if _, deleted := m.store.DeleteService(ref); !deleted {
 		return
 	}
-	m.onBackendChange()
+	m.onChange()
 }
 
 func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
@@ -245,22 +238,13 @@ func (m *backendManager) findHighestPriorityPolicy(servicePols sets.Set[BackendT
 	}
 }
 
-// onBackendChange atomically increments the current version and calls the
-// [Adapter.OnBackendChange] callback. The adapter will receive at least the
+// onChange atomically increments the current version and calls the
+// [OnBackendChangeFunc] callback. The callback will receive at least the
 // current version, though it may be incremented across multiple go-routines in
 // the meantime before it processes it.
-func (m *backendManager) onBackendChange() {
+func (m *backendManager) onChange() {
 	m.version.Add(1)
-	m.adapter.OnBackendChange()
-}
-
-// onCertificateChange atomically increments the current version and calls the
-// [Adapter.OnCertificateChange] callback. The adapter will receive at least
-// the current version, though it may be incremented across multiple
-// go-routines in the meantime before it processes it.
-func (m *backendManager) onCertificateChange() {
-	m.version.Add(1)
-	m.adapter.OnCertificateChange()
+	m.onChangeFn()
 }
 
 // fetchMissingCertificates makes a best effort attempt to fetch certificates
