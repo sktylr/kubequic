@@ -12,7 +12,7 @@ type FakeBackendTLSManager struct {
 	DeleteBackendCalls            []DeleteBackendPolicyArgs
 	IsWatchedCertificateCalls     []tls.CACertificateRef
 	IsWatchedCertificateResponses []bool
-	UpsertCertificateCalls        []UpsertCertificateArgs
+	UpsertCertificateCalls        []UpsertCACertificateArgs
 	DeleteCertificateCalls        []tls.CACertificateRef
 	UpsertServicePortsCalls       []UpsertServicePortsArgs
 	DeleteServiceCalls            []DeleteServiceArgs
@@ -27,7 +27,7 @@ type UpsertBackendPolicyArgs struct {
 
 type DeleteBackendPolicyArgs = tls.BackendTLSPolicyName
 
-type UpsertCertificateArgs struct {
+type UpsertCACertificateArgs struct {
 	Ref tls.CACertificateRef
 	Raw []byte
 }
@@ -49,7 +49,7 @@ func NewFakeBackendTLSManager() tls.BackendManager {
 		DeleteBackendCalls:            make([]DeleteBackendPolicyArgs, 0),
 		IsWatchedCertificateCalls:     make([]tls.CACertificateRef, 0),
 		IsWatchedCertificateResponses: make([]bool, 0),
-		UpsertCertificateCalls:        make([]UpsertCertificateArgs, 0),
+		UpsertCertificateCalls:        make([]UpsertCACertificateArgs, 0),
 		DeleteCertificateCalls:        make([]tls.CACertificateRef, 0),
 		UpsertServicePortsCalls:       make([]UpsertServicePortsArgs, 0),
 		DeleteServiceCalls:            make([]DeleteServiceArgs, 0),
@@ -82,7 +82,7 @@ func (m *FakeBackendTLSManager) IsWatchedCertificateRef(ref tls.CACertificateRef
 }
 
 func (m *FakeBackendTLSManager) UpsertCertificate(ref tls.CACertificateRef, raw []byte) {
-	args := UpsertCertificateArgs{
+	args := UpsertCACertificateArgs{
 		Ref: ref,
 		Raw: raw,
 	}
