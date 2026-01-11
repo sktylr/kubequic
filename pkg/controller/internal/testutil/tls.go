@@ -73,7 +73,7 @@ type UpsertGatewayClassArgs struct {
 // NewFakeBackendTLSManager provides an implementation of [tls.BackendManager]
 // that can be used in unit tests. It exposes the arguments made in function
 // calls in the order they were made. It is not natively thread-safe so should
-// be used within caution in parallel tests.
+// be used with caution in parallel tests.
 func NewFakeBackendTLSManager() tls.BackendManager {
 	return &FakeBackendTLSManager{
 		UpsertBackendCalls:            make([]UpsertBackendPolicyArgs, 0),
