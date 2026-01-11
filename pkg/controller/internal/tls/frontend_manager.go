@@ -36,6 +36,9 @@ type FrontendManager interface {
 	// ref. If an insertion or meaningful update takes place, the manager's
 	// [OnFrontendChangeFunc] callback is invoked.
 	UpsertGateway(ref GatewayRef, gw Gateway)
+	// DeleteGateway deletes the gateway under the given ref, invoking
+	// the [OnFrontendChangeFunc] if a deletion occurred.
+	DeleteGateway(ref GatewayRef)
 }
 
 type frontendManager struct {
@@ -134,6 +137,12 @@ func (m *frontendManager) UpsertGateway(ref GatewayRef, gw Gateway) {
 	})
 
 	m.onChange()
+}
+
+func (m *frontendManager) DeleteGateway(ref GatewayRef) {
+	if _, deleted := m.s.DeleteGateway(ref); deleted {
+		m.onChange()
+	}
 }
 
 // onChange increments the manager's version and then invokes the
