@@ -13,7 +13,7 @@ import (
 func ConfigureReconcilers(mgr ctrl.Manager, l logr.Logger, backendTLS tls.BackendManager, frontendTLS tls.FrontendManager) error {
 	client := mgr.GetClient()
 	tlsPol := NewBackendTLSPolicyReconciler(client, l.WithName("BackendTLSPolicy"), backendTLS)
-	secret := NewSecretReconciler(client, l.WithName("Secret"), backendTLS)
+	secret := NewSecretReconciler(client, l.WithName("Secret"), backendTLS, frontendTLS)
 	configmap := NewConfigMapReconciler(client, l.WithName("ConfigMap"), backendTLS, frontendTLS)
 	service := NewServiceReconciler(client, l.WithName("Service"), backendTLS)
 
