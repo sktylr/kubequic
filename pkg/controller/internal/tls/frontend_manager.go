@@ -47,6 +47,10 @@ type FrontendManager interface {
 	// upsertion as the gateway class does not currently contain information
 	// relevant to the data plane.
 	UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass)
+	// DeleteGatewayClass atomically deletes the referenced gateway class.
+	// Where the deletion does take place, the [OnFrontendChangeFunc] callback
+	// is invoked.
+	DeleteGatewayClass(ref GatewayClassRef)
 }
 
 type frontendManager struct {
@@ -161,6 +165,15 @@ func (m *frontendManager) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayCla
 	// TODO: could be worthwhile fetching all of the gateways here in case they don't re-reconcile (e.g. we receive a GW reconciliation event before the GWC, ignore it because we don't know what the class is)
 	// 	or we could handle this on the reconciler end - trigger events etc or just fetch directly when we receive a GW event.
 	m.s.UpsertGatewayClass(ref, gwc)
+}
+
+func (m *frontendManager) DeleteGatewayClass(ref GatewayClassRef) {
+	if m.s.DeleteGatewayClass(ref) {
+		// Deletion of a gateway class also deletes any referenced gateways
+		// from the store. This therefore could meaningfully change the data
+		// plane's TLS situation, so we want to invoke the callback.
+		m.onChange()
+	}
 }
 
 // onChange increments the manager's version and then invokes the
