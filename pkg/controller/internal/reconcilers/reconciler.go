@@ -16,6 +16,7 @@ func ConfigureReconcilers(mgr ctrl.Manager, l logr.Logger, backendTLS tls.Backen
 	secret := NewSecretReconciler(client, l.WithName("Secret"), backendTLS, frontendTLS)
 	configmap := NewConfigMapReconciler(client, l.WithName("ConfigMap"), backendTLS, frontendTLS)
 	service := NewServiceReconciler(client, l.WithName("Service"), backendTLS)
+	gwc := NewGatewayClassReconciler(client, l.WithName("GatewayClass"), frontendTLS)
 
 	if err := tlsPol.SetupWithManager(mgr); err != nil {
 		return err
@@ -27,6 +28,9 @@ func ConfigureReconcilers(mgr ctrl.Manager, l logr.Logger, backendTLS tls.Backen
 		return err
 	}
 	if err := service.SetupWithManager(mgr); err != nil {
+		return err
+	}
+	if err := gwc.SetupWithManager(mgr); err != nil {
 		return err
 	}
 
