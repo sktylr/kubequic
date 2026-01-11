@@ -22,7 +22,7 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 		name            string
 		cm              *corev1.ConfigMap
 		isWatched       []bool
-		wantUpsertCalls []testutil.UpsertCertificateArgs
+		wantUpsertCalls []testutil.UpsertCACertificateArgs
 		wantDeleteCalls []tls.CACertificateRef
 	}{
 
@@ -60,7 +60,7 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 				},
 			},
 			isWatched: []bool{true},
-			wantUpsertCalls: []testutil.UpsertCertificateArgs{
+			wantUpsertCalls: []testutil.UpsertCACertificateArgs{
 				{
 					Ref: tls.CACertificateRef{
 						Name:      "foo",
@@ -93,7 +93,7 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 				t.Fatalf("reconcile failed: %v", err)
 			}
 			if tc.wantUpsertCalls != nil {
-				if !slices.EqualFunc(tlsMgr.UpsertCertificateCalls, tc.wantUpsertCalls, func(a, b testutil.UpsertCertificateArgs) bool {
+				if !slices.EqualFunc(tlsMgr.UpsertCertificateCalls, tc.wantUpsertCalls, func(a, b testutil.UpsertCACertificateArgs) bool {
 					return a.Ref == b.Ref && bytes.Equal(a.Raw, b.Raw)
 				}) {
 					t.Fatalf(`upsert calls = %+v, wanted %+v`, tlsMgr.UpsertCertificateCalls, tc.wantUpsertCalls)
