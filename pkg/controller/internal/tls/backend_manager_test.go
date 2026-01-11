@@ -24,16 +24,11 @@ import (
 )
 
 type MockAdapter struct {
-	OnBackendChangeCalled     uint
-	OnCertificateChangeCalled uint
+	Calls uint
 }
 
-func (m *MockAdapter) OnBackendChange() {
-	m.OnBackendChangeCalled++
-}
-
-func (m *MockAdapter) OnCertificateChange() {
-	m.OnCertificateChangeCalled++
+func (m *MockAdapter) OnChange() {
+	m.Calls++
 }
 
 func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
@@ -535,7 +530,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 			corev1.AddToScheme(scheme)
 			cl := tc.client(fake.NewClientBuilder().WithScheme(scheme))
 			adapter := &MockAdapter{}
-			manager := NewBackendTLSManager(cl, logr.Discard(), adapter).(*backendManager)
+			manager := NewBackendTLSManager(cl, logr.Discard(), adapter.OnChange).(*backendManager)
 			manager.version.Store(0)
 			tc.setup(manager)
 			if tc.newValue.TargetRefs == nil {
@@ -544,7 +539,7 @@ func TestBackendManagerUpsertBackendPolicy(t *testing.T) {
 
 			manager.UpsertBackendPolicy(tc.key, tc.newValue)
 
-			callbackInvoked := adapter.OnBackendChangeCalled == 1
+			callbackInvoked := adapter.Calls == 1
 			if callbackInvoked != tc.wantChanged {
 				t.Fatalf("UpsertBackend callback invoked = %v, want %v", callbackInvoked, tc.wantChanged)
 			}
@@ -598,7 +593,7 @@ func TestBackendManagerDeleteBackendPolicy(t *testing.T) {
 			name: "empty store",
 			key:  BackendTLSPolicyName{Namespace: "ns", Name: "foo"},
 			initial: func(m *MockAdapter) *backendManager {
-				return &backendManager{adapter: m, store: newBackendStore()}
+				return &backendManager{onChangeFn: m.OnChange, store: newBackendStore()}
 			},
 			wantDeletion: false,
 		},
@@ -609,7 +604,7 @@ func TestBackendManagerDeleteBackendPolicy(t *testing.T) {
 				s := newBackendStore()
 				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"}, BackendTLSPolicy{})
 				s.DeleteBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"})
-				return &backendManager{adapter: m, store: s}
+				return &backendManager{onChangeFn: m.OnChange, store: s}
 			},
 			wantDeletion: false,
 		},
@@ -619,7 +614,7 @@ func TestBackendManagerDeleteBackendPolicy(t *testing.T) {
 			initial: func(m *MockAdapter) *backendManager {
 				s := newBackendStore()
 				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"}, BackendTLSPolicy{})
-				return &backendManager{adapter: m, store: s}
+				return &backendManager{onChangeFn: m.OnChange, store: s}
 			},
 			wantDeletion: true,
 		},
@@ -631,11 +626,11 @@ func TestBackendManagerDeleteBackendPolicy(t *testing.T) {
 			manager := tc.initial(adapter)
 			manager.version.Store(0)
 			store := manager.store
-			callsBefore := adapter.OnBackendChangeCalled
+			callsBefore := adapter.Calls
 
 			manager.DeleteBackendPolicy(tc.key)
 
-			changed := adapter.OnBackendChangeCalled == callsBefore+1
+			changed := adapter.Calls == callsBefore+1
 			if changed != tc.wantDeletion {
 				t.Errorf(`DeleteBackend(%s, %s) = %t, wanted %t`, tc.key.Namespace, tc.key.Name, changed, tc.wantDeletion)
 			}
@@ -713,7 +708,7 @@ func TestBackendManagerIsWatchedCertificateRef(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			manager := &backendManager{adapter: &MockAdapter{}, store: newBackendStore()}
+			manager := &backendManager{onChangeFn: func() {}, store: newBackendStore()}
 			for ref, cert := range tc.state {
 				manager.store.UpsertCertificate(ref, cert.raw)
 			}
@@ -841,7 +836,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := &MockAdapter{}
-			manager := &backendManager{adapter: adapter, store: newBackendStore()}
+			manager := &backendManager{onChangeFn: adapter.OnChange, store: newBackendStore()}
 			manager.version.Store(0)
 			for ref, cert := range tc.initial {
 				manager.store.UpsertCertificate(ref, cert.raw)
@@ -853,7 +848,7 @@ func TestBackendManagerUpsertCertificate(t *testing.T) {
 
 			manager.UpsertCertificate(tc.ref, tc.newValue)
 
-			callbackInvoked := adapter.OnCertificateChangeCalled == 1
+			callbackInvoked := adapter.Calls == 1
 			if callbackInvoked != tc.wantChanged {
 				t.Fatalf("UpsertBackend callback invoked = %v, want %v", callbackInvoked, tc.wantChanged)
 			}
@@ -896,7 +891,7 @@ func TestBackendManagerDeleteCertificate(t *testing.T) {
 			name: "empty store",
 			ref:  CACertificateRef{Namespace: "ns", Name: "foo"},
 			initial: func(m *MockAdapter) *backendManager {
-				return &backendManager{adapter: m, store: newBackendStore()}
+				return &backendManager{onChangeFn: m.OnChange, store: newBackendStore()}
 			},
 			wantDeletion: false,
 		},
@@ -907,7 +902,7 @@ func TestBackendManagerDeleteCertificate(t *testing.T) {
 				s := newBackendStore()
 				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("certificate"))
 				s.DeleteCertificate(CACertificateRef{Namespace: "ns", Name: "foo"})
-				return &backendManager{adapter: m, store: s}
+				return &backendManager{onChangeFn: m.OnChange, store: s}
 			},
 			wantDeletion: false,
 		},
@@ -917,7 +912,7 @@ func TestBackendManagerDeleteCertificate(t *testing.T) {
 			initial: func(m *MockAdapter) *backendManager {
 				s := newBackendStore()
 				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("certificate"))
-				return &backendManager{adapter: m, store: s}
+				return &backendManager{onChangeFn: m.OnChange, store: s}
 			},
 			wantDeletion: true,
 		},
@@ -927,7 +922,7 @@ func TestBackendManagerDeleteCertificate(t *testing.T) {
 			initial: func(m *MockAdapter) *backendManager {
 				s := newBackendStore()
 				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("certificate"))
-				return &backendManager{adapter: m, store: s}
+				return &backendManager{onChangeFn: m.OnChange, store: s}
 			},
 			wantDeletion: true,
 		},
@@ -939,11 +934,11 @@ func TestBackendManagerDeleteCertificate(t *testing.T) {
 			manager := tc.initial(adapter)
 			manager.version.Store(0)
 			store := manager.store
-			callsBefore := adapter.OnCertificateChangeCalled
+			callsBefore := adapter.Calls
 
 			manager.DeleteCertificate(tc.ref)
 
-			changed := adapter.OnCertificateChangeCalled == callsBefore+1
+			changed := adapter.Calls == callsBefore+1
 			if changed != tc.wantDeletion {
 				t.Errorf(`DeleteCertificate(%+v) = %t, wanted %t`, tc.ref, changed, tc.wantDeletion)
 			}
@@ -1061,14 +1056,14 @@ func TestBackendManagerUpsertServicePorts(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := &MockAdapter{}
-			manager := &backendManager{store: newBackendStore(), adapter: adapter}
+			manager := &backendManager{store: newBackendStore(), onChangeFn: adapter.OnChange}
 			tc.setup(manager)
-			before := adapter.OnBackendChangeCalled
+			before := adapter.Calls
 			manager.version.Store(0)
 
 			manager.UpsertServicePorts(ServiceName{Namespace: "default", Name: "svc"}, tc.ports)
 
-			changed := adapter.OnBackendChangeCalled == before+1
+			changed := adapter.Calls == before+1
 			if changed != tc.wantChanged {
 				t.Errorf(`UpsertServicePorts(%+v) = %t, wanted %t`, tc.ports, changed, tc.wantChanged)
 			}
@@ -1133,7 +1128,7 @@ func TestBackendManagerIsWatchedService(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mgr := &backendManager{store: newBackendStore(), adapter: &MockAdapter{}}
+			mgr := &backendManager{store: newBackendStore(), onChangeFn: func() {}}
 			for _, ref := range tc.refs {
 				mgr.UpsertServicePorts(ref, map[string]uint16{"https": 443})
 			}
@@ -1157,14 +1152,14 @@ func TestBackendManagerDeleteService(t *testing.T) {
 		{
 			name: "empty store",
 			initial: func(m *MockAdapter) *backendManager {
-				return &backendManager{adapter: m, store: newBackendStore()}
+				return &backendManager{onChangeFn: m.OnChange, store: newBackendStore()}
 			},
 			wantDeletion: false,
 		},
 		{
 			name: "element already deleted",
 			initial: func(m *MockAdapter) *backendManager {
-				mgr := &backendManager{adapter: m, store: newBackendStore()}
+				mgr := &backendManager{onChangeFn: m.OnChange, store: newBackendStore()}
 				mgr.UpsertServicePorts(inputRef, map[string]uint16{"https": 443})
 				mgr.DeleteService(inputRef)
 				return mgr
@@ -1174,7 +1169,7 @@ func TestBackendManagerDeleteService(t *testing.T) {
 		{
 			name: "element successfully deleted",
 			initial: func(m *MockAdapter) *backendManager {
-				mgr := &backendManager{adapter: m, store: newBackendStore()}
+				mgr := &backendManager{onChangeFn: m.OnChange, store: newBackendStore()}
 				mgr.UpsertServicePorts(inputRef, map[string]uint16{"https": 443})
 				return mgr
 			},
@@ -1187,11 +1182,11 @@ func TestBackendManagerDeleteService(t *testing.T) {
 			adapter := &MockAdapter{}
 			manager := tc.initial(adapter)
 			manager.version.Store(0)
-			callsBefore := adapter.OnBackendChangeCalled
+			callsBefore := adapter.Calls
 
 			manager.DeleteService(inputRef)
 
-			changed := adapter.OnBackendChangeCalled == callsBefore+1
+			changed := adapter.Calls == callsBefore+1
 			if changed != tc.wantDeletion {
 				t.Errorf(`DeleteService(%+v) = %t, wanted %t`, inputRef, changed, tc.wantDeletion)
 			}
@@ -1617,7 +1612,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mgr := NewBackendTLSManager(fake.NewFakeClient(), logr.Discard(), &MockAdapter{}).(*backendManager)
+			mgr := NewBackendTLSManager(fake.NewFakeClient(), logr.Discard(), func() {}).(*backendManager)
 			mgr.version.Store(0)
 			tc.setup(mgr)
 

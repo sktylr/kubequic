@@ -16,14 +16,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
-type MockFrontendAdapter struct {
-	Calls uint
-}
-
-func (m *MockFrontendAdapter) OnChange() {
-	m.Calls++
-}
-
 func TestFrontendManagerUpsertCertificate(t *testing.T) {
 	ref := CertificateRef{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}
 	tests := []struct {
@@ -115,7 +107,7 @@ func TestFrontendManagerUpsertCertificate(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			adapter := &MockFrontendAdapter{}
+			adapter := &MockAdapter{}
 			manager := &frontendManager{onChangeFn: adapter.OnChange, s: newFrontendStore()}
 			manager.version.Store(0)
 			tc.setup(manager)
@@ -182,7 +174,7 @@ func TestFrontendManagerDeleteCertificate(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			adapter := &MockFrontendAdapter{}
+			adapter := &MockAdapter{}
 			manager := &frontendManager{s: newFrontendStore(), onChangeFn: adapter.OnChange}
 			tc.setup(manager)
 			manager.version.Store(0)
@@ -531,7 +523,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 			scheme := runtime.NewScheme()
 			corev1.AddToScheme(scheme)
 			cl := tc.client(fake.NewClientBuilder().WithScheme(scheme))
-			adapter := &MockFrontendAdapter{}
+			adapter := &MockAdapter{}
 			manager := NewFrontendManager(cl, logr.Discard(), adapter.OnChange).(*frontendManager)
 			tc.setup(manager)
 			adapter.Calls = 0
@@ -614,7 +606,7 @@ func TestFrontendManagerDeleteGateway(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			adapter := &MockFrontendAdapter{}
+			adapter := &MockAdapter{}
 			manager := &frontendManager{onChangeFn: adapter.OnChange, s: newFrontendStore()}
 			tc.setup(manager)
 			adapter.Calls = 0
@@ -793,7 +785,7 @@ func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			adapter := &MockFrontendAdapter{}
+			adapter := &MockAdapter{}
 			manager := &frontendManager{onChangeFn: adapter.OnChange, s: newFrontendStore()}
 			tc.setup(manager)
 			adapter.Calls = 0
