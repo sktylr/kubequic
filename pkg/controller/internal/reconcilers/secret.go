@@ -16,12 +16,15 @@ import (
 var (
 	ErrSecretReconcilerSetupFailed = errors.New("reconciler/secrets: failed to setup reconciler")
 	errSecretCACertKeyMissing      = errors.New(`reconciler/secrets: expected key "ca.crt" is missing`)
+	errSecretTLSCertKeyMissing     = errors.New(`reconciler/secrets: expected key "tls.crt" is missing`)
+	errSecretTLSKeyKeyMissing      = errors.New(`reconciler/secrets: expected key "tls.key" is missing`)
 )
 
 type SecretReconciler struct {
-	c          client.Client
-	log        logr.Logger
-	backendTLS tls.BackendManager
+	c           client.Client
+	log         logr.Logger
+	backendTLS  tls.BackendManager
+	frontendTLS tls.FrontendManager
 }
 
 // NewSecretReconciler returns a reconciler that watches for changes to
@@ -30,8 +33,8 @@ type SecretReconciler struct {
 // content from the `ca.crt` key. The value is expected to be a bas64 encoded
 // PEM encoded CA certificate. We then reconcile changes with our internal TLS
 // store, potentially triggering other events.
-func NewSecretReconciler(client client.Client, log logr.Logger, backendTLS tls.BackendManager) *SecretReconciler {
-	return &SecretReconciler{c: client, log: log, backendTLS: backendTLS}
+func NewSecretReconciler(client client.Client, log logr.Logger, backendTLS tls.BackendManager, frontendTLS tls.FrontendManager) *SecretReconciler {
+	return &SecretReconciler{c: client, log: log, backendTLS: backendTLS, frontendTLS: frontendTLS}
 }
 
 func (r *SecretReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -41,8 +44,9 @@ func (r *SecretReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 	if err := r.reconcileBackendCertificate(ctx, l, req.NamespacedName); err != nil {
 		return ctrl.Result{}, err
 	}
+	err := r.reconcileFrontendCertificate(ctx, l, req.NamespacedName)
 
-	return ctrl.Result{}, nil
+	return ctrl.Result{}, err
 }
 
 // SetupWithManager wires up the controller
@@ -64,7 +68,7 @@ func (r *SecretReconciler) reconcileBackendCertificate(ctx context.Context, l lo
 		Kind: "Secret",
 	}
 	if !r.backendTLS.IsWatchedCertificateRef(ref) {
-		l.Info("Skipping as Secret is not watched")
+		l.Info("Skipping as Secret is not watched for backend")
 		return nil
 	}
 
@@ -90,6 +94,52 @@ func (r *SecretReconciler) reconcileBackendCertificate(ctx context.Context, l lo
 	}
 
 	r.backendTLS.UpsertCertificate(ref, cert)
+	l.Info("Pushed certificate to CA store")
+
+	return nil
+}
+
+// reconcileFrontendCertificate attempts to reconcile the given certificate as
+// a frontend certificate.
+func (r *SecretReconciler) reconcileFrontendCertificate(ctx context.Context, l logr.Logger, nn types.NamespacedName) error {
+	ref := tls.CertificateRef{
+		Namespace: nn.Namespace,
+		Name:      nn.Name,
+		// TODO: should see if we can define types for this
+		Kind: "Secret",
+	}
+	if !r.frontendTLS.IsWatchedCertificateRef(ref) {
+		l.Info("Skipping as Secret is not watched for frontend")
+		return nil
+	}
+
+	var cm corev1.Secret
+	if err := r.c.Get(ctx, nn, &cm); err != nil {
+		if err = client.IgnoreNotFound(err); err != nil {
+			l.Error(err, "Unable to fetch Secret")
+			return err
+		}
+		l.Info("Deleting Secret")
+		r.frontendTLS.DeleteCertificate(ref)
+		return nil
+	}
+
+	cert, exists := cm.Data["tls.crt"]
+	if !exists {
+		l.Error(errSecretTLSCertKeyMissing, "Unable to extract TLS cert from Secret")
+		// Although this is an error state, we return no error since this is
+		// not a state the system can recover from naturally. It will require
+		// manual intervention to store the data under the "ca.crt" key, which
+		// itself would trigger another reconciliation.
+		return nil
+	}
+	key, exists := cm.Data["tls.key"]
+	if !exists {
+		l.Error(errSecretTLSKeyKeyMissing, "Unable to extract private key from Secret")
+		return nil
+	}
+
+	r.frontendTLS.UpsertCertificate(ref, []byte(cert), []byte(key))
 	l.Info("Pushed certificate to CA store")
 
 	return nil
