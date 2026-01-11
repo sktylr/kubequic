@@ -730,3 +730,95 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
+	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	tests := []struct {
+		name         string
+		setup        func(m *frontendManager)
+		wantCallback bool
+		wantGateways map[GatewayRef]Gateway
+	}{
+		{
+			name:         "empty store",
+			setup:        func(m *frontendManager) {},
+			wantCallback: false,
+		},
+		{
+			name: "repeated deletion does not trigger callback",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+				m.DeleteGatewayClass(ref)
+			},
+			wantCallback: false,
+		},
+		{
+			name: "element doesn't exist",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(GatewayClassRef{Namespace: "default", Name: "gwc-2"}, GatewayClass{})
+			},
+			wantCallback: false,
+		},
+		{
+			name: "element successfully deleted",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+			},
+			wantCallback: true,
+		},
+		{
+			name: "element inserted by gateway upsertion and successfully deleted",
+			setup: func(m *frontendManager) {
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{Class: ref})
+			},
+			wantCallback: true,
+		},
+		{
+			name: "cleans up all referenced classes",
+			setup: func(m *frontendManager) {
+				other := GatewayClassRef{Namespace: "default", Name: "gwc-2"}
+				m.UpsertGatewayClass(ref, GatewayClass{})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{Class: ref})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-3"}, Gateway{Class: other})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-4"}, Gateway{Class: other})
+			},
+			wantCallback: true,
+			wantGateways: map[GatewayRef]Gateway{
+				{Namespace: "default", Name: "gw-3"}: {Class: GatewayClassRef{Namespace: "default", Name: "gwc-2"}},
+				{Namespace: "default", Name: "gw-4"}: {Class: GatewayClassRef{Namespace: "default", Name: "gwc-2"}},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := &MockFrontendAdapter{}
+			manager := &frontendManager{onChangeFn: adapter.OnChange, s: newFrontendStore()}
+			tc.setup(manager)
+			adapter.Calls = 0
+			manager.version.Store(0)
+
+			manager.DeleteGatewayClass(ref)
+
+			called := adapter.Calls == 1
+			if called != tc.wantCallback {
+				t.Fatalf("DeleteGatewayClass(...) callback invoked = %t, wanted %t", called, tc.wantCallback)
+			}
+			version := manager.version.Load()
+			if tc.wantCallback && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantCallback && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
+			}
+			manager.s.mu.RLock()
+			if _, exists := manager.s.classes[ref]; exists {
+				t.Fatal("expected gateway class to be deleted from store")
+			}
+			if !maps.EqualFunc(manager.s.gateways, tc.wantGateways, Gateway.equal) {
+				t.Errorf("gateways = %+v, wanted %+v", manager.s.gateways, tc.wantGateways)
+			}
+			manager.s.mu.RUnlock()
+		})
+	}
+}
