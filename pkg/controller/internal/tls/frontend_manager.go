@@ -42,6 +42,11 @@ type FrontendManager interface {
 	// IsWatchedGateway indicates whether the provided gateway ref is watched
 	// by the manager
 	IsWatchedGateway(ref GatewayRef) bool
+	// UpsertGatewayClass atomically inserts or updates the gateway class under
+	// the given ref. No callback is invoked regardless of the result of the
+	// upsertion as the gateway class does not currently contain information
+	// relevant to the data plane.
+	UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass)
 }
 
 type frontendManager struct {
@@ -150,6 +155,12 @@ func (m *frontendManager) DeleteGateway(ref GatewayRef) {
 
 func (m *frontendManager) IsWatchedGateway(ref GatewayRef) bool {
 	return m.s.IsWatchedGateway(ref)
+}
+
+func (m *frontendManager) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass) {
+	// TODO: could be worthwhile fetching all of the gateways here in case they don't re-reconcile (e.g. we receive a GW reconciliation event before the GWC, ignore it because we don't know what the class is)
+	// 	or we could handle this on the reconciler end - trigger events etc or just fetch directly when we receive a GW event.
+	m.s.UpsertGatewayClass(ref, gwc)
 }
 
 // onChange increments the manager's version and then invokes the

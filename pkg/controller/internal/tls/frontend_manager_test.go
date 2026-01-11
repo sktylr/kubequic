@@ -690,3 +690,43 @@ func TestFrontendManagerIsWatchedGateway(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
+	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	now := time.Now()
+	tests := []struct {
+		name  string
+		setup func(m *frontendManager)
+	}{
+		{
+			name:  "empty store",
+			setup: func(m *frontendManager) {},
+		},
+		{
+			name: "class already exists, no change",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: now})
+			},
+		},
+		{
+			name: "class already exists, CreatedAt changed",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: now.Add(-time.Hour)})
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := &frontendManager{s: newFrontendStore()}
+			tc.setup(mgr)
+			mgr.version.Store(0)
+
+			mgr.UpsertGatewayClass(ref, GatewayClass{CreatedAt: now})
+
+			if v := mgr.version.Load(); v != 0 {
+				t.Fatalf("version = %d, should not have been incremented", v)
+			}
+		})
+	}
+}
