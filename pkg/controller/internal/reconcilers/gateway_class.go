@@ -2,6 +2,7 @@ package reconcilers
 
 import (
 	"context"
+	"errors"
 
 	"github.com/go-logr/logr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
+
+var ErrGatewayClassReconcilerSetupFailed = errors.New("reconciler/gatewayclasses: failed to setup reconciler")
 
 type GatewayClassReconciler struct {
 	c       client.Client
@@ -47,4 +50,12 @@ func (r *GatewayClassReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	l.Info("Pushed GatewayClass to store")
 
 	return ctrl.Result{}, nil
+}
+
+// SetupWithManager wires up the controller.
+func (r *GatewayClassReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := ctrl.NewControllerManagedBy(mgr).For(&gwv1.GatewayClass{}).Complete(r); err != nil {
+		return errors.Join(ErrGatewayClassReconcilerSetupFailed, err)
+	}
+	return nil
 }
