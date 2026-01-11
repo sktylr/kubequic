@@ -822,3 +822,68 @@ func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendManagerIsWatchedGatewayClass(t *testing.T) {
+	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	tests := []struct {
+		name  string
+		setup func(m *frontendManager)
+		want  bool
+	}{
+		{
+			name:  "empty store",
+			setup: func(m *frontendManager) {},
+			want:  false,
+		},
+		{
+			name: "element present by direct upsertion but then deleted directly",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+				m.DeleteGatewayClass(ref)
+			},
+			want: false,
+		},
+		{
+			name: "element exists by gateway upsertion then deleted by gateway",
+			setup: func(m *frontendManager) {
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{Class: ref})
+				m.DeleteGateway(GatewayRef{Namespace: "default", Name: "gw"})
+			},
+			want: false,
+		},
+		{
+			name: "element not present",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(GatewayClassRef{Namespace: "default", Name: "gwc-2"}, GatewayClass{})
+			},
+			want: false,
+		},
+		{
+			name: "element exists by direct upsertion",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+			},
+			want: true,
+		},
+		{
+			name: "element exists by upsertion of referencing gateway",
+			setup: func(m *frontendManager) {
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{Class: ref})
+			},
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			manager := &frontendManager{s: newFrontendStore(), onChangeFn: func() {}}
+			tc.setup(manager)
+
+			got := manager.IsWatchedGatewayClass(ref)
+
+			if got != tc.want {
+				t.Errorf("IsWatchedGatewayClass(...) = %t, wanted %t", got, tc.want)
+			}
+		})
+	}
+}

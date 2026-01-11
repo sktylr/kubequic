@@ -51,6 +51,9 @@ type FrontendManager interface {
 	// Where the deletion does take place, the [OnFrontendChangeFunc] callback
 	// is invoked.
 	DeleteGatewayClass(ref GatewayClassRef)
+	// IsWatchedGatewayClass indicates whether the given references corresponds
+	// to a gateway class that the manager watches.
+	IsWatchedGatewayClass(ref GatewayClassRef) bool
 }
 
 type frontendManager struct {
@@ -174,6 +177,10 @@ func (m *frontendManager) DeleteGatewayClass(ref GatewayClassRef) {
 		// plane's TLS situation, so we want to invoke the callback.
 		m.onChange()
 	}
+}
+
+func (m *frontendManager) IsWatchedGatewayClass(ref GatewayClassRef) bool {
+	return m.s.IsWatchedGatewayClass(ref)
 }
 
 // onChange increments the manager's version and then invokes the
