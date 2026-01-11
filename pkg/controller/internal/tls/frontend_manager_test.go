@@ -575,3 +575,68 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendManagerDeleteGateway(t *testing.T) {
+	ref := GatewayRef{Namespace: "default", Name: "gw"}
+	tests := []struct {
+		name         string
+		setup        func(m *frontendManager)
+		wantCallback bool
+	}{
+		{
+			name:         "empty store",
+			setup:        func(m *frontendManager) {},
+			wantCallback: false,
+		},
+		{
+			name: "repeated deletion does not trigger callback",
+			setup: func(m *frontendManager) {
+				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef{Namespace: "default", Name: "gwc"}})
+				m.DeleteGateway(ref)
+			},
+			wantCallback: false,
+		},
+		{
+			name: "element doesn't exist",
+			setup: func(m *frontendManager) {
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{})
+			},
+			wantCallback: false,
+		},
+		{
+			name: "element successfully deleted",
+			setup: func(m *frontendManager) {
+				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef{Namespace: "default", Name: "gwc"}})
+			},
+			wantCallback: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := &MockFrontendAdapter{}
+			manager := &frontendManager{onChangeFn: adapter.OnChange, s: newFrontendStore()}
+			tc.setup(manager)
+			adapter.Calls = 0
+			manager.version.Store(0)
+
+			manager.DeleteGateway(ref)
+
+			called := adapter.Calls == 1
+			if called != tc.wantCallback {
+				t.Fatalf("DeleteGateway(...) callback invoked = %t, wanted %t", called, tc.wantCallback)
+			}
+			version := manager.version.Load()
+			if tc.wantCallback && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantCallback && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
+			}
+			manager.s.mu.RLock()
+			if _, exists := manager.s.gateways[ref]; exists {
+				t.Fatal("expected gateway to be deleted from store")
+			}
+			manager.s.mu.RUnlock()
+		})
+	}
+}
