@@ -3,39 +3,35 @@ package reconcilers
 import (
 	"github.com/go-logr/logr"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
+
+type reconciler interface {
+	reconcile.Reconciler
+	// SetupWithManager wires up the controller.
+	SetupWithManager(mgr ctrl.Manager) error
+}
 
 // ConfigureReconcilers configures the reconcilers needed by this controller,
 // returning an error if any setups fail. When an error is returned, it is the
 // first error that was caused.
 func ConfigureReconcilers(mgr ctrl.Manager, l logr.Logger, backendTLS tls.BackendManager, frontendTLS tls.FrontendManager) error {
 	client := mgr.GetClient()
-	tlsPol := NewBackendTLSPolicyReconciler(client, l.WithName("BackendTLSPolicy"), backendTLS)
-	secret := NewSecretReconciler(client, l.WithName("Secret"), backendTLS, frontendTLS)
-	configmap := NewConfigMapReconciler(client, l.WithName("ConfigMap"), backendTLS, frontendTLS)
-	service := NewServiceReconciler(client, l.WithName("Service"), backendTLS)
-	gwc := NewGatewayClassReconciler(client, l.WithName("GatewayClass"), frontendTLS)
-	gw := NewGatewayReconciler(client, l.WithName("Gateway"), frontendTLS)
+	reconcilers := []reconciler{
+		NewBackendTLSPolicyReconciler(client, l.WithName("BackendTLSPolicy"), backendTLS),
+		NewSecretReconciler(client, l.WithName("Secret"), backendTLS, frontendTLS),
+		NewConfigMapReconciler(client, l.WithName("ConfigMap"), backendTLS, frontendTLS),
+		NewServiceReconciler(client, l.WithName("Service"), backendTLS),
+		NewGatewayClassReconciler(client, l.WithName("GatewayClass"), frontendTLS),
+		NewGatewayReconciler(client, l.WithName("Gateway"), frontendTLS),
+	}
 
-	if err := tlsPol.SetupWithManager(mgr); err != nil {
-		return err
-	}
-	if err := secret.SetupWithManager(mgr); err != nil {
-		return err
-	}
-	if err := configmap.SetupWithManager(mgr); err != nil {
-		return err
-	}
-	if err := service.SetupWithManager(mgr); err != nil {
-		return err
-	}
-	if err := gwc.SetupWithManager(mgr); err != nil {
-		return err
-	}
-	if err := gw.SetupWithManager(mgr); err != nil {
-		return err
+	for _, rec := range reconcilers {
+		if err := rec.SetupWithManager(mgr); err != nil {
+			return err
+		}
 	}
 
 	return nil
