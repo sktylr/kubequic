@@ -1,0 +1,110 @@
+package reconcilers
+
+import (
+	"context"
+	"errors"
+
+	"github.com/go-logr/logr"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
+
+	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
+)
+
+var errUnexpectedGatewayClassStatus = errors.New("reconcilers/gateway: unexpected gateway class status")
+
+type GatewayReconciler struct {
+	c       client.Client
+	log     logr.Logger
+	manager tls.FrontendManager
+}
+
+// NewGatewayReconciler returns a new reconciler that reconciles changes to
+// [gwv1.Gateway] objects. These objects contain information regarding the
+// interfaces the data plane should expect to receive traffic on.
+func NewGatewayReconciler(c client.Client, log logr.Logger, manager tls.FrontendManager) *GatewayReconciler {
+	return &GatewayReconciler{c: c, log: log, manager: manager}
+}
+
+func (r *GatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	l := r.log.WithValues("gateway", req.NamespacedName)
+	l.Info("Reconciling Gateway object...")
+	ref := tls.GatewayRef{Namespace: req.Namespace, Name: req.Name}
+
+	var gw gwv1.Gateway
+	if err := r.c.Get(ctx, req.NamespacedName, &gw); err != nil {
+		if err = client.IgnoreNotFound(err); err != nil {
+			l.Error(err, "Unable to fetch Gateway")
+			return ctrl.Result{}, err
+		}
+		l.Info("Deleting Gateway")
+		r.manager.DeleteGateway(ref)
+		return ctrl.Result{}, nil
+	}
+
+	// The GatewayClassReconciler has a Watch statement that sets up a fan-out
+	// query that reconciles a class' gateways once the class is reconciled.
+	// Therefore, we only want to proceed if the class is known to be managed.
+	// In we are in the other scenarios and the gateway ultimately is worth
+	// reconciling, it will be re-enqueued once the owning class is finished
+	// reconciling.
+	gwcRef := tls.GatewayClassRef(string(gw.Spec.GatewayClassName))
+	switch r.manager.GetGatewayClassStatus(gwcRef) {
+	case tls.GatewayClassStatusUnknown:
+		l.Info("Parent is not reconciled, skipping reconciliation")
+		return ctrl.Result{}, nil
+	case tls.GatewayClassStatusUnmanaged:
+		l.Info("Parent is unmanaged, skipping reconciliation")
+		return ctrl.Result{}, nil
+	case tls.GatewayClassStatusManaged:
+		l.Info("Parent is managed, proceeding with reconciliation")
+	default:
+		l.Error(errUnexpectedGatewayClassStatus, "Unexpected gateway class status", "gwc", gwcRef)
+		return ctrl.Result{}, errUnexpectedGatewayClassStatus
+	}
+
+	lns := make(map[tls.ListenerRef]tls.Listener, len(gw.Spec.Listeners))
+	for _, ln := range gw.Spec.Listeners {
+		if ln.Protocol != gwv1.HTTPSProtocolType {
+			// TODO: will need better validation here!
+			continue
+		}
+		if ln.TLS == nil || *ln.TLS.Mode != gwv1.TLSModeTerminate {
+			// TODO: will need better validation here!
+			continue
+		}
+		// #nosec G115 - UDP and TCP port numbers are both restricted to a
+		// maximum value of 2^16 - 1, which fits into an unsigned 16-bit
+		// integer.
+		lnRef := tls.ListenerRef{Hostname: tls.Hostname(*ln.Hostname), Port: uint16(ln.Port)}
+		certs := sets.NewSimpleSet[tls.CertificateRef]()
+		for _, cr := range ln.TLS.CertificateRefs {
+			// TODO: would need to handle reference grants here for cross-namespace access!
+			var ns string
+			if cr.Namespace != nil {
+				ns = string(*cr.Namespace)
+			}
+			if ns == "" {
+				ns = gw.Namespace
+			}
+			certs.Add(tls.CertificateRef{
+				Namespace: ns,
+				Name:      string(cr.Name),
+				Kind:      string(*cr.Kind),
+				Group:     string(*cr.Group),
+			})
+		}
+		lns[lnRef] = tls.Listener{Certificates: certs}
+	}
+
+	r.manager.UpsertGateway(ref, tls.Gateway{
+		CreatedAt: gw.CreationTimestamp.Time,
+		Class:     gwcRef,
+		Listeners: lns,
+	})
+	l.Info("Pushed Gateway to store")
+
+	return ctrl.Result{}, nil
+}
