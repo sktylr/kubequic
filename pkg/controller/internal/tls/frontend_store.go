@@ -33,9 +33,8 @@ type Hostname string
 // GatewayRef defines the name and namespace under which a [Gateway] is known.
 type GatewayRef namespacedName
 
-// GatewayClassRef defines the name and namespace under which a [GatewayClass]
-// is known.
-type GatewayClassRef namespacedName
+// GatewayClassRef defines the name under which a [GatewayClass] is known.
+type GatewayClassRef string
 
 // GatewayClass is described as the template under which [Gateway]s should be
 // created. A class may have multiple gateways attached to it, and for our
@@ -157,7 +156,7 @@ func (s *frontendStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 
 	s.gateways[ref] = gw
 
-	if gw.Class == (GatewayClassRef{}) {
+	if gw.Class == (GatewayClassRef("")) {
 		// This technically shouldn't happen, however we want to ensure we
 		// don't store it as it is a nonsensical value.
 		return true
@@ -190,7 +189,7 @@ func (s *frontendStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
 		return old, exists
 	}
 
-	if old.Class != (GatewayClassRef{}) {
+	if old.Class != (GatewayClassRef("")) {
 		s.deleteGatewayFromClass(old.Class, ref)
 	}
 	delete(s.gateways, ref)
