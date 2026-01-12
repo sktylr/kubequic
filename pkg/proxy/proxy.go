@@ -18,13 +18,14 @@ import (
 
 	"github.com/sktylr/kubequic/internal/config"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/events"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/transport"
 )
 
 type Proxy struct {
 	receiver *events.EventReceiver
 	tr       transport.CloseableTransport
-	baseTls  *tls.Config
+	gwTLS    *tls.Config
 }
 
 func NewProxy() *Proxy {
@@ -36,15 +37,21 @@ func NewProxy() *Proxy {
 		panic(err)
 	}
 
-	baseTls := &tls.Config{
+	baseTLS := &tls.Config{
 		NextProtos:   []string{http3.NextProtoH3},
 		Certificates: []tls.Certificate{cert},
 		MinVersion:   tls.VersionTLS13,
 	}
-	tr := transport.NewTransport(baseTls)
-	receiver := events.NewEventReceiver(tr)
+	tr := transport.NewTransport(baseTLS)
+	gw := gateway.NewGateway()
+	receiver := events.NewEventReceiver(tr, gw)
 
-	return &Proxy{receiver: receiver, tr: tr, baseTls: baseTls}
+	gwTLS := baseTLS.Clone()
+	gwTLS.GetCertificate = func(ch *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		return gw.CertificateForHost(ch.ServerName)
+	}
+
+	return &Proxy{receiver: receiver, tr: tr, gwTLS: gwTLS}
 }
 
 func (p *Proxy) Serve() error {
@@ -59,7 +66,7 @@ func (p *Proxy) Serve() error {
 
 	server := &http3.Server{
 		Addr:      fmt.Sprintf(":%d", config.ProxyPort),
-		TLSConfig: p.baseTls,
+		TLSConfig: p.gwTLS,
 		Handler:   proxy,
 	}
 
