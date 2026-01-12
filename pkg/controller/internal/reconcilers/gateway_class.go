@@ -52,7 +52,6 @@ func (r *GatewayClassReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	return ctrl.Result{}, nil
 }
 
-// SetupWithManager wires up the controller.
 func (r *GatewayClassReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := ctrl.NewControllerManagedBy(mgr).For(&gwv1.GatewayClass{}).Complete(r); err != nil {
 		return errors.Join(ErrGatewayClassReconcilerSetupFailed, err)

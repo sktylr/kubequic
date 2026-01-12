@@ -101,7 +101,6 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	return ctrl.Result{}, nil
 }
 
-// SetupWithManager wires up the controller.
 func (r *BackendTLSPolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := ctrl.NewControllerManagedBy(mgr).For(&gwv1.BackendTLSPolicy{}).Complete(r); err != nil {
 		return errors.Join(ErrBackendTLSPolicyReconcilerFailed, err)

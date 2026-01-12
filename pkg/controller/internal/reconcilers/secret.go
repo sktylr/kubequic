@@ -49,7 +49,6 @@ func (r *SecretReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 	return ctrl.Result{}, err
 }
 
-// SetupWithManager wires up the controller
 func (r *SecretReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := ctrl.NewControllerManagedBy(mgr).For(&corev1.Secret{}).Complete(r); err != nil {
 		return errors.Join(ErrSecretReconcilerSetupFailed, err)
