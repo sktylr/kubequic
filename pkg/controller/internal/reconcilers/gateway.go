@@ -3,19 +3,25 @@ package reconcilers
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/go-logr/logr"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
+const gatewayClassName = "spec.gatewayClassName"
+
 var (
 	ErrGatewayReconcilerSetupFailed = errors.New("reconcilers/gateway: failed to setup reconciler")
 	errUnexpectedGatewayClassStatus = errors.New("reconcilers/gateway: unexpected gateway class status")
+	errObjectIsNotGatewayClass      = errors.New("reconcilers/gateway: object is not a GatewayClass")
 )
 
 type GatewayReconciler struct {
@@ -114,8 +120,58 @@ func (r *GatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 
 // SetupWithManager wires up the controller.
 func (r *GatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	if err := ctrl.NewControllerManagedBy(mgr).For(&gwv1.Gateway{}).Complete(r); err != nil {
+	err := mgr.GetFieldIndexer().IndexField(
+		context.Background(),
+		&gwv1.Gateway{},
+		gatewayClassName,
+		func(o client.Object) []string {
+			gw := o.(*gwv1.Gateway)
+			return []string{string(gw.Spec.GatewayClassName)}
+		},
+	)
+
+	if err == nil {
+		err = ctrl.NewControllerManagedBy(mgr).
+			For(&gwv1.Gateway{}).
+			Watches(&gwv1.GatewayClass{}, handler.EnqueueRequestsFromMapFunc(r.gatewaysForClass)).
+			Complete(r)
+	}
+
+	if err != nil {
 		return errors.Join(ErrGatewayReconcilerSetupFailed, err)
 	}
 	return nil
+}
+
+// gatewaysForClass returns a list of reconciliation requests for each of the
+// [gwv1.Gateway] objects "owned" by a single [gwv1.GatewayClass].
+func (r *GatewayReconciler) gatewaysForClass(ctx context.Context, o client.Object) []ctrl.Request {
+	gwc, ok := o.(*gwv1.GatewayClass)
+	if !ok {
+		// This is highly unexpected but we log just in case.
+		r.log.Error(fmt.Errorf("%w: type=%T", errObjectIsNotGatewayClass, o), "Object has unexpected type")
+		return nil
+	}
+
+	var gws gwv1.GatewayList
+	if err := r.c.List(ctx, &gws, client.MatchingFields{
+		gatewayClassName: gwc.Name,
+	}); err != nil {
+		r.log.Error(err, "Failed to list gateways for class")
+		return nil
+	}
+
+	reqs := make([]ctrl.Request, 0, len(gws.Items))
+	for _, gw := range gws.Items {
+		req := ctrl.Request{
+			NamespacedName: types.NamespacedName{
+				Namespace: gw.Namespace,
+				Name:      gw.Name,
+			},
+		}
+		r.log.Info("Adding Gateway to GatewayClass fan-out query", "gw", req.NamespacedName)
+		reqs = append(reqs, req)
+	}
+
+	return reqs
 }
