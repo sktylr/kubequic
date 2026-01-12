@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
+	"github.com/sktylr/kubequic/internal/config"
 	"github.com/sktylr/kubequic/internal/sets"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -167,8 +168,11 @@ func (m *frontendManager) IsWatchedGateway(ref GatewayRef) bool {
 func (m *frontendManager) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass) {
 	// TODO: could be worthwhile fetching all of the gateways here in case they don't re-reconcile (e.g. we receive a GW reconciliation event before the GWC, ignore it because we don't know what the class is)
 	// 	or we could handle this on the reconciler end - trigger events etc or just fetch directly when we receive a GW event.
-	// TODO: ensure we configure this properly
-	m.s.UpsertGatewayClass(ref, gwc, GatewayClassStatusManaged)
+	status := GatewayClassStatusUnmanaged
+	if gwc.ControllerName == config.ControllerName {
+		status = GatewayClassStatusManaged
+	}
+	m.s.UpsertGatewayClass(ref, gwc, status)
 }
 
 func (m *frontendManager) DeleteGatewayClass(ref GatewayClassRef) {

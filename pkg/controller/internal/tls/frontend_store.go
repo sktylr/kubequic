@@ -52,6 +52,8 @@ type GatewayClassRef string
 type GatewayClass struct {
 	// The time at which the class was created in Kubernetes.
 	CreatedAt time.Time
+	// The name of the controller the gateway class uses as an implementation.
+	ControllerName string
 }
 
 // GatewayClassStatus describes the status of the gateway class as the
