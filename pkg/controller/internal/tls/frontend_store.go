@@ -184,6 +184,7 @@ func (s *frontendStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 	class, ok := s.classes[gw.Class]
 	if !ok {
 		class.Gateways = sets.NewSimpleSet[GatewayRef]()
+		class.Status = GatewayClassStatusManaged
 	}
 	class.Gateways.Add(ref)
 	s.classes[gw.Class] = class

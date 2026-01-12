@@ -241,7 +241,10 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 			},
 			want: true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref),
+					Status:   GatewayClassStatusManaged,
+				},
 			},
 		},
 		{
@@ -294,7 +297,10 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 			},
 			want: false,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref),
+					Status:   GatewayClassStatusManaged,
+				},
 			},
 		},
 		{
@@ -313,7 +319,10 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 			},
 			want: true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref),
+					Status:   GatewayClassStatusManaged,
+				},
 			},
 		},
 		{
@@ -337,7 +346,10 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 			},
 			want: true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				gwc: {Gateways: sets.NewSimpleSetOf(ref, GatewayRef{Namespace: "default", Name: "gw-2"})},
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref, GatewayRef{Namespace: "default", Name: "gw-2"}),
+					Status:   GatewayClassStatusManaged,
+				},
 			},
 		},
 		{
@@ -356,7 +368,10 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 			},
 			want: true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref),
+					Status:   GatewayClassStatusManaged,
+				},
 			},
 		},
 		{
@@ -397,7 +412,10 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 			},
 			want: true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref),
+					Status:   GatewayClassStatusManaged,
+				},
 			},
 		},
 		{
@@ -433,7 +451,10 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 			},
 			want: true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref),
+					Status:   GatewayClassStatusManaged,
+				},
 			},
 		},
 		{
@@ -469,7 +490,10 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 			},
 			want: true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref),
+					Status:   GatewayClassStatusManaged,
+				},
 			},
 		},
 	}
@@ -495,7 +519,7 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 				t.Errorf("stored gateway = %+v, wanted %+v", gw, tc.gw)
 			}
 			if !maps.EqualFunc(classes, tc.wantClasses, func(a, b gatewayClass) bool {
-				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways)
+				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways) && a.Status == b.Status
 			}) {
 				t.Errorf("classes = %+v, wanted %+v", classes, tc.wantClasses)
 			}
