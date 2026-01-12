@@ -680,56 +680,99 @@ func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
 	now := time.Now()
 	tests := []struct {
 		name        string
-		initial     map[GatewayClassRef]GatewayClass
+		initial     map[GatewayClassRef]gatewayClass
 		gwc         GatewayClass
+		status      GatewayClassStatus
 		want        bool
 		wantClasses map[GatewayClassRef]gatewayClass
 	}{
 		{
 			name:    "empty store",
-			initial: map[GatewayClassRef]GatewayClass{},
+			initial: map[GatewayClassRef]gatewayClass{},
 			gwc:     GatewayClass{CreatedAt: now},
+			status:  GatewayClassStatusManaged,
 			want:    true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				ref: {CreatedAt: now},
+				ref: {
+					CreatedAt: now,
+					Status:    GatewayClassStatusManaged,
+				},
 			},
 		},
 		{
 			name: "non-empty store but element is new",
-			initial: map[GatewayClassRef]GatewayClass{
+			initial: map[GatewayClassRef]gatewayClass{
 				"other": {
 					CreatedAt: now.Add(time.Hour),
+					Status:    GatewayClassStatusUnmanaged,
 				},
 			},
-			gwc:  GatewayClass{CreatedAt: now},
-			want: true,
+			gwc:    GatewayClass{CreatedAt: now},
+			status: GatewayClassStatusManaged,
+			want:   true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				ref: {CreatedAt: now},
+				ref: {
+					CreatedAt: now,
+					Status:    GatewayClassStatusManaged,
+				},
 				"other": {
 					CreatedAt: now.Add(time.Hour),
+					Status:    GatewayClassStatusUnmanaged,
 				},
 			},
 		},
 		{
-			name: "element exists and created at is unchanged",
-			initial: map[GatewayClassRef]GatewayClass{
-				ref: {CreatedAt: now.Add(time.Hour)},
+			name: "element exists and is unchanged",
+			initial: map[GatewayClassRef]gatewayClass{
+				ref: {
+					CreatedAt: now.Add(time.Hour),
+					Status:    GatewayClassStatusManaged,
+				},
 			},
-			gwc:  GatewayClass{CreatedAt: now.Add(time.Hour)},
-			want: false,
+			gwc:    GatewayClass{CreatedAt: now.Add(time.Hour)},
+			status: GatewayClassStatusManaged,
+			want:   false,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				ref: {CreatedAt: now.Add(time.Hour)},
+				ref: {
+					CreatedAt: now.Add(time.Hour),
+					Status:    GatewayClassStatusManaged,
+				},
 			},
 		},
 		{
 			name: "element exists and created at changed",
-			initial: map[GatewayClassRef]GatewayClass{
-				ref: {CreatedAt: now},
+			initial: map[GatewayClassRef]gatewayClass{
+				ref: {
+					CreatedAt: now,
+					Status:    GatewayClassStatusManaged,
+				},
 			},
-			gwc:  GatewayClass{CreatedAt: now.Add(time.Hour)},
-			want: true,
+			gwc:    GatewayClass{CreatedAt: now.Add(time.Hour)},
+			status: GatewayClassStatusManaged,
+			want:   true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				ref: {CreatedAt: now.Add(time.Hour)},
+				ref: {
+					CreatedAt: now.Add(time.Hour),
+					Status:    GatewayClassStatusManaged,
+				},
+			},
+		},
+		{
+			name: "element exists and status changed",
+			initial: map[GatewayClassRef]gatewayClass{
+				ref: {
+					CreatedAt: now,
+					Status:    GatewayClassStatusUnmanaged,
+				},
+			},
+			gwc:    GatewayClass{CreatedAt: now},
+			status: GatewayClassStatusManaged,
+			want:   true,
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				ref: {
+					CreatedAt: now,
+					Status:    GatewayClassStatusManaged,
+				},
 			},
 		},
 	}
@@ -738,10 +781,11 @@ func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newFrontendStore()
 			for ref, gwc := range tc.initial {
-				store.UpsertGatewayClass(ref, gwc)
+				next := GatewayClass{CreatedAt: gwc.CreatedAt}
+				store.UpsertGatewayClass(ref, next, gwc.Status)
 			}
 
-			got := store.UpsertGatewayClass(ref, tc.gwc)
+			got := store.UpsertGatewayClass(ref, tc.gwc, tc.status)
 
 			if got != tc.want {
 				t.Errorf("UpsertGatewayClass(...) = %t, wanted %t", got, tc.want)
@@ -776,7 +820,7 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 		{
 			name: "successful deletion with no referenced gateways",
 			setup: func(s *frontendStore) {
-				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()}, GatewayClassStatusManaged)
 			},
 			wantDeletion: true,
 			wantClasses:  map[GatewayClassRef]gatewayClass{},
@@ -785,7 +829,7 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 		{
 			name: "successful deletion with referenced gateways",
 			setup: func(s *frontendStore) {
-				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()}, GatewayClassStatusManaged)
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{Class: ref})
 			},
@@ -796,7 +840,7 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 		{
 			name: "successful deletion only deletes referenced gateways",
 			setup: func(s *frontendStore) {
-				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()}, GatewayClassStatusManaged)
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{
 					Class: GatewayClassRef("gwc-2")},
@@ -816,8 +860,8 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 			name: "successful deletion only deletes referenced class",
 			setup: func(s *frontendStore) {
 				ref2 := GatewayClassRef("gwc-2")
-				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
-				s.UpsertGatewayClass(ref2, GatewayClass{CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC)})
+				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()}, GatewayClassStatusManaged)
+				s.UpsertGatewayClass(ref2, GatewayClass{CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC)}, GatewayClassStatusManaged)
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{Class: ref2})
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-3"}, Gateway{Class: ref})
@@ -836,7 +880,7 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 		{
 			name: "repeated deletion has no effect",
 			setup: func(s *frontendStore) {
-				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
+				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()}, GatewayClassStatusManaged)
 				s.DeleteGatewayClass(ref)
 			},
 			wantDeletion: false,
@@ -884,14 +928,14 @@ func TestFrontendStoreIsWatchedGatewayClass(t *testing.T) {
 		{
 			name: "element not present in store",
 			setup: func(s *frontendStore) {
-				s.UpsertGatewayClass(GatewayClassRef("gwc-2"), GatewayClass{})
+				s.UpsertGatewayClass(GatewayClassRef("gwc-2"), GatewayClass{}, GatewayClassStatusManaged)
 			},
 			want: false,
 		},
 		{
 			name: "element was present but deleted",
 			setup: func(s *frontendStore) {
-				s.UpsertGatewayClass(ref, GatewayClass{})
+				s.UpsertGatewayClass(ref, GatewayClass{}, GatewayClassStatusManaged)
 				s.DeleteGatewayClass(ref)
 			},
 			want: false,
@@ -899,7 +943,7 @@ func TestFrontendStoreIsWatchedGatewayClass(t *testing.T) {
 		{
 			name: "element present through direct upsertion",
 			setup: func(s *frontendStore) {
-				s.UpsertGatewayClass(ref, GatewayClass{})
+				s.UpsertGatewayClass(ref, GatewayClass{}, GatewayClassStatusManaged)
 			},
 			want: true,
 		},

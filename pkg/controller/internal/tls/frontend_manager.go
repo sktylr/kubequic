@@ -167,7 +167,8 @@ func (m *frontendManager) IsWatchedGateway(ref GatewayRef) bool {
 func (m *frontendManager) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass) {
 	// TODO: could be worthwhile fetching all of the gateways here in case they don't re-reconcile (e.g. we receive a GW reconciliation event before the GWC, ignore it because we don't know what the class is)
 	// 	or we could handle this on the reconciler end - trigger events etc or just fetch directly when we receive a GW event.
-	m.s.UpsertGatewayClass(ref, gwc)
+	// TODO: ensure we configure this properly
+	m.s.UpsertGatewayClass(ref, gwc, GatewayClassStatusManaged)
 }
 
 func (m *frontendManager) DeleteGatewayClass(ref GatewayClassRef) {
