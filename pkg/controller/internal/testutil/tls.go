@@ -31,6 +31,8 @@ type FakeFrontendTLSManager struct {
 	IsWatchedGatewayResponses      []bool
 	UpsertGatewayClassArgs         []UpsertGatewayClassArgs
 	DeleteGatewayClassArgs         []tls.GatewayClassRef
+	GetGatewayClassStatusArgs      []tls.GatewayClassRef
+	GetGatewayClassStatusResponses []tls.GatewayClassStatus
 	IsWatchedGatewayClassArgs      []tls.GatewayClassRef
 	IsWatchedGatewayClassResponses []bool
 }
@@ -106,6 +108,8 @@ func NewFakeFrontendTLSManager() tls.FrontendManager {
 		IsWatchedGatewayResponses:      make([]bool, 0),
 		UpsertGatewayClassArgs:         make([]UpsertGatewayClassArgs, 0),
 		DeleteGatewayClassArgs:         make([]tls.GatewayClassRef, 0),
+		GetGatewayClassStatusArgs:      make([]tls.GatewayClassRef, 0),
+		GetGatewayClassStatusResponses: make([]tls.GatewayClassStatus, 0),
 		IsWatchedGatewayClassArgs:      make([]tls.GatewayClassRef, 0),
 		IsWatchedGatewayClassResponses: make([]bool, 0),
 	}
@@ -232,6 +236,17 @@ func (m *FakeFrontendTLSManager) UpsertGatewayClass(ref tls.GatewayClassRef, gwc
 
 func (m *FakeFrontendTLSManager) DeleteGatewayClass(ref tls.GatewayClassRef) {
 	m.DeleteGatewayClassArgs = append(m.DeleteGatewayClassArgs, ref)
+}
+
+func (m *FakeFrontendTLSManager) GetGatewayClassStatus(ref tls.GatewayClassRef) tls.GatewayClassStatus {
+	m.GetGatewayClassStatusArgs = append(m.GetGatewayClassStatusArgs, ref)
+	if len(m.GetGatewayClassStatusResponses) == 0 {
+		return tls.GatewayClassStatusUnknown
+	}
+
+	next := m.GetGatewayClassStatusResponses[0]
+	m.GetGatewayClassStatusResponses = m.GetGatewayClassStatusResponses[1:]
+	return next
 }
 
 func (m *FakeFrontendTLSManager) IsWatchedGatewayClass(ref tls.GatewayClassRef) bool {
