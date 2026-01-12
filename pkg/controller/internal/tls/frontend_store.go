@@ -9,6 +9,16 @@ import (
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
+const (
+	// The status of the class is unknown - the controller has likely not seen
+	// it before.
+	GatewayClassStatusUnknown GatewayClassStatus = iota
+	// The controller is aware of the gateway class, but it does not manage it.
+	GatewayClassStatusUnmanaged
+	// The controller is aware of the class and manages it.
+	GatewayClassStatusManaged
+)
+
 // frontendStore tracks TLS information for the client-facing portion of the
 // gateway (referred to as the "frontend" in K8s documentation). It tracks
 // certificates that are presented to the client when establishing a TLS
@@ -44,9 +54,14 @@ type GatewayClass struct {
 	CreatedAt time.Time
 }
 
+// GatewayClassStatus describes the status of the gateway class as the
+// controller sees it.
+type GatewayClassStatus uint8
+
 type gatewayClass struct {
 	CreatedAt time.Time
 	Gateways  sets.Set[GatewayRef]
+	Status    GatewayClassStatus
 }
 
 // Gateway is a config that instructs the data plane how to accept traffic.
@@ -208,12 +223,12 @@ func (s *frontendStore) IsWatchedGateway(ref GatewayRef) bool {
 // UpsertGatewayClass atomically updates or inserts the given [GatewayClass]
 // into the store under the provided [GatewayClassRef]. It returns a boolean
 // indicating whether the operation was meaningful.
-func (s *frontendStore) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass) bool {
+func (s *frontendStore) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass, status GatewayClassStatus) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	old, exists := s.classes[ref]
-	if exists && old.CreatedAt.Equal(gwc.CreatedAt) {
+	if exists && old.CreatedAt.Equal(gwc.CreatedAt) && old.Status == status {
 		return false
 	}
 	if !exists {
@@ -221,6 +236,7 @@ func (s *frontendStore) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass
 	}
 
 	old.CreatedAt = gwc.CreatedAt
+	old.Status = status
 	s.classes[ref] = old
 
 	return true
