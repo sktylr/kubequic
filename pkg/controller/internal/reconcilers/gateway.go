@@ -13,7 +13,10 @@ import (
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
-var errUnexpectedGatewayClassStatus = errors.New("reconcilers/gateway: unexpected gateway class status")
+var (
+	ErrGatewayReconcilerSetupFailed = errors.New("reconcilers/gateway: failed to setup reconciler")
+	errUnexpectedGatewayClassStatus = errors.New("reconcilers/gateway: unexpected gateway class status")
+)
 
 type GatewayReconciler struct {
 	c       client.Client
@@ -107,4 +110,12 @@ func (r *GatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	l.Info("Pushed Gateway to store")
 
 	return ctrl.Result{}, nil
+}
+
+// SetupWithManager wires up the controller.
+func (r *GatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := ctrl.NewControllerManagedBy(mgr).For(&gwv1.Gateway{}).Complete(r); err != nil {
+		return errors.Join(ErrGatewayReconcilerSetupFailed, err)
+	}
+	return nil
 }
