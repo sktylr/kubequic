@@ -262,6 +262,19 @@ func (s *frontendStore) DeleteGatewayClass(ref GatewayClassRef) bool {
 	return true
 }
 
+// GetGatewayClassStatus returns the [GatewayClassStatus] for a given gateway
+// class. Where the element does not exist, we return
+// [GatewayClassStatusUnknown].
+func (s *frontendStore) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassStatus {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	gwc, exists := s.classes[ref]
+	if !exists {
+		return GatewayClassStatusUnknown
+	}
+	return gwc.Status
+}
+
 // IsWatchedGatewayClass indicates whether the given ref is in the store.
 func (s *frontendStore) IsWatchedGatewayClass(ref GatewayClassRef) bool {
 	s.mu.RLock()
