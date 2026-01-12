@@ -277,14 +277,6 @@ func (s *frontendStore) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassS
 	return gwc.Status
 }
 
-// IsWatchedGatewayClass indicates whether the given ref is in the store.
-func (s *frontendStore) IsWatchedGatewayClass(ref GatewayClassRef) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	_, exists := s.classes[ref]
-	return exists
-}
-
 // deleteGatewayFromClass removes a gateway from its owning class, deleting the
 // class if it no longer has any gateways. The calling function MUST have a
 // write lock on the store.
