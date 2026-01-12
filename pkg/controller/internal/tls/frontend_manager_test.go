@@ -937,3 +937,73 @@ func TestFrontendManagerIsWatchedGatewayClass(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontendManagerGetGatewayClassStatus(t *testing.T) {
+	ref := GatewayClassRef("gwc")
+	tests := []struct {
+		name  string
+		setup func(m *frontendManager)
+		want  GatewayClassStatus
+	}{
+		{
+			name:  "empty store",
+			setup: func(m *frontendManager) {},
+			want:  GatewayClassStatusUnknown,
+		},
+		{
+			name: "element not present in store",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(GatewayClassRef("gwc-2"), GatewayClass{})
+			},
+			want: GatewayClassStatusUnknown,
+		},
+		{
+			name: "element was present but deleted",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{
+					ControllerName: "foo-bar-controller",
+				})
+				m.DeleteGatewayClass(ref)
+			},
+			want: GatewayClassStatusUnknown,
+		},
+		{
+			name: "element managed and present through direct upsertion",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{
+					ControllerName: "github.com/sktylr/kubequic-controller",
+				})
+			},
+			want: GatewayClassStatusManaged,
+		},
+		{
+			name: "element unmanaged and present through direct upsertion",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{
+					ControllerName: "other-controller",
+				})
+			},
+			want: GatewayClassStatusUnmanaged,
+		},
+		{
+			name: "element present through implicit upsertion",
+			setup: func(m *frontendManager) {
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{Class: ref})
+			},
+			want: GatewayClassStatusManaged,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := &frontendManager{s: newFrontendStore(), onChangeFn: func() {}}
+			tc.setup(mgr)
+
+			got := mgr.GetGatewayClassStatus(ref)
+
+			if got != tc.want {
+				t.Errorf("GetGatewayClassStatus() = %d, wanted %d", got, tc.want)
+			}
+		})
+	}
+}
