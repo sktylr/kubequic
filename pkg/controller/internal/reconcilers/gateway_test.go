@@ -266,7 +266,7 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 			frontendTLS := testutil.NewFakeFrontendTLSManager().(*testutil.FakeFrontendTLSManager)
 			frontendTLS.GetGatewayClassStatusResponses = []tls.GatewayClassStatus{tc.status}
 			cl := tc.client(fake.NewClientBuilder().WithScheme(scheme))
-			r := NewGatewayReconciler(cl, logr.Discard(), frontendTLS)
+			r := newGatewayReconciler(cl, logr.Discard(), frontendTLS)
 
 			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: ref.Name, Namespace: ref.Namespace}}
 			res, err := r.Reconcile(t.Context(), req)

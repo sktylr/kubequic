@@ -14,20 +14,20 @@ import (
 
 var ErrServiceReconcilerSetupFailed = errors.New("reconcilers/service: failed to setup reconciler")
 
-type ServiceReconciler struct {
+type serviceReconciler struct {
 	c       client.Client
 	log     logr.Logger
 	manager tls.BackendManager
 }
 
-// NewServiceReconciler returns a reconciler that watches for changes to
+// newServiceReconciler returns a reconciler that watches for changes to
 // [corev1.Service] objects. These objects contain port definitions, which are
 // needed for TLS policy selection.
-func NewServiceReconciler(c client.Client, log logr.Logger, manager tls.BackendManager) *ServiceReconciler {
-	return &ServiceReconciler{c: c, log: log, manager: manager}
+func newServiceReconciler(c client.Client, log logr.Logger, manager tls.BackendManager) *serviceReconciler {
+	return &serviceReconciler{c: c, log: log, manager: manager}
 }
 
-func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+func (r *serviceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	l := r.log.WithValues("service", req.NamespacedName)
 	l.Info("Reconciling Service object...")
 
@@ -61,7 +61,7 @@ func (r *ServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	return ctrl.Result{}, nil
 }
 
-func (r *ServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
+func (r *serviceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := ctrl.NewControllerManagedBy(mgr).For(&corev1.Service{}).Complete(r); err != nil {
 		return errors.Join(ErrServiceReconcilerSetupFailed, err)
 	}

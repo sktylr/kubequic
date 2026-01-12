@@ -184,7 +184,7 @@ func TestSecretReconcilerReconcile(t *testing.T) {
 				builder.WithObjects(tc.secret)
 			}
 			cl := builder.Build()
-			r := NewSecretReconciler(cl, logr.Discard(), backendTLS, frontendTLS)
+			r := newSecretReconciler(cl, logr.Discard(), backendTLS, frontendTLS)
 
 			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: "foo", Namespace: "default"}}
 			_, err := r.Reconcile(t.Context(), req)

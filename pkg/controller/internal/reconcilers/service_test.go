@@ -85,7 +85,7 @@ func TestServiceReconcilerReconcile(t *testing.T) {
 			if tc.service != nil {
 				builder.WithObjects(tc.service)
 			}
-			r := NewServiceReconciler(builder.Build(), logr.Discard(), tlsMgr)
+			r := newServiceReconciler(builder.Build(), logr.Discard(), tlsMgr)
 
 			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: "svc", Namespace: "default"}}
 			_, err := r.Reconcile(t.Context(), req)
