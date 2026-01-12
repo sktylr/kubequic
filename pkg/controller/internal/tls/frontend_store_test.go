@@ -937,63 +937,6 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 	}
 }
 
-func TestFrontendStoreIsWatchedGatewayClass(t *testing.T) {
-	ref := GatewayClassRef("gwc")
-	tests := []struct {
-		name  string
-		setup func(s *frontendStore)
-		want  bool
-	}{
-		{
-			name:  "empty store",
-			setup: func(s *frontendStore) {},
-			want:  false,
-		},
-		{
-			name: "element not present in store",
-			setup: func(s *frontendStore) {
-				s.UpsertGatewayClass(GatewayClassRef("gwc-2"), GatewayClass{}, GatewayClassStatusManaged)
-			},
-			want: false,
-		},
-		{
-			name: "element was present but deleted",
-			setup: func(s *frontendStore) {
-				s.UpsertGatewayClass(ref, GatewayClass{}, GatewayClassStatusManaged)
-				s.DeleteGatewayClass(ref)
-			},
-			want: false,
-		},
-		{
-			name: "element present through direct upsertion",
-			setup: func(s *frontendStore) {
-				s.UpsertGatewayClass(ref, GatewayClass{}, GatewayClassStatusManaged)
-			},
-			want: true,
-		},
-		{
-			name: "element present through implicit upsertion",
-			setup: func(s *frontendStore) {
-				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{Class: ref})
-			},
-			want: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			store := newFrontendStore()
-			tc.setup(store)
-
-			got := store.IsWatchedGatewayClass(ref)
-
-			if got != tc.want {
-				t.Errorf("IsWatchedGatewayClass() = %t, wanted %t", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestFrontendStoreGetGatewayClassStatus(t *testing.T) {
 	ref := GatewayClassRef("gwc")
 	tests := []struct {

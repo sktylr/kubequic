@@ -52,9 +52,6 @@ type FrontendManager interface {
 	// Where the deletion does take place, the [OnFrontendChangeFunc] callback
 	// is invoked.
 	DeleteGatewayClass(ref GatewayClassRef)
-	// IsWatchedGatewayClass indicates whether the given references corresponds
-	// to a gateway class that the manager watches.
-	IsWatchedGatewayClass(ref GatewayClassRef) bool
 	// GetGatewayClassStatus returns the current [GatewayClassStatus] for the
 	// given [GatewayClassRef] as the controller interprets it right now.
 	GetGatewayClassStatus(ref GatewayClassRef) GatewayClassStatus
@@ -189,10 +186,6 @@ func (m *frontendManager) DeleteGatewayClass(ref GatewayClassRef) {
 
 func (m *frontendManager) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassStatus {
 	return m.s.GetGatewayClassStatus(ref)
-}
-
-func (m *frontendManager) IsWatchedGatewayClass(ref GatewayClassRef) bool {
-	return m.s.IsWatchedGatewayClass(ref)
 }
 
 // onChange increments the manager's version and then invokes the
