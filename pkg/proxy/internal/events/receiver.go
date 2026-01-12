@@ -73,6 +73,11 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 	return r.tlsRec.UpsertTLSPool(ctx, services, req.Version)
 }
 
+func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGatewayRequest) error {
+	// TODO: implement me!
+	return nil
+}
+
 func (r *EventReceiver) backendTLSToConfig(conf client.BackendTLS, certs []client.BackendTLSCertificate) (tls.Config, error) {
 	tlsConf := tls.Config{
 		ServerName:      conf.ServerName,

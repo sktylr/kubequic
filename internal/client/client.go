@@ -12,6 +12,10 @@ type Client interface {
 	// TLS configuration for the cluster's backend services to the provided TLS
 	// configuration.
 	UpsertTLSPool(context.Context, UpsertTLSPoolRequest) (UpsertTLSPoolResponse, error)
+	// UpsertGateway instructs the data plane to atomically swap the data
+	// plane's gateway TLS configuration for the cluster's ingress traffic to
+	// the provided config.
+	UpsertGateway(context.Context, UpsertGatewayRequest) (UpsertGatewayResponse, error)
 }
 
 type UpsertTLSPoolRequest struct {
@@ -21,6 +25,17 @@ type UpsertTLSPoolRequest struct {
 }
 
 type UpsertTLSPoolResponse struct {
+	Success bool `json:"success"`
+}
+
+type UpsertGatewayRequest struct {
+	Version      uint64                  `json:"version"`
+	Certificates []GatewayTLSCertificate `json:"certificates"`
+	Gateways     map[string]GatewayTLS   `json:"gateways"`
+	Fallback     *GatewayTLS             `json:"fallback,omitempty"`
+}
+
+type UpsertGatewayResponse struct {
 	Success bool `json:"success"`
 }
 
@@ -42,12 +57,36 @@ type ServiceTLS struct {
 
 type BackendTLSCertificate []byte
 
+type GatewayTLS struct {
+	// Certificates represents the index of the certificate object within
+	// [UpsertGatewayRequest.Certificates]
+	Certificates []uint `json:"certificates"`
+}
+
+type GatewayTLSCertificate struct {
+	Cert []byte
+	Key  []byte
+}
+
 // Decode decodes the TLS certificate to a PEM-encoded byte slice.
 func (b BackendTLSCertificate) Decode() ([]byte, error) {
+	return decodeB64(b)
+}
+
+// Decode decodes the TLS certificate to a PEM-encoded byte-array.
+func (c GatewayTLSCertificate) DecodeCert() ([]byte, error) {
+	return decodeB64(c.Cert)
+}
+
+// Decode decodes the private key to a PEM-encoded byte-array.
+func (c GatewayTLSCertificate) DecodeKey() ([]byte, error) {
+	return decodeB64(c.Key)
+}
+
+func decodeB64(b []byte) ([]byte, error) {
 	res := make([]byte, base64.StdEncoding.DecodedLen(len(b)))
 	if _, err := base64.StdEncoding.Decode(res, b); err != nil {
 		return nil, err
 	}
-
 	return res, nil
 }
