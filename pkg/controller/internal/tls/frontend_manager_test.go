@@ -689,21 +689,67 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 	tests := []struct {
 		name  string
 		setup func(m *frontendManager)
+		gwc   GatewayClass
+		want  gatewayClass
 	}{
 		{
-			name:  "empty store",
+			name:  "empty store with non matching controller name",
 			setup: func(m *frontendManager) {},
+			gwc:   GatewayClass{CreatedAt: now},
+			want: gatewayClass{
+				CreatedAt: now,
+				Status:    GatewayClassStatusUnmanaged,
+			},
+		},
+		{
+			name:  "empty store with matching controller name",
+			setup: func(m *frontendManager) {},
+			gwc: GatewayClass{
+				CreatedAt:      now,
+				ControllerName: "github.com/sktylr/kubequic-controller",
+			},
+			want: gatewayClass{
+				CreatedAt: now,
+				Status:    GatewayClassStatusManaged,
+			},
 		},
 		{
 			name: "class already exists, no change",
 			setup: func(m *frontendManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: now})
 			},
+			gwc: GatewayClass{CreatedAt: now},
+			want: gatewayClass{
+				CreatedAt: now,
+				Status:    GatewayClassStatusUnmanaged,
+			},
 		},
 		{
 			name: "class already exists, CreatedAt changed",
 			setup: func(m *frontendManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: now.Add(-time.Hour)})
+			},
+			gwc: GatewayClass{CreatedAt: now},
+			want: gatewayClass{
+				CreatedAt: now,
+				Status:    GatewayClassStatusUnmanaged,
+			},
+		},
+		{
+			name: "class already exists, controller name changed",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{
+					CreatedAt:      now,
+					ControllerName: "some other controller",
+				})
+			},
+			gwc: GatewayClass{
+				CreatedAt:      now,
+				ControllerName: "github.com/sktylr/kubequic-controller",
+			},
+			want: gatewayClass{
+				CreatedAt: now,
+				Status:    GatewayClassStatusManaged,
 			},
 		},
 	}
@@ -714,11 +760,23 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 			tc.setup(mgr)
 			mgr.version.Store(0)
 
-			mgr.UpsertGatewayClass(ref, GatewayClass{CreatedAt: now})
+			mgr.UpsertGatewayClass(ref, tc.gwc)
 
 			if v := mgr.version.Load(); v != 0 {
 				t.Fatalf("version = %d, should not have been incremented", v)
 			}
+			mgr.s.mu.RLock()
+			gwc, ok := mgr.s.classes[ref]
+			if !ok {
+				t.Fatal("class was not stored")
+			}
+			if !gwc.CreatedAt.Equal(tc.want.CreatedAt) || gwc.Status != tc.want.Status {
+				t.Errorf("got = %+v, wanted %+v", gwc, tc.want)
+			}
+			if gwc.Status == GatewayClassStatusUnknown {
+				t.Fatal("gateway class should never have unknown status once upserted")
+			}
+			mgr.s.mu.RUnlock()
 		})
 	}
 }
