@@ -37,7 +37,7 @@ type gatewayReceiver interface {
 	CompareAndSwapCertificates(context.Context, gateway.GatewayConfig, uint64) error
 }
 
-func NewEventReceiver(tlsRec tlsReceiver) *EventReceiver {
+func NewEventReceiver(tlsRec tlsReceiver, gwRec gatewayReceiver) *EventReceiver {
 	return &EventReceiver{
 		tlsRec: tlsRec,
 		systemCertPool: sync.OnceValues(func() (*x509.CertPool, error) {
@@ -47,6 +47,7 @@ func NewEventReceiver(tlsRec tlsReceiver) *EventReceiver {
 			}
 			return pool, nil
 		}),
+		gwRec: gwRec,
 	}
 }
 

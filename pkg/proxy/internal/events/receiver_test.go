@@ -273,7 +273,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			mock := &mockTLSReceiver{}
-			r := NewEventReceiver(mock)
+			r := NewEventReceiver(mock, &mockGWReceiver{})
 
 			err := r.UpsertTLSPool(t.Context(), tc.req)
 
@@ -414,7 +414,7 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			mock := &mockGWReceiver{}
-			r := &EventReceiver{gwRec: mock}
+			r := NewEventReceiver(&mockTLSReceiver{}, mock)
 
 			err := r.UpsertGateway(context.Background(), tc.req)
 
