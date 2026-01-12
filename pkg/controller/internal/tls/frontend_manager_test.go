@@ -273,7 +273,7 @@ func TestFrontendManagerIsWatchedCertificateRef(t *testing.T) {
 
 func TestFrontendManagerUpsertGateway(t *testing.T) {
 	ref := GatewayRef{Namespace: "default", Name: "gw"}
-	gwc := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	gwc := GatewayClassRef("gwc")
 	secretRef := CertificateRef{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}
 	cmRef := CertificateRef{Namespace: "default", Name: "tls", Kind: "ConfigMap", Group: "core"}
 	invalidKindRef := CertificateRef{Namespace: "default", Name: "tls", Kind: "foo", Group: "bar"}
@@ -583,7 +583,7 @@ func TestFrontendManagerDeleteGateway(t *testing.T) {
 		{
 			name: "repeated deletion does not trigger callback",
 			setup: func(m *frontendManager) {
-				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef{Namespace: "default", Name: "gwc"}})
+				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef("gwc")})
 				m.DeleteGateway(ref)
 			},
 			wantCallback: false,
@@ -598,7 +598,7 @@ func TestFrontendManagerDeleteGateway(t *testing.T) {
 		{
 			name: "element successfully deleted",
 			setup: func(m *frontendManager) {
-				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef{Namespace: "default", Name: "gwc"}})
+				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef("gwc")})
 			},
 			wantCallback: true,
 		},
@@ -648,7 +648,7 @@ func TestFrontendManagerIsWatchedGateway(t *testing.T) {
 		{
 			name: "element present but then deleted",
 			setup: func(m *frontendManager) {
-				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef{Namespace: "default", Name: "gwc"}})
+				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef("gwc")})
 				m.DeleteGateway(ref)
 			},
 			want: false,
@@ -663,7 +663,7 @@ func TestFrontendManagerIsWatchedGateway(t *testing.T) {
 		{
 			name: "element exists",
 			setup: func(m *frontendManager) {
-				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef{Namespace: "default", Name: "gwc"}})
+				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef("gwc")})
 			},
 			want: true,
 		},
@@ -684,7 +684,7 @@ func TestFrontendManagerIsWatchedGateway(t *testing.T) {
 }
 
 func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
-	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	ref := GatewayClassRef("gwc")
 	now := time.Now()
 	tests := []struct {
 		name  string
@@ -724,7 +724,7 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 }
 
 func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
-	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	ref := GatewayClassRef("gwc")
 	tests := []struct {
 		name         string
 		setup        func(m *frontendManager)
@@ -747,7 +747,7 @@ func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
 		{
 			name: "element doesn't exist",
 			setup: func(m *frontendManager) {
-				m.UpsertGatewayClass(GatewayClassRef{Namespace: "default", Name: "gwc-2"}, GatewayClass{})
+				m.UpsertGatewayClass(GatewayClassRef("gwc-2"), GatewayClass{})
 			},
 			wantCallback: false,
 		},
@@ -768,7 +768,7 @@ func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
 		{
 			name: "cleans up all referenced classes",
 			setup: func(m *frontendManager) {
-				other := GatewayClassRef{Namespace: "default", Name: "gwc-2"}
+				other := GatewayClassRef("gwc-2")
 				m.UpsertGatewayClass(ref, GatewayClass{})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{Class: ref})
@@ -777,8 +777,8 @@ func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
 			},
 			wantCallback: true,
 			wantGateways: map[GatewayRef]Gateway{
-				{Namespace: "default", Name: "gw-3"}: {Class: GatewayClassRef{Namespace: "default", Name: "gwc-2"}},
-				{Namespace: "default", Name: "gw-4"}: {Class: GatewayClassRef{Namespace: "default", Name: "gwc-2"}},
+				{Namespace: "default", Name: "gw-3"}: {Class: GatewayClassRef("gwc-2")},
+				{Namespace: "default", Name: "gw-4"}: {Class: GatewayClassRef("gwc-2")},
 			},
 		},
 	}
@@ -816,7 +816,7 @@ func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
 }
 
 func TestFrontendManagerIsWatchedGatewayClass(t *testing.T) {
-	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	ref := GatewayClassRef("gwc")
 	tests := []struct {
 		name  string
 		setup func(m *frontendManager)
@@ -846,7 +846,7 @@ func TestFrontendManagerIsWatchedGatewayClass(t *testing.T) {
 		{
 			name: "element not present",
 			setup: func(m *frontendManager) {
-				m.UpsertGatewayClass(GatewayClassRef{Namespace: "default", Name: "gwc-2"}, GatewayClass{})
+				m.UpsertGatewayClass(GatewayClassRef("gwc-2"), GatewayClass{})
 			},
 			want: false,
 		},

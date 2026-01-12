@@ -217,7 +217,7 @@ func TestFrontendStoreDeleteCertificate(t *testing.T) {
 
 func TestFrontendStoreUpsertGateway(t *testing.T) {
 	ref := GatewayRef{Namespace: "default", Name: "gw"}
-	gwc := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	gwc := GatewayClassRef("gwc")
 	tests := []struct {
 		name        string
 		initial     map[GatewayRef]Gateway
@@ -302,7 +302,7 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 			initial: map[GatewayRef]Gateway{
 				ref: {
 					CreatedAt: time.Date(2026, time.January, 8, 7, 6, 5, 4, time.UTC),
-					Class:     GatewayClassRef{Namespace: "default", Name: "gwc-2"},
+					Class:     GatewayClassRef("gwc-2"),
 					Listeners: map[ListenerRef]Listener{},
 				},
 			},
@@ -321,7 +321,7 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 			initial: map[GatewayRef]Gateway{
 				ref: {
 					CreatedAt: time.Date(2026, time.January, 8, 7, 6, 5, 4, time.UTC),
-					Class:     GatewayClassRef{Namespace: "default", Name: "gwc-2"},
+					Class:     GatewayClassRef("gwc-2"),
 					Listeners: map[ListenerRef]Listener{},
 				},
 				{Namespace: "default", Name: "gw-2"}: {
@@ -548,7 +548,7 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 							Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls"}),
 						},
 					},
-					Class: GatewayClassRef{Namespace: "default", Name: "gwc"},
+					Class: GatewayClassRef("gwc"),
 				})
 			},
 			wantDelete: true,
@@ -559,14 +559,14 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 						Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls"}),
 					},
 				},
-				Class: GatewayClassRef{Namespace: "default", Name: "gwc"},
+				Class: GatewayClassRef("gwc"),
 			},
 			wantClasses: map[GatewayClassRef]gatewayClass{},
 		},
 		{
 			name: "successful deletion for gateway in class with multiple gateways",
 			setup: func(s *frontendStore) {
-				gwc := GatewayClassRef{Namespace: "default", Name: "gwc"}
+				gwc := GatewayClassRef("gwc")
 				s.UpsertGateway(ref, Gateway{
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 					Listeners: map[ListenerRef]Listener{
@@ -590,10 +590,10 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 						Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls"}),
 					},
 				},
-				Class: GatewayClassRef{Namespace: "default", Name: "gwc"},
+				Class: GatewayClassRef("gwc"),
 			},
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				{Namespace: "default", Name: "gwc"}: {Gateways: sets.NewSimpleSetOf(GatewayRef{Namespace: "default", Name: "gw-2"})},
+				"gwc": {Gateways: sets.NewSimpleSetOf(GatewayRef{Namespace: "default", Name: "gw-2"})},
 			},
 		},
 	}
@@ -676,7 +676,7 @@ func TestFrontendStoreIsWatchedGateway(t *testing.T) {
 }
 
 func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
-	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	ref := GatewayClassRef("gwc")
 	now := time.Now()
 	tests := []struct {
 		name        string
@@ -697,7 +697,7 @@ func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
 		{
 			name: "non-empty store but element is new",
 			initial: map[GatewayClassRef]GatewayClass{
-				{Namespace: ref.Namespace, Name: "other"}: {
+				"other": {
 					CreatedAt: now.Add(time.Hour),
 				},
 			},
@@ -705,7 +705,7 @@ func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
 			want: true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
 				ref: {CreatedAt: now},
-				{Namespace: ref.Namespace, Name: "other"}: {
+				"other": {
 					CreatedAt: now.Add(time.Hour),
 				},
 			},
@@ -758,7 +758,7 @@ func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
 }
 
 func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
-	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	ref := GatewayClassRef("gwc")
 	tests := []struct {
 		name         string
 		setup        func(s *frontendStore)
@@ -799,23 +799,23 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{
-					Class: GatewayClassRef{Namespace: "default", Name: "gwc-2"}},
+					Class: GatewayClassRef("gwc-2")},
 				)
 			},
 			wantDeletion: true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				{Namespace: "default", Name: "gwc-2"}: {
+				"gwc-2": {
 					Gateways: sets.NewSimpleSetOf(GatewayRef{Namespace: "default", Name: "gw-2"}),
 				},
 			},
 			wantGws: map[GatewayRef]Gateway{
-				{Namespace: "default", Name: "gw-2"}: {Class: GatewayClassRef{Namespace: "default", Name: "gwc-2"}},
+				{Namespace: "default", Name: "gw-2"}: {Class: GatewayClassRef("gwc-2")},
 			},
 		},
 		{
 			name: "successful deletion only deletes referenced class",
 			setup: func(s *frontendStore) {
-				ref2 := GatewayClassRef{Name: "gwc-2", Namespace: "default"}
+				ref2 := GatewayClassRef("gwc-2")
 				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
 				s.UpsertGatewayClass(ref2, GatewayClass{CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC)})
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
@@ -824,13 +824,13 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 			},
 			wantDeletion: true,
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				{Namespace: "default", Name: "gwc-2"}: {
+				"gwc-2": {
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 					Gateways:  sets.NewSimpleSetOf(GatewayRef{Namespace: "default", Name: "gw-2"}),
 				},
 			},
 			wantGws: map[GatewayRef]Gateway{
-				{Namespace: "default", Name: "gw-2"}: {Class: GatewayClassRef{Namespace: "default", Name: "gwc-2"}},
+				{Namespace: "default", Name: "gw-2"}: {Class: GatewayClassRef("gwc-2")},
 			},
 		},
 		{
@@ -870,7 +870,7 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 }
 
 func TestFrontendStoreIsWatchedGatewayClass(t *testing.T) {
-	ref := GatewayClassRef{Namespace: "default", Name: "gwc"}
+	ref := GatewayClassRef("gwc")
 	tests := []struct {
 		name  string
 		setup func(s *frontendStore)
@@ -884,7 +884,7 @@ func TestFrontendStoreIsWatchedGatewayClass(t *testing.T) {
 		{
 			name: "element not present in store",
 			setup: func(s *frontendStore) {
-				s.UpsertGatewayClass(GatewayClassRef{Namespace: ref.Namespace, Name: "gwc-2"}, GatewayClass{})
+				s.UpsertGatewayClass(GatewayClassRef("gwc-2"), GatewayClass{})
 			},
 			want: false,
 		},
