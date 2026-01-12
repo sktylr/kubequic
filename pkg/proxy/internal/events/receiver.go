@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	stdtls "crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
 
@@ -24,10 +26,15 @@ var (
 type EventReceiver struct {
 	tlsRec         tlsReceiver
 	systemCertPool func() (*x509.CertPool, error)
+	gwRec          gatewayReceiver
 }
 
 type tlsReceiver interface {
 	UpsertTLSPool(context.Context, tls.Configs, uint64) error
+}
+
+type gatewayReceiver interface {
+	CompareAndSwapCertificates(context.Context, gateway.GatewayConfig, uint64) error
 }
 
 func NewEventReceiver(tlsRec tlsReceiver) *EventReceiver {
@@ -74,8 +81,32 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 }
 
 func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGatewayRequest) error {
-	// TODO: implement me!
-	return nil
+	conf := gateway.GatewayConfig{
+		PerHostCertificates: make(map[string]*stdtls.Certificate, len(req.Gateways)),
+	}
+	for host, gw := range req.Gateways {
+		cert, err := certificateForGateway(gw, req.Certificates)
+		if err != nil {
+			if errors.Is(err, ErrCertificateIndexOutOfBounds) {
+				return err
+			}
+			return errors.Join(ErrInvalidCertificate, err)
+		}
+		conf.PerHostCertificates[host] = cert
+	}
+
+	if req.Fallback != nil {
+		fb, err := certificateForGateway(*req.Fallback, req.Certificates)
+		if err != nil {
+			if errors.Is(err, ErrCertificateIndexOutOfBounds) {
+				return err
+			}
+			return errors.Join(ErrInvalidCertificate, err)
+		}
+		conf.Fallback = fb
+	}
+
+	return r.gwRec.CompareAndSwapCertificates(ctx, conf, req.Version)
 }
 
 func (r *EventReceiver) backendTLSToConfig(conf client.BackendTLS, certs []client.BackendTLSCertificate) (tls.Config, error) {
@@ -119,4 +150,37 @@ func isBackendTLSSet(conf client.BackendTLS) bool {
 		conf.ServerName != "" ||
 		conf.SubjectAltNames != nil ||
 		conf.UseSystemCertificates
+}
+
+// certificateForGateway finds the first eligible certificate for the given
+// gateway, returning an error if any indexes are invalid or any part of
+// parsing the certificate fails.
+func certificateForGateway(gw client.GatewayTLS, certs []client.GatewayTLSCertificate) (*stdtls.Certificate, error) {
+	var certIndex uint
+	for _, certIndex = range gw.Certificates {
+		// The K8s spec allows multiple certificates to be selected for a given
+		// listener, however it notes the behaviour is ambiguous and is left up
+		// to the implementation. We take the fist certificate presented for a
+		// host, though it is worth noting that since the control plane stores
+		// these in [sets.Set], the iteration order is non-deterministic, so
+		// the certificate selected in two consecutive upsertions is not
+		// guaranteed to be the same.
+		if l := uint(len(certs)); certIndex >= l {
+			return nil, fmt.Errorf("%w: index %d in %d", ErrCertificateIndexOutOfBounds, certIndex, l)
+		}
+	}
+	rawCert := certs[certIndex]
+	certPem, err := rawCert.DecodeCert()
+	if err != nil {
+		return nil, err
+	}
+	keyPem, err := rawCert.DecodeKey()
+	if err != nil {
+		return nil, err
+	}
+	cert, err := stdtls.X509KeyPair(certPem, keyPem)
+	if err != nil {
+		return nil, err
+	}
+	return &cert, nil
 }

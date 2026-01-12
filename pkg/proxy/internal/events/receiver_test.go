@@ -8,6 +8,7 @@ import (
 
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/testdata"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
 
@@ -18,9 +19,23 @@ type mockTLSReceiver struct {
 	err     error
 }
 
+type mockGWReceiver struct {
+	called  bool
+	gw      gateway.GatewayConfig
+	version uint64
+	err     error
+}
+
 func (m *mockTLSReceiver) UpsertTLSPool(_ context.Context, hosts tls.Configs, version uint64) error {
 	m.called = true
 	m.hosts = hosts
+	m.version = version
+	return m.err
+}
+
+func (m *mockGWReceiver) CompareAndSwapCertificates(_ context.Context, gw gateway.GatewayConfig, version uint64) error {
+	m.called = true
+	m.gw = gw
 	m.version = version
 	return m.err
 }
@@ -282,6 +297,150 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 				if tc.validateHosts != nil {
 					tc.validateHosts(t, mock.hosts)
 				}
+			}
+		})
+	}
+}
+func TestEventReceiverUpsertGateway(t *testing.T) {
+	tests := []struct {
+		name     string
+		req      client.UpsertGatewayRequest
+		wantErr  error
+		validate func(t *testing.T, conf gateway.GatewayConfig)
+	}{
+		{
+			name: "single gateway success",
+			req: client.UpsertGatewayRequest{
+				Version: 1,
+				Gateways: map[string]client.GatewayTLS{
+					"example.com": {
+						Certificates: []uint{0},
+					},
+				},
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+			},
+			validate: func(t *testing.T, conf gateway.GatewayConfig) {
+				cert, ok := conf.PerHostCertificates["example.com"]
+				if !ok {
+					t.Fatalf(`expected certificate for host "example.com"`)
+				}
+				if cert == nil {
+					t.Fatal("certificate is nil")
+				}
+				if conf.Fallback != nil {
+					t.Fatal("did not expect fallback certificate")
+				}
+			},
+		},
+		{
+			name: "gateway with fallback success",
+			req: client.UpsertGatewayRequest{
+				Version: 2,
+				Gateways: map[string]client.GatewayTLS{
+					"a.example.com": {
+						Certificates: []uint{0},
+					},
+				},
+				Fallback: &client.GatewayTLS{
+					Certificates: []uint{1},
+				},
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+			},
+			validate: func(t *testing.T, conf gateway.GatewayConfig) {
+				if conf.Fallback == nil {
+					t.Fatal("expected fallback certificate")
+				}
+				if _, ok := conf.PerHostCertificates["a.example.com"]; !ok {
+					t.Fatalf(`expected certificate for host "a.example.com"`)
+				}
+			},
+		},
+		{
+			name: "invalid certificate data",
+			req: client.UpsertGatewayRequest{
+				Gateways: map[string]client.GatewayTLS{
+					"example.com": {
+						Certificates: []uint{0},
+					},
+				},
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: []byte("not base64"),
+						Key:  []byte("also not base64"),
+					},
+				},
+			},
+			wantErr: ErrInvalidCertificate,
+		},
+		{
+			name: "certificate index out of bounds",
+			req: client.UpsertGatewayRequest{
+				Gateways: map[string]client.GatewayTLS{
+					"example.com": {
+						Certificates: []uint{0},
+					},
+				},
+				Certificates: []client.GatewayTLSCertificate{},
+			},
+			wantErr: ErrCertificateIndexOutOfBounds,
+		},
+		{
+			name: "certificate index out of bounds in fallback",
+			req: client.UpsertGatewayRequest{
+				Gateways: map[string]client.GatewayTLS{},
+				Fallback: &client.GatewayTLS{
+					Certificates: []uint{0},
+				},
+				Certificates: []client.GatewayTLSCertificate{},
+			},
+			wantErr: ErrCertificateIndexOutOfBounds,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := &mockGWReceiver{}
+			r := &EventReceiver{gwRec: mock}
+
+			err := r.UpsertGateway(context.Background(), tc.req)
+
+			if tc.wantErr != nil {
+				if err == nil {
+					t.Fatalf("expected error")
+				}
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("wrong error: %v", err)
+				}
+				if mock.called {
+					t.Fatal("receiver should not have been called")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !mock.called {
+				t.Fatal("receiver was not called")
+			}
+			if mock.version != tc.req.Version {
+				t.Fatalf("version = %d, want %d", mock.version, tc.req.Version)
+			}
+			if tc.validate != nil {
+				tc.validate(t, mock.gw)
 			}
 		})
 	}
