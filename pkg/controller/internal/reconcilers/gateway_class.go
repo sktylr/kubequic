@@ -14,20 +14,20 @@ import (
 
 var ErrGatewayClassReconcilerSetupFailed = errors.New("reconciler/gatewayclasses: failed to setup reconciler")
 
-type GatewayClassReconciler struct {
+type gatewayClassReconciler struct {
 	c       client.Client
 	log     logr.Logger
 	manager tls.FrontendManager
 }
 
-// NewGatewayClassReconciler returns a reconciler that watches for changes to
+// newGatewayClassReconciler returns a reconciler that watches for changes to
 // [gwv1.GatewayClass] objects. These objects may own multiple [gwv1.Gateway]
 // objects which dictate how traffic is expected to arrive at the data plane.
-func NewGatewayClassReconciler(c client.Client, log logr.Logger, manager tls.FrontendManager) *GatewayClassReconciler {
-	return &GatewayClassReconciler{c: c, log: log, manager: manager}
+func newGatewayClassReconciler(c client.Client, log logr.Logger, manager tls.FrontendManager) *gatewayClassReconciler {
+	return &gatewayClassReconciler{c: c, log: log, manager: manager}
 }
 
-func (r *GatewayClassReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+func (r *gatewayClassReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	l := r.log.WithValues("gatewayclass", req.NamespacedName)
 	l.Info("Reconciling GatewayClass object...")
 
@@ -52,7 +52,7 @@ func (r *GatewayClassReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	return ctrl.Result{}, nil
 }
 
-func (r *GatewayClassReconciler) SetupWithManager(mgr ctrl.Manager) error {
+func (r *gatewayClassReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := ctrl.NewControllerManagedBy(mgr).For(&gwv1.GatewayClass{}).Complete(r); err != nil {
 		return errors.Join(ErrGatewayClassReconcilerSetupFailed, err)
 	}

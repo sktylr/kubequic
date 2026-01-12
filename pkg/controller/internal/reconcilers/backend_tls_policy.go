@@ -15,23 +15,23 @@ import (
 
 var ErrBackendTLSPolicyReconcilerFailed = errors.New("reconcilers/tls: backend tls policy reconciler setup failed")
 
-// BackendTLSPolicyReconciler reconciles changes to [gwv1.BackendTLSPolicy]
+// backendTLSPolicyReconciler reconciles changes to [gwv1.BackendTLSPolicy]
 // objects.
-type BackendTLSPolicyReconciler struct {
+type backendTLSPolicyReconciler struct {
 	c      client.Client
 	log    logr.Logger
 	tlsMgr tls.BackendManager
 }
 
-func NewBackendTLSPolicyReconciler(client client.Client, log logr.Logger, tlsMgr tls.BackendManager) *BackendTLSPolicyReconciler {
-	return &BackendTLSPolicyReconciler{c: client, log: log, tlsMgr: tlsMgr}
+func newBackendTLSPolicyReconciler(client client.Client, log logr.Logger, tlsMgr tls.BackendManager) *backendTLSPolicyReconciler {
+	return &backendTLSPolicyReconciler{c: client, log: log, tlsMgr: tlsMgr}
 }
 
 // Reconcile reconciles changes made to BackendTLSPolicy objects and is invoked
 // by controller-runtime automatically whenever these changes occur. It reads
 // the BackendTLSPolicy and correspondingly updates the controller's config,
 // which may potentially push changes to the data plane.
-func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+func (r *backendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	l := r.log.WithValues("backendtlspolicy", req.NamespacedName)
 	var tlsPol gwv1.BackendTLSPolicy
 
@@ -101,7 +101,7 @@ func (r *BackendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	return ctrl.Result{}, nil
 }
 
-func (r *BackendTLSPolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
+func (r *backendTLSPolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := ctrl.NewControllerManagedBy(mgr).For(&gwv1.BackendTLSPolicy{}).Complete(r); err != nil {
 		return errors.Join(ErrBackendTLSPolicyReconcilerFailed, err)
 	}

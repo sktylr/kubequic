@@ -20,12 +20,12 @@ type reconciler interface {
 func ConfigureReconcilers(mgr ctrl.Manager, l logr.Logger, backendTLS tls.BackendManager, frontendTLS tls.FrontendManager) error {
 	client := mgr.GetClient()
 	reconcilers := []reconciler{
-		NewBackendTLSPolicyReconciler(client, l.WithName("BackendTLSPolicy"), backendTLS),
-		NewSecretReconciler(client, l.WithName("Secret"), backendTLS, frontendTLS),
-		NewConfigMapReconciler(client, l.WithName("ConfigMap"), backendTLS, frontendTLS),
-		NewServiceReconciler(client, l.WithName("Service"), backendTLS),
-		NewGatewayClassReconciler(client, l.WithName("GatewayClass"), frontendTLS),
-		NewGatewayReconciler(client, l.WithName("Gateway"), frontendTLS),
+		newBackendTLSPolicyReconciler(client, l.WithName("BackendTLSPolicy"), backendTLS),
+		newSecretReconciler(client, l.WithName("Secret"), backendTLS, frontendTLS),
+		newConfigMapReconciler(client, l.WithName("ConfigMap"), backendTLS, frontendTLS),
+		newServiceReconciler(client, l.WithName("Service"), backendTLS),
+		newGatewayClassReconciler(client, l.WithName("GatewayClass"), frontendTLS),
+		newGatewayReconciler(client, l.WithName("Gateway"), frontendTLS),
 	}
 
 	for _, rec := range reconcilers {

@@ -20,21 +20,21 @@ var (
 	errConfigMapTLSKeyKeyMissing      = errors.New(`reconciler/configmaps: expected key "tls.key" is missing`)
 )
 
-type ConfigMapReconciler struct {
+type configMapReconciler struct {
 	c           client.Client
 	log         logr.Logger
 	backendTLS  tls.BackendManager
 	frontendTLS tls.FrontendManager
 }
 
-// NewConfigMapReconciler returns a reconciler that watches for changes to
+// newConfigMapReconciler returns a reconciler that watches for changes to
 // [corev1.ConfigMap] objects that may contain CA certificate objects. It is
-// similar in functionality to the [SecretReconciler].
-func NewConfigMapReconciler(client client.Client, log logr.Logger, backendTLS tls.BackendManager, frontendTLS tls.FrontendManager) *ConfigMapReconciler {
-	return &ConfigMapReconciler{c: client, log: log, backendTLS: backendTLS, frontendTLS: frontendTLS}
+// similar in functionality to the [secretReconciler].
+func newConfigMapReconciler(client client.Client, log logr.Logger, backendTLS tls.BackendManager, frontendTLS tls.FrontendManager) *configMapReconciler {
+	return &configMapReconciler{c: client, log: log, backendTLS: backendTLS, frontendTLS: frontendTLS}
 }
 
-func (r *ConfigMapReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+func (r *configMapReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	l := r.log.WithValues("configmap", req.NamespacedName)
 	l.Info("Reconciling ConfigMap object...")
 
@@ -46,7 +46,7 @@ func (r *ConfigMapReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	return ctrl.Result{}, err
 }
 
-func (r *ConfigMapReconciler) SetupWithManager(mgr ctrl.Manager) error {
+func (r *configMapReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := ctrl.NewControllerManagedBy(mgr).For(&corev1.ConfigMap{}).Complete(r); err != nil {
 		return errors.Join(ErrConfigMapReconcilerSetupFailed, err)
 	}
@@ -56,7 +56,7 @@ func (r *ConfigMapReconciler) SetupWithManager(mgr ctrl.Manager) error {
 // reconcileBackendCertificate attempts to reconcile the given certificate as a
 // backend certificate, exiting early if the certificate is not watched by the
 // backend manager.
-func (r *ConfigMapReconciler) reconcileBackendCertificate(ctx context.Context, l logr.Logger, nn types.NamespacedName) error {
+func (r *configMapReconciler) reconcileBackendCertificate(ctx context.Context, l logr.Logger, nn types.NamespacedName) error {
 	ref := tls.CACertificateRef{
 		Namespace: nn.Namespace,
 		Name:      nn.Name,
@@ -97,7 +97,7 @@ func (r *ConfigMapReconciler) reconcileBackendCertificate(ctx context.Context, l
 
 // reconcileFrontendCertificate attempts to reconcile the given certificate as
 // a frontend certificate.
-func (r *ConfigMapReconciler) reconcileFrontendCertificate(ctx context.Context, l logr.Logger, nn types.NamespacedName) error {
+func (r *configMapReconciler) reconcileFrontendCertificate(ctx context.Context, l logr.Logger, nn types.NamespacedName) error {
 	ref := tls.CertificateRef{
 		Namespace: nn.Namespace,
 		Name:      nn.Name,

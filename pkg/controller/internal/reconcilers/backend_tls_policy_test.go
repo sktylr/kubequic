@@ -254,7 +254,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 				builder.WithObjects(tc.policy)
 			}
 			cl := builder.Build()
-			r := NewBackendTLSPolicyReconciler(cl, logr.Discard(), tlsMgr)
+			r := newBackendTLSPolicyReconciler(cl, logr.Discard(), tlsMgr)
 
 			_, err := r.Reconcile(t.Context(), tc.req)
 

@@ -63,7 +63,7 @@ func TestGatewayClassReconcilerReconcile(t *testing.T) {
 				builder.WithObjects(tc.gwc)
 			}
 			frontendTLS := testutil.NewFakeFrontendTLSManager().(*testutil.FakeFrontendTLSManager)
-			r := NewGatewayClassReconciler(builder.Build(), logr.Discard(), frontendTLS)
+			r := newGatewayClassReconciler(builder.Build(), logr.Discard(), frontendTLS)
 
 			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: "gwc", Namespace: "default"}}
 			_, err := r.Reconcile(t.Context(), req)

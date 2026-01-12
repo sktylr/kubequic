@@ -25,20 +25,20 @@ var (
 	errObjectIsNotGatewayClass      = errors.New("reconcilers/gateway: object is not a GatewayClass")
 )
 
-type GatewayReconciler struct {
+type gatewayReconciler struct {
 	c       client.Client
 	log     logr.Logger
 	manager tls.FrontendManager
 }
 
-// NewGatewayReconciler returns a new reconciler that reconciles changes to
+// newGatewayReconciler returns a new reconciler that reconciles changes to
 // [gwv1.Gateway] objects. These objects contain information regarding the
 // interfaces the data plane should expect to receive traffic on.
-func NewGatewayReconciler(c client.Client, log logr.Logger, manager tls.FrontendManager) *GatewayReconciler {
-	return &GatewayReconciler{c: c, log: log, manager: manager}
+func newGatewayReconciler(c client.Client, log logr.Logger, manager tls.FrontendManager) *gatewayReconciler {
+	return &gatewayReconciler{c: c, log: log, manager: manager}
 }
 
-func (r *GatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	l := r.log.WithValues("gateway", req.NamespacedName)
 	l.Info("Reconciling Gateway object...")
 	ref := tls.GatewayRef{Namespace: req.Namespace, Name: req.Name}
@@ -135,7 +135,7 @@ func (r *GatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	return ctrl.Result{}, nil
 }
 
-func (r *GatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
+func (r *gatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	err := mgr.GetFieldIndexer().IndexField(
 		context.Background(),
 		&gwv1.Gateway{},
@@ -161,7 +161,7 @@ func (r *GatewayReconciler) SetupWithManager(mgr ctrl.Manager) error {
 
 // gatewaysForClass returns a list of reconciliation requests for each of the
 // [gwv1.Gateway] objects "owned" by a single [gwv1.GatewayClass].
-func (r *GatewayReconciler) gatewaysForClass(ctx context.Context, o client.Object) []ctrl.Request {
+func (r *gatewayReconciler) gatewaysForClass(ctx context.Context, o client.Object) []ctrl.Request {
 	gwc, ok := o.(*gwv1.GatewayClass)
 	if !ok {
 		// This is highly unexpected but we log just in case.

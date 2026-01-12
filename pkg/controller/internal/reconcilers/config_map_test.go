@@ -186,7 +186,7 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 				builder.WithObjects(tc.cm)
 			}
 			cl := builder.Build()
-			r := NewConfigMapReconciler(cl, logr.Discard(), backendTLS, frontendTLS)
+			r := newConfigMapReconciler(cl, logr.Discard(), backendTLS, frontendTLS)
 
 			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: "foo", Namespace: "default"}}
 			_, err := r.Reconcile(t.Context(), req)
