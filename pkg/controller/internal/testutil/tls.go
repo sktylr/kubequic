@@ -33,6 +33,7 @@ type FakeFrontendTLSManager struct {
 	DeleteGatewayClassArgs         []tls.GatewayClassRef
 	GetGatewayClassStatusArgs      []tls.GatewayClassRef
 	GetGatewayClassStatusResponses []tls.GatewayClassStatus
+	SnapshotToRequestResponses     []client.UpsertGatewayRequest
 }
 
 type UpsertBackendPolicyArgs struct {
@@ -108,6 +109,7 @@ func NewFakeFrontendTLSManager() tls.FrontendManager {
 		DeleteGatewayClassArgs:         make([]tls.GatewayClassRef, 0),
 		GetGatewayClassStatusArgs:      make([]tls.GatewayClassRef, 0),
 		GetGatewayClassStatusResponses: make([]tls.GatewayClassStatus, 0),
+		SnapshotToRequestResponses:     make([]client.UpsertGatewayRequest, 0),
 	}
 }
 
@@ -242,5 +244,15 @@ func (m *FakeFrontendTLSManager) GetGatewayClassStatus(ref tls.GatewayClassRef) 
 
 	next := m.GetGatewayClassStatusResponses[0]
 	m.GetGatewayClassStatusResponses = m.GetGatewayClassStatusResponses[1:]
+	return next
+}
+
+func (m *FakeFrontendTLSManager) SnapshotToRequest() client.UpsertGatewayRequest {
+	if len(m.SnapshotToRequestResponses) == 0 {
+		return client.UpsertGatewayRequest{}
+	}
+
+	next := m.SnapshotToRequestResponses[0]
+	m.SnapshotToRequestResponses = m.SnapshotToRequestResponses[1:]
 	return next
 }

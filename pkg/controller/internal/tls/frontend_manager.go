@@ -56,6 +56,10 @@ type FrontendManager interface {
 	// GetGatewayClassStatus returns the current [GatewayClassStatus] for the
 	// given [GatewayClassRef] as the controller interprets it right now.
 	GetGatewayClassStatus(ref GatewayClassRef) GatewayClassStatus
+	// SnapshotToRequest takes a snapshot of the current state of the frontend
+	// TLS and converts it into a [client.UpsertGatewayRequest] suitable for
+	// propagating to the data plane.
+	SnapshotToRequest() client.UpsertGatewayRequest
 }
 
 type frontendManager struct {
