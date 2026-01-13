@@ -21,8 +21,13 @@ var (
 // well-formed, within valid issuing bounds and is an actual CA certificate.
 func ValidateCACertificate(raw []byte) error {
 	cert, err := validateCertificate(raw)
-	if err == nil && !cert.IsCA {
-		err = errCertificateIsNotCA
+	if err == nil {
+		// IsCA is only relevant if BasicConstraintsValid is already true
+		if !cert.BasicConstraintsValid {
+			err = errBasicConstraintsInvalid
+		} else if !cert.IsCA {
+			err = errCertificateIsNotCA
+		}
 	}
 	if err != nil {
 		return errors.Join(ErrCACertificateInvalid, err)
@@ -68,10 +73,6 @@ func validateCertificate(raw []byte) (*x509.Certificate, error) {
 	now := time.Now()
 	if now.Before(cert.NotBefore) || now.After(cert.NotAfter) {
 		return nil, errCertificateDatesInvalid
-	}
-
-	if !cert.BasicConstraintsValid {
-		return nil, errBasicConstraintsInvalid
 	}
 
 	return cert, nil
