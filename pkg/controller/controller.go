@@ -98,5 +98,15 @@ func (c *Controller) onBackendTLSChange() {
 // onFrontendTLSChange is invoked whenever a [tls.FrontendManager] processes a
 // change that is meaningful to the TLS state of the data plane.
 func (c *Controller) onFrontendTLSChange() {
-	c.log.Info("Frontend TLS change noticed, doing nothing ...")
+	c.log.Info("Frontend TLS change noticed, propagating change ...")
+	req := c.frontendTLS.SnapshotToRequest()
+	res, err := c.client.UpsertGateway(context.Background(), req)
+	l := c.log.WithValues("version", req.Version)
+	if err != nil {
+		l.Error(err, "Failed to push change to data plane")
+	} else if !res.Success {
+		l.Error(errResponseUnsuccessful, "Failed to push change to data plane")
+	} else {
+		l.Info("Successfully pushed change to data plane")
+	}
 }
