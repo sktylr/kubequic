@@ -13,12 +13,18 @@ import (
 	"time"
 )
 
+type MakeCertOpts struct {
+	IsCA                  bool
+	BasicConstraintsValid bool
+}
+
 func TestValidateCACertificate(t *testing.T) {
 	now := time.Now()
-	validCA, _ := makeTestCertPair(true, now.Add(-time.Hour), now.Add(time.Hour))
-	expiredCA, _ := makeTestCertPair(true, now.Add(-2*time.Hour), now.Add(-time.Hour))
-	notYetCA, _ := makeTestCertPair(true, now.Add(time.Hour), now.Add(2*time.Hour))
-	nonCA, _ := makeTestCertPair(false, now.Add(-time.Hour), now.Add(time.Hour))
+	validCA, _ := makeTestCertPair(now.Add(-time.Hour), now.Add(time.Hour), MakeCertOpts{IsCA: true, BasicConstraintsValid: true})
+	expiredCA, _ := makeTestCertPair(now.Add(-2*time.Hour), now.Add(-time.Hour), MakeCertOpts{IsCA: true, BasicConstraintsValid: true})
+	notYetCA, _ := makeTestCertPair(now.Add(time.Hour), now.Add(2*time.Hour), MakeCertOpts{IsCA: true, BasicConstraintsValid: true})
+	nonCA, _ := makeTestCertPair(now.Add(-time.Hour), now.Add(time.Hour), MakeCertOpts{IsCA: false, BasicConstraintsValid: true})
+	basicConstraintsNotValid, _ := makeTestCertPair(now.Add(-time.Hour), now.Add(time.Hour), MakeCertOpts{IsCA: true, BasicConstraintsValid: false})
 
 	tests := []struct {
 		name    string
@@ -55,6 +61,11 @@ func TestValidateCACertificate(t *testing.T) {
 			raw:     append(validCA, []byte("-----BEGIN FOO-----\nabc\n-----END FOO-----\n")...),
 			wantErr: nil,
 		},
+		{
+			name:    `"IsCA" true but basic constraints not valid`,
+			raw:     basicConstraintsNotValid,
+			wantErr: errBasicConstraintsInvalid,
+		},
 	}
 
 	for _, tc := range tests {
@@ -73,12 +84,12 @@ func TestValidateCACertificate(t *testing.T) {
 	}
 }
 
-func TestValidateCertificate(t *testing.T) {
+func TestValidateLeafCertificatePair(t *testing.T) {
 	now := time.Now()
-	validLeafCert, validLeafKey := makeTestCertPair(false, now.Add(-time.Hour), now.Add(time.Hour))
-	expiredLeafCert, expiredLeafKey := makeTestCertPair(false, now.Add(-2*time.Hour), now.Add(-time.Hour))
-	notYetLeafCert, notYetLeafKey := makeTestCertPair(false, now.Add(time.Hour), now.Add(2*time.Hour))
-	caCert, caKey := makeTestCertPair(true, now.Add(-time.Hour), now.Add(time.Hour))
+	validLeafCert, validLeafKey := makeTestCertPair(now.Add(-time.Hour), now.Add(time.Hour), MakeCertOpts{})
+	expiredLeafCert, expiredLeafKey := makeTestCertPair(now.Add(-2*time.Hour), now.Add(-time.Hour), MakeCertOpts{})
+	notYetLeafCert, notYetLeafKey := makeTestCertPair(now.Add(time.Hour), now.Add(2*time.Hour), MakeCertOpts{})
+	caCert, caKey := makeTestCertPair(now.Add(-time.Hour), now.Add(time.Hour), MakeCertOpts{IsCA: true, BasicConstraintsValid: true})
 
 	tests := []struct {
 		name    string
@@ -152,15 +163,15 @@ func TestValidateCertificate(t *testing.T) {
 	}
 }
 
-func makeTestCertPair(isCA bool, notBefore, notAfter time.Time) ([]byte, []byte) {
+func makeTestCertPair(notBefore, notAfter time.Time, opts MakeCertOpts) ([]byte, []byte) {
 	priv, _ := rsa.GenerateKey(rand.Reader, 2048)
 	template := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
 		Subject:               pkix.Name{CommonName: "test"},
 		NotBefore:             notBefore,
 		NotAfter:              notAfter,
-		IsCA:                  isCA,
-		BasicConstraintsValid: true,
+		IsCA:                  opts.IsCA,
+		BasicConstraintsValid: opts.BasicConstraintsValid,
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
 	}
 	cder, _ := x509.CreateCertificate(rand.Reader, template, template, &priv.PublicKey, priv)
