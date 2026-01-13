@@ -581,7 +581,7 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 				CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 				Listeners: map[ListenerRef]Listener{
 					{Hostname: "example.com", Port: 443}: {
-						Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls"}),
+						Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls", Group: "core"}),
 					},
 				},
 				Class: GatewayClassRef("gwc"),
@@ -612,7 +612,7 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 				CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 				Listeners: map[ListenerRef]Listener{
 					{Hostname: "example.com", Port: 443}: {
-						Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls"}),
+						Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls", Group: "core"}),
 					},
 				},
 				Class: GatewayClassRef("gwc"),
@@ -1073,7 +1073,7 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 						Class: GatewayClassRef("class1"),
 						Listeners: map[ListenerRef]Listener{
 							{Hostname: "*.example.com", Port: 443}: {
-								Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "default", Name: "cert"}),
+								Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "default", Name: "cert", Group: "core"}),
 							},
 						},
 					},
