@@ -2,10 +2,11 @@ package tls
 
 import (
 	"bytes"
-	"maps"
+	stdmaps "maps"
 	"testing"
 	"time"
 
+	"github.com/sktylr/kubequic/internal/maps"
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
@@ -518,7 +519,7 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 			if !gw.equal(tc.gw) {
 				t.Errorf("stored gateway = %+v, wanted %+v", gw, tc.gw)
 			}
-			if !maps.EqualFunc(classes, tc.wantClasses, func(a, b gatewayClass) bool {
+			if !stdmaps.EqualFunc(classes, tc.wantClasses, func(a, b gatewayClass) bool {
 				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways) && a.Status == b.Status
 			}) {
 				t.Errorf("classes = %+v, wanted %+v", classes, tc.wantClasses)
@@ -639,7 +640,7 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 			if _, exists := store.gateways[ref]; exists {
 				t.Fatal("expected gateway to be deleted")
 			}
-			if !maps.EqualFunc(store.classes, tc.wantClasses, func(a, b gatewayClass) bool {
+			if !stdmaps.EqualFunc(store.classes, tc.wantClasses, func(a, b gatewayClass) bool {
 				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways)
 			}) {
 				t.Errorf("classes = %+v, wanted %+v", store.classes, tc.wantClasses)
@@ -815,7 +816,7 @@ func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
 				t.Errorf("UpsertGatewayClass(...) = %t, wanted %t", got, tc.want)
 			}
 			store.mu.RLock()
-			if !maps.EqualFunc(store.classes, tc.wantClasses, func(a, b gatewayClass) bool {
+			if !stdmaps.EqualFunc(store.classes, tc.wantClasses, func(a, b gatewayClass) bool {
 				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways)
 			}) {
 				t.Errorf("classes = %+v, wanted %+v", store.classes, tc.wantClasses)
@@ -924,12 +925,12 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 				t.Errorf("DeleteGatewayClass(...) = %t, wanted %t", got, tc.wantDeletion)
 			}
 			store.mu.RLock()
-			if !maps.EqualFunc(store.classes, tc.wantClasses, func(a, b gatewayClass) bool {
+			if !stdmaps.EqualFunc(store.classes, tc.wantClasses, func(a, b gatewayClass) bool {
 				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways)
 			}) {
 				t.Errorf("classes = %+v, wanted %+v", store.classes, tc.wantClasses)
 			}
-			if !maps.EqualFunc(store.gateways, tc.wantGws, Gateway.equal) {
+			if !stdmaps.EqualFunc(store.gateways, tc.wantGws, Gateway.equal) {
 				t.Errorf("gateways = %+v, wanted %+v", store.gateways, tc.wantGws)
 			}
 			store.mu.RUnlock()
@@ -990,6 +991,179 @@ func TestFrontendStoreGetGatewayClassStatus(t *testing.T) {
 			if got != tc.want {
 				t.Errorf("GetGatewayClassStatus() = %d, wanted %d", got, tc.want)
 			}
+		})
+	}
+}
+
+func TestFrontendStoreReadonlyClone(t *testing.T) {
+	tests := []struct {
+		name   string
+		setup  func(s *frontendStore)
+		mutate func(s *frontendStore)
+		want   readonlyFrontendStore
+	}{
+		{
+			name:  "empty store",
+			setup: func(s *frontendStore) {},
+			mutate: func(s *frontendStore) {
+				s.UpsertCertificate(CertificateRef{Namespace: "default", Name: "cert"}, []byte("cert"), []byte("key"))
+			},
+			want: readonlyFrontendStore{
+				certs:    maps.NewReadonlyMap(map[CertificateRef]Certificate{}),
+				classes:  maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
+				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{}),
+			},
+		},
+		{
+			name: "certificate mutation after clone does not affect clone",
+			setup: func(s *frontendStore) {
+				s.UpsertCertificate(
+					CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"},
+					[]byte("cert1"),
+					[]byte("key1"),
+				)
+			},
+			mutate: func(s *frontendStore) {
+				s.UpsertCertificate(
+					CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"},
+					[]byte("cert1-new"),
+					[]byte("key1-new"),
+				)
+				s.DeleteCertificate(CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"})
+			},
+			want: readonlyFrontendStore{
+				certs: maps.NewReadonlyMap(map[CertificateRef]Certificate{
+					{Namespace: "default", Name: "cert1", Kind: "Secret", Group: "core"}: {
+						cert: []byte("cert1"),
+						key:  []byte("key1"),
+					},
+				}),
+				classes:  maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
+				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{}),
+			},
+		},
+		{
+			name: "gateway deletion after clone does not affect clone",
+			setup: func(s *frontendStore) {
+				s.UpsertGateway(
+					GatewayRef{Namespace: "default", Name: "gw"},
+					Gateway{
+						Class: GatewayClassRef("class1"),
+						Listeners: map[ListenerRef]Listener{
+							{Hostname: "*.example.com", Port: 443}: {
+								Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "default", Name: "cert"}),
+							},
+						},
+					},
+				)
+			},
+			mutate: func(s *frontendStore) {
+				s.DeleteGateway(GatewayRef{Namespace: "default", Name: "gw"})
+			},
+			want: readonlyFrontendStore{
+				certs: maps.NewReadonlyMap(map[CertificateRef]Certificate{}),
+				classes: maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{
+					"class1": {
+						Status:   GatewayClassStatusManaged,
+						Gateways: sets.NewSimpleSetOf(GatewayRef{Namespace: "default", Name: "gw"}),
+					},
+				}),
+				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{
+					{Namespace: "default", Name: "gw"}: {
+						Class: GatewayClassRef("class1"),
+						Listeners: map[ListenerRef]Listener{
+							{Hostname: "*.example.com", Port: 443}: {
+								Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "default", Name: "cert"}),
+							},
+						},
+					},
+				}),
+			},
+		},
+		{
+			name: "mixed mutations do not affect clone",
+			setup: func(s *frontendStore) {
+				s.UpsertCertificate(
+					CertificateRef{Namespace: "default", Name: "cert", Kind: "ConfigMap"},
+					[]byte("cert"),
+					[]byte("key"),
+				)
+				s.UpsertGateway(
+					GatewayRef{Namespace: "default", Name: "gw"},
+					Gateway{},
+				)
+				s.UpsertGatewayClass(
+					GatewayClassRef("class"),
+					GatewayClass{},
+					GatewayClassStatusManaged,
+				)
+			},
+			mutate: func(s *frontendStore) {
+				s.DeleteCertificate(CertificateRef{Namespace: "default", Name: "cert", Kind: "ConfigMap"})
+				s.DeleteGateway(GatewayRef{Namespace: "default", Name: "gw"})
+				s.DeleteGatewayClass(GatewayClassRef("class"))
+			},
+			want: readonlyFrontendStore{
+				certs: maps.NewReadonlyMap(map[CertificateRef]Certificate{
+					{Namespace: "default", Name: "cert", Kind: "ConfigMap", Group: "core"}: {
+						cert: []byte("cert"),
+						key:  []byte("key"),
+					},
+				}),
+				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{
+					{Namespace: "default", Name: "gw"}: {},
+				}),
+				classes: maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{
+					GatewayClassRef("class"): {
+						Status: GatewayClassStatusManaged,
+					},
+				}),
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFrontendStore()
+			tc.setup(store)
+
+			clone := store.ReadonlyClone()
+			tc.mutate(store)
+
+			if clone.certs.Size() != tc.want.certs.Size() ||
+				clone.classes.Size() != tc.want.classes.Size() ||
+				clone.gateways.Size() != tc.want.gateways.Size() {
+				t.Fatalf("clone = %+v, wanted %+v", clone, tc.want)
+			}
+			tc.want.certs.ForEach(func(cr CertificateRef, c Certificate) {
+				other, exists := clone.certs.Get(cr)
+				if !exists {
+					t.Fatalf("expected key %+v to be present", cr)
+				}
+				if !bytes.Equal(other.cert, c.cert) || !bytes.Equal(other.key, c.key) {
+					t.Errorf("cert = %+v, wanted %+v", other, c)
+				}
+			})
+			tc.want.classes.ForEach(func(ref GatewayClassRef, gwc gatewayClass) {
+				other, exists := clone.classes.Get(ref)
+				if !exists {
+					t.Fatalf("expected key %+v to be present", ref)
+				}
+				if !other.CreatedAt.Equal(gwc.CreatedAt) ||
+					other.Status != gwc.Status ||
+					!sets.Equal(other.Gateways, gwc.Gateways) {
+					t.Errorf("class = %+v, wanted %+v", other, gwc)
+				}
+			})
+			tc.want.gateways.ForEach(func(ref GatewayRef, gw Gateway) {
+				other, exists := clone.gateways.Get(ref)
+				if !exists {
+					t.Fatalf("expected key %+v to be present", ref)
+				}
+				if !other.equal(gw) {
+					t.Errorf("gateway = %+v, wanted %+v", other, gw)
+				}
+			})
 		})
 	}
 }
