@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
+	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/config"
 	"github.com/sktylr/kubequic/internal/sets"
 	corev1 "k8s.io/api/core/v1"
@@ -186,6 +187,68 @@ func (m *frontendManager) DeleteGatewayClass(ref GatewayClassRef) {
 
 func (m *frontendManager) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassStatus {
 	return m.s.GetGatewayClassStatus(ref)
+}
+
+func (m *frontendManager) SnapshotToRequest() client.UpsertGatewayRequest {
+	// We load the version before cloning the TLS pool. In theory, a write may
+	// sneak in between these two actions, however if we take the version after
+	// making the clone, there is a risk of us using a newer version with an
+	// older snapshot. In such cases, we could end up rejecting the newer
+	// snapshot on the dataplane when we push it later on, as the version
+	// number will be equal and it will therefore be refused.
+	version := m.version.Load()
+	clone := m.s.ReadonlyClone()
+
+	gws := make(map[string]client.GatewayTLS, clone.gateways.Size())
+	certsToIndex := make(map[CertificateRef]uint, clone.certs.Size())
+	certs := make([]client.GatewayTLSCertificate, 0, clone.certs.Size())
+	var fallback *client.GatewayTLS
+	clone.classes.ForEach(func(gwcRef GatewayClassRef, gwc gatewayClass) {
+		if gwc.Status != GatewayClassStatusManaged {
+			return
+		}
+
+		gwc.Gateways.ForEach(func(gwRef GatewayRef) {
+			gw, ok := clone.gateways.Get(gwRef)
+			if !ok {
+				// TODO: might need stricter validation here
+				return
+			}
+
+			for lnRef, ln := range gw.Listeners {
+				lnCerts := make([]uint, 0, ln.Certificates.Size())
+				ln.Certificates.ForEach(func(cr CertificateRef) {
+					cert, exists := clone.certs.Get(cr)
+					if !exists {
+						// TODO: could also be marked as invalid I think
+						return
+					}
+					index, ok := certsToIndex[cr]
+					if !ok {
+						index = uint(len(certs))
+						certsToIndex[cr] = index
+						certs = append(certs, client.GatewayTLSCertificate{
+							Cert: cert.cert,
+							Key:  cert.key,
+						})
+					}
+					lnCerts = append(lnCerts, index)
+				})
+				if lnRef.Hostname == Hostname("") {
+					fallback = &client.GatewayTLS{Certificates: lnCerts}
+				} else {
+					gws[string(lnRef.Hostname)] = client.GatewayTLS{Certificates: lnCerts}
+				}
+			}
+		})
+	})
+
+	return client.UpsertGatewayRequest{
+		Version:      version,
+		Certificates: certs,
+		Gateways:     gws,
+		Fallback:     fallback,
+	}
 }
 
 // onChange increments the manager's version and then invokes the

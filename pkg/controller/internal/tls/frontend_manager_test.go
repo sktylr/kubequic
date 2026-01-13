@@ -3,10 +3,12 @@ package tls
 import (
 	"bytes"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/go-logr/logr"
+	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/internal/testdata"
 	corev1 "k8s.io/api/core/v1"
@@ -941,4 +943,246 @@ func TestFrontendManagerGetGatewayClassStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFrontendManagerSnapshotToRequest(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(m *frontendManager)
+		want  client.UpsertGatewayRequest
+	}{
+		{
+			name:  "empty store",
+			setup: func(m *frontendManager) {},
+			want:  client.UpsertGatewayRequest{},
+		},
+		{
+			name: "does not include unmanaged classes",
+			setup: func(m *frontendManager) {
+				cr := CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
+				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "bad-controller"})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
+					Class: GatewayClassRef("gwc"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
+					},
+				})
+				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+			},
+			want: client.UpsertGatewayRequest{Version: 2},
+		},
+		{
+			name: "single gateway with all references resolved",
+			setup: func(m *frontendManager) {
+				cr := CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
+				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
+					Class: GatewayClassRef("gwc"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.example.com", Port: 443}:    {Certificates: sets.NewSimpleSetOf(cr)},
+						{Hostname: "test.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
+					},
+				})
+				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+			},
+			want: client.UpsertGatewayRequest{
+				Version: 2,
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+				Gateways: map[string]client.GatewayTLS{
+					"test.example.com": {Certificates: []uint{0}},
+					"*.example.com":    {Certificates: []uint{0}},
+				},
+			},
+		},
+		{
+			name: "single gateway missing references on one listener",
+			setup: func(m *frontendManager) {
+				cr := CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
+				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
+					Class: GatewayClassRef("gwc"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
+						{Hostname: "test.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(
+							CertificateRef{Namespace: "default", Name: "gw-tls-2", Kind: "Secret"},
+						)},
+					},
+				})
+				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+			},
+			want: client.UpsertGatewayRequest{
+				Version: 2,
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+				Gateways: map[string]client.GatewayTLS{
+					"test.example.com": {Certificates: []uint{}},
+					"*.example.com":    {Certificates: []uint{0}},
+				},
+			},
+		},
+		{
+			name: "multiple gateways share same certificate",
+			setup: func(m *frontendManager) {
+				cr := CertificateRef{Namespace: "default", Name: "shared", Kind: "Secret", Group: "core"}
+				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw1"}, Gateway{
+					Class: GatewayClassRef("gwc"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "a.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
+					},
+				})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw2"}, Gateway{
+					Class: GatewayClassRef("gwc"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "b.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
+					},
+				})
+				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
+				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+			},
+			want: client.UpsertGatewayRequest{
+				Version: 3,
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+				Gateways: map[string]client.GatewayTLS{
+					"a.example.com": {Certificates: []uint{0}},
+					"b.example.com": {Certificates: []uint{0}},
+				},
+			},
+		},
+		{
+			name: "listener with no certificates",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
+					Class: GatewayClassRef("gwc"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "nocert.example.com", Port: 443}: {Certificates: sets.NewSimpleSet[CertificateRef]()},
+					},
+				})
+			},
+			want: client.UpsertGatewayRequest{
+				Version: 1,
+				Gateways: map[string]client.GatewayTLS{
+					"nocert.example.com": {Certificates: []uint{}},
+				},
+			},
+		},
+		{
+			name: "fallback listener only",
+			setup: func(m *frontendManager) {
+				cr := CertificateRef{Namespace: "default", Name: "fb", Kind: "Secret", Group: "core"}
+
+				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{
+					ControllerName: "github.com/sktylr/kubequic-controller",
+				})
+
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
+					Class: GatewayClassRef("gwc"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: Hostname(""), Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
+					},
+				})
+
+				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+			},
+			want: client.UpsertGatewayRequest{
+				Version: 2,
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+				Fallback: &client.GatewayTLS{Certificates: []uint{0}},
+			},
+		},
+		{
+			name: "multiple managed classes aggregate gateways",
+			setup: func(m *frontendManager) {
+				cr := CertificateRef{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}
+				m.UpsertGatewayClass(GatewayClassRef("gwc1"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
+				m.UpsertGatewayClass(GatewayClassRef("gwc2"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw1"}, Gateway{
+					Class: GatewayClassRef("gwc1"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "a.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
+					},
+				})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw2"}, Gateway{
+					Class: GatewayClassRef("gwc2"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "b.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
+					},
+				})
+				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+			},
+			want: client.UpsertGatewayRequest{
+				Version: 3,
+				Certificates: []client.GatewayTLSCertificate{
+					{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64},
+				},
+				Gateways: map[string]client.GatewayTLS{
+					"a.example.com": {Certificates: []uint{0}},
+					"b.example.com": {Certificates: []uint{0}},
+				},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := NewFrontendManager(fake.NewFakeClient(), logr.Discard(), func() {}).(*frontendManager)
+			mgr.version.Store(0)
+			tc.setup(mgr)
+
+			req := mgr.SnapshotToRequest()
+			if req.Version != tc.want.Version {
+				t.Errorf("version = %d, wanted %d", req.Version, tc.want.Version)
+			}
+			slices.SortFunc(req.Certificates, compareGatewayTLSCertificates)
+			slices.SortFunc(tc.want.Certificates, compareGatewayTLSCertificates)
+			if !slices.EqualFunc(req.Certificates, tc.want.Certificates, func(a, b client.GatewayTLSCertificate) bool {
+				return bytes.Equal(a.Cert, b.Cert) && bytes.Equal(a.Key, b.Key)
+			}) {
+				t.Fatalf(`certificates = %v, wanted %v`, req.Certificates, tc.want.Certificates)
+			}
+			if !maps.EqualFunc(req.Gateways, tc.want.Gateways, func(a, b client.GatewayTLS) bool { return gatewayTLSEqual(&a, &b) }) {
+				t.Fatalf(`gateways = %+v, wanted %+v`, req.Gateways, tc.want.Gateways)
+			}
+			if !gatewayTLSEqual(req.Fallback, tc.want.Fallback) {
+				t.Errorf("fallback = %+v, wanted %+v", req.Fallback, tc.want.Fallback)
+			}
+		})
+	}
+}
+
+func compareGatewayTLSCertificates(a, b client.GatewayTLSCertificate) int {
+	if cmp := bytes.Compare(a.Cert, b.Cert); cmp != 0 {
+		return cmp
+	}
+	return bytes.Compare(a.Key, b.Key)
+}
+
+func gatewayTLSEqual(a, b *client.GatewayTLS) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+
+	slices.Sort(a.Certificates)
+	slices.Sort(b.Certificates)
+	return slices.Equal(a.Certificates, b.Certificates)
 }
