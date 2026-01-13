@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/go-logr/logr"
 	"k8s.io/apimachinery/pkg/types"
@@ -62,8 +63,24 @@ func (r *GatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	gwcRef := tls.GatewayClassRef(string(gw.Spec.GatewayClassName))
 	switch r.manager.GetGatewayClassStatus(gwcRef) {
 	case tls.GatewayClassStatusUnknown:
-		l.Info("Parent is not reconciled, skipping reconciliation")
-		return ctrl.Result{}, nil
+		// During startup, we can encounter a race condition where the Gateway
+		// reconciler is ready before the GatewayClass reconciler. The parent
+		// GatewayClass may not have reconciled at this point and the fan-out
+		// query does not trigger at start up. If the parent class does exist,
+		// we want to wait for the reconciler to catch up.
+		var gwc gwv1.GatewayClass
+		if err := r.c.Get(ctx, types.NamespacedName{Name: string(gw.Spec.GatewayClassName)}, &gwc); err != nil {
+			if client.IgnoreNotFound(err) != nil {
+				l.Error(err, "Parent state is unknown, failed to fetch")
+				return ctrl.Result{}, err
+			}
+			l.Error(err, "Parent does not exist")
+			return ctrl.Result{}, nil
+		}
+		// The parent class exists in the cache, so we need to wait for the
+		// parent to reconcile and retry here.
+		l.Info("Parent state was unknown but exists, retrying")
+		return ctrl.Result{RequeueAfter: time.Second}, nil
 	case tls.GatewayClassStatusUnmanaged:
 		l.Info("Parent is unmanaged, skipping reconciliation")
 		return ctrl.Result{}, nil

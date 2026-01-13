@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -34,65 +35,92 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 	}
 	tests := []struct {
 		name          string
-		gw            *gwv1.Gateway
+		client        func(b *fake.ClientBuilder) client.Client
 		status        tls.GatewayClassStatus
+		wantResult    ctrl.Result
 		wantUpserts   []testutil.UpsertGatewayArgs
 		wantDeletions []tls.GatewayRef
 	}{
 		{
 			name:          "deletes on not found",
+			client:        func(b *fake.ClientBuilder) client.Client { return b.Build() },
 			wantDeletions: []tls.GatewayRef{ref},
 		},
 		{
 			name: "exits if parent class is unmanaged",
-			gw: &gwv1.Gateway{
-				ObjectMeta: om,
-				Spec: gwv1.GatewaySpec{
-					GatewayClassName: "gwc",
-				},
+			client: func(b *fake.ClientBuilder) client.Client {
+				return b.WithObjects(&gwv1.Gateway{
+					ObjectMeta: om,
+					Spec: gwv1.GatewaySpec{
+						GatewayClassName: "gwc",
+					},
+				}).Build()
 			},
 			status: tls.GatewayClassStatusUnmanaged,
 		},
 		{
 			name: "exits if parent class is unknown",
-			gw: &gwv1.Gateway{
-				ObjectMeta: om,
-				Spec: gwv1.GatewaySpec{
-					GatewayClassName: "gwc",
-				},
+			client: func(b *fake.ClientBuilder) client.Client {
+				return b.WithObjects(&gwv1.Gateway{
+					ObjectMeta: om,
+					Spec: gwv1.GatewaySpec{
+						GatewayClassName: "gwc",
+					},
+				}).Build()
 			},
 			status: tls.GatewayClassStatusUnknown,
 		},
 		{
+			name: "retries if parent class is unreconciled but exists",
+			client: func(b *fake.ClientBuilder) client.Client {
+				gw := gwv1.Gateway{
+					ObjectMeta: om,
+					Spec: gwv1.GatewaySpec{
+						GatewayClassName: "gwc",
+					},
+				}
+				gwc := gwv1.GatewayClass{
+					ObjectMeta: metav1.ObjectMeta{
+						Name: "gwc",
+					},
+				}
+				return b.WithObjects(&gw, &gwc).Build()
+			},
+			status:     tls.GatewayClassStatusUnknown,
+			wantResult: ctrl.Result{RequeueAfter: time.Second},
+		},
+		{
 			name: "upserts gateway if managed",
-			gw: &gwv1.Gateway{
-				ObjectMeta: om,
-				Spec: gwv1.GatewaySpec{
-					GatewayClassName: "gwc",
-					Listeners: []gwv1.Listener{
-						{
-							Protocol: gwv1.HTTPSProtocolType,
-							Hostname: &hn,
-							Port:     443,
-							TLS: &gwv1.ListenerTLSConfig{
-								Mode: &terminate,
-								CertificateRefs: []gwv1.SecretObjectReference{
-									{
-										Namespace: &dfns,
-										Name:      "tls-secret-1",
-										Kind:      &cmKind,
-										Group:     &coreGroup,
-									},
-									{
-										Name:  "tls-secret-2",
-										Kind:  &secretKind,
-										Group: &coreGroup,
+			client: func(b *fake.ClientBuilder) client.Client {
+				return b.WithObjects(&gwv1.Gateway{
+					ObjectMeta: om,
+					Spec: gwv1.GatewaySpec{
+						GatewayClassName: "gwc",
+						Listeners: []gwv1.Listener{
+							{
+								Protocol: gwv1.HTTPSProtocolType,
+								Hostname: &hn,
+								Port:     443,
+								TLS: &gwv1.ListenerTLSConfig{
+									Mode: &terminate,
+									CertificateRefs: []gwv1.SecretObjectReference{
+										{
+											Namespace: &dfns,
+											Name:      "tls-secret-1",
+											Kind:      &cmKind,
+											Group:     &coreGroup,
+										},
+										{
+											Name:  "tls-secret-2",
+											Kind:  &secretKind,
+											Group: &coreGroup,
+										},
 									},
 								},
 							},
 						},
 					},
-				},
+				}).Build()
 			},
 			status: tls.GatewayClassStatusManaged,
 			wantUpserts: []testutil.UpsertGatewayArgs{
@@ -125,76 +153,78 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 		},
 		{
 			name: "only accepts HTTPS listeners with TLS termination",
-			gw: &gwv1.Gateway{
-				ObjectMeta: om,
-				Spec: gwv1.GatewaySpec{
-					GatewayClassName: "gwc",
-					Listeners: []gwv1.Listener{
-						{
-							Protocol: gwv1.HTTPSProtocolType,
-							Hostname: &hn,
-							Port:     443,
-							TLS: &gwv1.ListenerTLSConfig{
-								Mode: &terminate,
-								CertificateRefs: []gwv1.SecretObjectReference{
-									{
-										Namespace: &dfns,
-										Name:      "tls-secret-1",
-										Kind:      &cmKind,
-										Group:     &coreGroup,
-									},
-									{
-										Name:  "tls-secret-2",
-										Kind:  &secretKind,
-										Group: &coreGroup,
-									},
-								},
-							},
-						},
-						{
-							Protocol: gwv1.HTTPProtocolType,
-							Hostname: &hn,
-							Port:     80,
-							TLS: &gwv1.ListenerTLSConfig{
-								Mode: &terminate,
-								CertificateRefs: []gwv1.SecretObjectReference{
-									{
-										Namespace: &dfns,
-										Name:      "tls-secret-3",
-										Kind:      &cmKind,
-										Group:     &coreGroup,
-									},
-									{
-										Name:  "tls-secret-4",
-										Kind:  &secretKind,
-										Group: &coreGroup,
+			client: func(b *fake.ClientBuilder) client.Client {
+				return b.WithObjects(&gwv1.Gateway{
+					ObjectMeta: om,
+					Spec: gwv1.GatewaySpec{
+						GatewayClassName: "gwc",
+						Listeners: []gwv1.Listener{
+							{
+								Protocol: gwv1.HTTPSProtocolType,
+								Hostname: &hn,
+								Port:     443,
+								TLS: &gwv1.ListenerTLSConfig{
+									Mode: &terminate,
+									CertificateRefs: []gwv1.SecretObjectReference{
+										{
+											Namespace: &dfns,
+											Name:      "tls-secret-1",
+											Kind:      &cmKind,
+											Group:     &coreGroup,
+										},
+										{
+											Name:  "tls-secret-2",
+											Kind:  &secretKind,
+											Group: &coreGroup,
+										},
 									},
 								},
 							},
-						},
-						{
-							Protocol: gwv1.HTTPSProtocolType,
-							Hostname: &hn,
-							Port:     8443,
-							TLS: &gwv1.ListenerTLSConfig{
-								Mode: &passthrough,
-								CertificateRefs: []gwv1.SecretObjectReference{
-									{
-										Namespace: &dfns,
-										Name:      "tls-secret-5",
-										Kind:      &cmKind,
-										Group:     &coreGroup,
+							{
+								Protocol: gwv1.HTTPProtocolType,
+								Hostname: &hn,
+								Port:     80,
+								TLS: &gwv1.ListenerTLSConfig{
+									Mode: &terminate,
+									CertificateRefs: []gwv1.SecretObjectReference{
+										{
+											Namespace: &dfns,
+											Name:      "tls-secret-3",
+											Kind:      &cmKind,
+											Group:     &coreGroup,
+										},
+										{
+											Name:  "tls-secret-4",
+											Kind:  &secretKind,
+											Group: &coreGroup,
+										},
 									},
-									{
-										Name:  "tls-secret-6",
-										Kind:  &secretKind,
-										Group: &coreGroup,
+								},
+							},
+							{
+								Protocol: gwv1.HTTPSProtocolType,
+								Hostname: &hn,
+								Port:     8443,
+								TLS: &gwv1.ListenerTLSConfig{
+									Mode: &passthrough,
+									CertificateRefs: []gwv1.SecretObjectReference{
+										{
+											Namespace: &dfns,
+											Name:      "tls-secret-5",
+											Kind:      &cmKind,
+											Group:     &coreGroup,
+										},
+										{
+											Name:  "tls-secret-6",
+											Kind:  &secretKind,
+											Group: &coreGroup,
+										},
 									},
 								},
 							},
 						},
 					},
-				},
+				}).Build()
 			},
 			status: tls.GatewayClassStatusManaged,
 			wantUpserts: []testutil.UpsertGatewayArgs{
@@ -233,19 +263,19 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 			if err := gwv1.Install(scheme); err != nil {
 				t.Fatalf("Failed to install gwv1 to scheme: %+v", err)
 			}
-			builder := fake.NewClientBuilder().WithScheme(scheme)
-			if tc.gw != nil {
-				builder.WithObjects(tc.gw)
-			}
 			frontendTLS := testutil.NewFakeFrontendTLSManager().(*testutil.FakeFrontendTLSManager)
 			frontendTLS.GetGatewayClassStatusResponses = []tls.GatewayClassStatus{tc.status}
-			r := NewGatewayReconciler(builder.Build(), logr.Discard(), frontendTLS)
+			cl := tc.client(fake.NewClientBuilder().WithScheme(scheme))
+			r := NewGatewayReconciler(cl, logr.Discard(), frontendTLS)
 
 			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: ref.Name, Namespace: ref.Namespace}}
-			_, err := r.Reconcile(t.Context(), req)
+			res, err := r.Reconcile(t.Context(), req)
 
 			if err != nil {
 				t.Fatalf("err = %+v, wanted nil", err)
+			}
+			if res != tc.wantResult {
+				t.Errorf("res = %+v, wanted %+v", res, tc.wantResult)
 			}
 			if !slices.EqualFunc(frontendTLS.UpsertGatewayArgs, tc.wantUpserts, func(a, b testutil.UpsertGatewayArgs) bool {
 				return a.Ref == b.Ref &&
