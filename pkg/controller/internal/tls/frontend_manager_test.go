@@ -689,15 +689,17 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 	ref := GatewayClassRef("gwc")
 	now := time.Now()
 	tests := []struct {
-		name  string
-		setup func(m *frontendManager)
-		gwc   GatewayClass
-		want  gatewayClass
+		name         string
+		setup        func(m *frontendManager)
+		gwc          GatewayClass
+		wantCallback bool
+		want         gatewayClass
 	}{
 		{
-			name:  "empty store with non matching controller name",
-			setup: func(m *frontendManager) {},
-			gwc:   GatewayClass{CreatedAt: now},
+			name:         "empty store with non matching controller name",
+			setup:        func(m *frontendManager) {},
+			gwc:          GatewayClass{CreatedAt: now},
+			wantCallback: true,
 			want: gatewayClass{
 				CreatedAt: now,
 				Status:    GatewayClassStatusUnmanaged,
@@ -710,6 +712,7 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 				CreatedAt:      now,
 				ControllerName: "github.com/sktylr/kubequic-controller",
 			},
+			wantCallback: true,
 			want: gatewayClass{
 				CreatedAt: now,
 				Status:    GatewayClassStatusManaged,
@@ -720,25 +723,42 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 			setup: func(m *frontendManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: now})
 			},
-			gwc: GatewayClass{CreatedAt: now},
+			wantCallback: false,
+			gwc:          GatewayClass{CreatedAt: now},
 			want: gatewayClass{
 				CreatedAt: now,
 				Status:    GatewayClassStatusUnmanaged,
 			},
 		},
 		{
-			name: "class already exists, CreatedAt changed",
+			name: "unmanaged class already exists, CreatedAt changed",
 			setup: func(m *frontendManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: now.Add(-time.Hour)})
 			},
-			gwc: GatewayClass{CreatedAt: now},
+			wantCallback: true,
+			gwc:          GatewayClass{CreatedAt: now},
 			want: gatewayClass{
 				CreatedAt: now,
 				Status:    GatewayClassStatusUnmanaged,
 			},
 		},
 		{
-			name: "class already exists, controller name changed",
+			name: "managed class already exists, CreatedAt changed",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{
+					CreatedAt:      now.Add(-time.Hour),
+					ControllerName: "github.com/sktylr/kubequic-controller",
+				})
+			},
+			wantCallback: true,
+			gwc:          GatewayClass{CreatedAt: now, ControllerName: "github.com/sktylr/kubequic-controller"},
+			want: gatewayClass{
+				CreatedAt: now,
+				Status:    GatewayClassStatusManaged,
+			},
+		},
+		{
+			name: "unmanaged class already exists, controller name changed to managed",
 			setup: func(m *frontendManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{
 					CreatedAt:      now,
@@ -749,23 +769,51 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 				CreatedAt:      now,
 				ControllerName: "github.com/sktylr/kubequic-controller",
 			},
+			wantCallback: true,
 			want: gatewayClass{
 				CreatedAt: now,
 				Status:    GatewayClassStatusManaged,
+			},
+		},
+		{
+			name: "managed class already exists, controller name changed to unmanaged",
+			setup: func(m *frontendManager) {
+				m.UpsertGatewayClass(ref, GatewayClass{
+					CreatedAt:      now,
+					ControllerName: "github.com/sktylr/kubequic-controller",
+				})
+			},
+			gwc: GatewayClass{
+				CreatedAt:      now,
+				ControllerName: "some other controller",
+			},
+			wantCallback: true,
+			want: gatewayClass{
+				CreatedAt: now,
+				Status:    GatewayClassStatusUnmanaged,
 			},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mgr := &frontendManager{s: newFrontendStore()}
+			adapter := &MockAdapter{}
+			mgr := &frontendManager{s: newFrontendStore(), onChangeFn: adapter.OnChange}
 			tc.setup(mgr)
 			mgr.version.Store(0)
+			adapter.Calls = 0
 
 			mgr.UpsertGatewayClass(ref, tc.gwc)
 
-			if v := mgr.version.Load(); v != 0 {
-				t.Fatalf("version = %d, should not have been incremented", v)
+			called := adapter.Calls == 1
+			if called != tc.wantCallback {
+				t.Fatalf("UpsertGatewayClass(...) callback invoked = %t, wanted %t", called, tc.wantCallback)
+			}
+			version := mgr.version.Load()
+			if tc.wantCallback && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantCallback && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
 			}
 			mgr.s.mu.RLock()
 			gwc, ok := mgr.s.classes[ref]
@@ -969,7 +1017,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 				})
 				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
 			},
-			want: client.UpsertGatewayRequest{Version: 2},
+			want: client.UpsertGatewayRequest{Version: 3},
 		},
 		{
 			name: "single gateway with all references resolved",
@@ -986,7 +1034,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
 			},
 			want: client.UpsertGatewayRequest{
-				Version: 2,
+				Version: 3,
 				Certificates: []client.GatewayTLSCertificate{
 					{
 						Cert: testdata.LeafCertificateBase64,
@@ -1016,7 +1064,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
 			},
 			want: client.UpsertGatewayRequest{
-				Version: 2,
+				Version: 3,
 				Certificates: []client.GatewayTLSCertificate{
 					{
 						Cert: testdata.LeafCertificateBase64,
@@ -1047,11 +1095,10 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "b.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
 			},
 			want: client.UpsertGatewayRequest{
-				Version: 3,
+				Version: 4,
 				Certificates: []client.GatewayTLSCertificate{
 					{
 						Cert: testdata.LeafCertificateBase64,
@@ -1076,7 +1123,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 				})
 			},
 			want: client.UpsertGatewayRequest{
-				Version: 1,
+				Version: 2,
 				Gateways: map[string]client.GatewayTLS{
 					"nocert.example.com": {Certificates: []uint{}},
 				},
@@ -1086,22 +1133,19 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 			name: "fallback listener only",
 			setup: func(m *frontendManager) {
 				cr := CertificateRef{Namespace: "default", Name: "fb", Kind: "Secret", Group: "core"}
-
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{
 					ControllerName: "github.com/sktylr/kubequic-controller",
 				})
-
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
 					Class: GatewayClassRef("gwc"),
 					Listeners: map[ListenerRef]Listener{
 						{Hostname: Hostname(""), Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-
 				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
 			},
 			want: client.UpsertGatewayRequest{
-				Version: 2,
+				Version: 3,
 				Certificates: []client.GatewayTLSCertificate{
 					{
 						Cert: testdata.LeafCertificateBase64,
@@ -1132,7 +1176,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
 			},
 			want: client.UpsertGatewayRequest{
-				Version: 3,
+				Version: 5,
 				Certificates: []client.GatewayTLSCertificate{
 					{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64},
 				},

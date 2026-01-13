@@ -45,9 +45,8 @@ type FrontendManager interface {
 	// by the manager
 	IsWatchedGateway(ref GatewayRef) bool
 	// UpsertGatewayClass atomically inserts or updates the gateway class under
-	// the given ref. No callback is invoked regardless of the result of the
-	// upsertion as the gateway class does not currently contain information
-	// relevant to the data plane.
+	// the given ref. The [OnFrontendChangeFunc] callback is invoked if the
+	// change made is meaningful (i.e. of interest to the data plane).
 	UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass)
 	// DeleteGatewayClass atomically deletes the referenced gateway class.
 	// Where the deletion does take place, the [OnFrontendChangeFunc] callback
@@ -177,7 +176,9 @@ func (m *frontendManager) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayCla
 	if gwc.ControllerName == config.ControllerName {
 		status = GatewayClassStatusManaged
 	}
-	m.s.UpsertGatewayClass(ref, gwc, status)
+	if m.s.UpsertGatewayClass(ref, gwc, status) {
+		m.onChange()
+	}
 }
 
 func (m *frontendManager) DeleteGatewayClass(ref GatewayClassRef) {
