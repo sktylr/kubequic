@@ -2,10 +2,11 @@ package tls
 
 import (
 	"bytes"
-	"maps"
+	stdmaps "maps"
 	"sync"
 	"time"
 
+	"github.com/sktylr/kubequic/internal/maps"
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
@@ -28,6 +29,14 @@ type frontendStore struct {
 	certs    map[CertificateRef]Certificate
 	gateways map[GatewayRef]Gateway
 	classes  map[GatewayClassRef]gatewayClass
+}
+
+// readonlyFrontendStore is a structural clone of [frontendStore] whose
+// components are immutable.
+type readonlyFrontendStore struct {
+	certs    *maps.ReadonlyMap[CertificateRef, Certificate]
+	gateways *maps.ReadonlyMap[GatewayRef, Gateway]
+	classes  *maps.ReadonlyMap[GatewayClassRef, gatewayClass]
 }
 
 // Hostname defines a virtual hostname that the Gateway accepts traffic on. It
@@ -277,6 +286,44 @@ func (s *frontendStore) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassS
 	return gwc.Status
 }
 
+// ReadonlyClone takes a snapshot of the current store and clones it into a
+// [readonlyFrontendStore].
+func (s *frontendStore) ReadonlyClone() readonlyFrontendStore {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return readonlyFrontendStore{
+		certs: maps.NewReadonlyMap(s.certs),
+		gateways: maps.NewReadonlyMapFunc(s.gateways, func(m map[GatewayRef]Gateway) map[GatewayRef]Gateway {
+			out := make(map[GatewayRef]Gateway, len(m))
+			for ref, gw := range m {
+				lns := make(map[ListenerRef]Listener)
+				for lnRef, ln := range gw.Listeners {
+					lns[lnRef] = Listener{
+						Certificates: sets.CloneToSimple(ln.Certificates),
+					}
+				}
+				out[ref] = Gateway{
+					CreatedAt: gw.CreatedAt,
+					Class:     gw.Class,
+					Listeners: lns,
+				}
+			}
+			return out
+		}),
+		classes: maps.NewReadonlyMapFunc(s.classes, func(m map[GatewayClassRef]gatewayClass) map[GatewayClassRef]gatewayClass {
+			out := make(map[GatewayClassRef]gatewayClass, len(m))
+			for ref, gwc := range m {
+				out[ref] = gatewayClass{
+					CreatedAt: gwc.CreatedAt,
+					Status:    gwc.Status,
+					Gateways:  sets.CloneToSimple(gwc.Gateways),
+				}
+			}
+			return out
+		}),
+	}
+}
+
 // deleteGatewayFromClass removes a gateway from its owning class, deleting the
 // class if it no longer has any gateways. The calling function MUST have a
 // write lock on the store.
@@ -295,7 +342,7 @@ func (s *frontendStore) deleteGatewayFromClass(class GatewayClassRef, gw Gateway
 // equivalent.
 func (g Gateway) equal(other Gateway) bool {
 	return g.CreatedAt.Equal(other.CreatedAt) &&
-		maps.EqualFunc(g.Listeners, other.Listeners, func(a, b Listener) bool {
+		stdmaps.EqualFunc(g.Listeners, other.Listeners, func(a, b Listener) bool {
 			return sets.Equal(a.Certificates, b.Certificates)
 		})
 }
