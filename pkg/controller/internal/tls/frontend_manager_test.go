@@ -8,14 +8,15 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	"github.com/sktylr/kubequic/internal/client"
-	"github.com/sktylr/kubequic/internal/sets"
-	"github.com/sktylr/kubequic/internal/testdata"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/sktylr/kubequic/internal/client"
+	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/internal/testdata"
 )
 
 func TestFrontendManagerUpsertCertificate(t *testing.T) {

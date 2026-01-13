@@ -8,12 +8,13 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	"github.com/sktylr/kubequic/internal/client"
-	"github.com/sktylr/kubequic/internal/config"
-	"github.com/sktylr/kubequic/internal/sets"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/sktylr/kubequic/internal/client"
+	"github.com/sktylr/kubequic/internal/config"
+	"github.com/sktylr/kubequic/internal/sets"
 )
 
 var (

@@ -6,14 +6,15 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
-	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
+
+	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 func TestGatewayClassReconcilerReconcile(t *testing.T) {
