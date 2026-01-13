@@ -1022,9 +1022,10 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						Cert: testdata.LeafCertificateBase64,
 						Key:  testdata.LeafPrivateKeyBase64,
 					},
+					{},
 				},
 				Gateways: map[string]client.GatewayTLS{
-					"test.example.com": {Certificates: []uint{}},
+					"test.example.com": {Certificates: []uint{1}},
 					"*.example.com":    {Certificates: []uint{0}},
 				},
 			},

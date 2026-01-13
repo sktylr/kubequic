@@ -172,6 +172,16 @@ func (s *frontendStore) DeleteCertificate(ref CertificateRef) (Certificate, bool
 // If the object was inserted or was different to the previously stored object,
 // this function returns true.
 func (s *frontendStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
+	for lnRef, ln := range gw.Listeners {
+		certs := sets.NewSimpleSet[CertificateRef]()
+		ln.Certificates.ForEach(func(cr CertificateRef) {
+			cr.normalise()
+			certs.Add(cr)
+		})
+		ln.Certificates = certs
+		gw.Listeners[lnRef] = ln
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
