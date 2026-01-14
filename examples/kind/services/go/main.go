@@ -44,6 +44,7 @@ func main() {
 			},
 		},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			log.Printf("%s HTTP/%d %s", r.Method, r.ProtoMajor, r.URL.Path)
 			w.Write([]byte("Hello, QUIC World!\n"))
 		}),
 	}
@@ -62,7 +63,17 @@ func loadCertificate() error {
 	}
 
 	currentCert.Store(&cert)
-	log.Printf("TLS certificate loaded (cert=%s key=%s, took=%s)", certFile, keyFile, time.Since(start))
+	if cert.Leaf != nil {
+		log.Printf(
+			"TLS cert loaded: CN=%q NotBefore=%s NotAfter=%s (took=%s)",
+			cert.Leaf.Subject.CommonName,
+			cert.Leaf.NotBefore.Format(time.RFC3339),
+			cert.Leaf.NotAfter.Format(time.RFC3339),
+			time.Since(start),
+		)
+	} else {
+		log.Printf("TLS cert loaded (took=%s)", time.Since(start))
+	}
 
 	return nil
 }
