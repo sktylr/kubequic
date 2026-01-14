@@ -178,6 +178,20 @@ func TestReverseTrieLookup(t *testing.T) {
 				search: "hello.com",
 				want:   20,
 			},
+			{
+				name: "wildcard and exact matches",
+				in: map[string]int{
+					"*.com":                20,
+					"*.example.com":        21,
+					"*.test.example.com":   22,
+					"foo.test.example.com": 23,
+					"*.net":                10,
+					"foo.test":             11,
+					"test.example.com":     12,
+				},
+				search: "foo.test.example.com",
+				want:   23,
+			},
 		}
 
 		for _, tc := range tests {

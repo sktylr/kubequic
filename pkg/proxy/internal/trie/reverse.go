@@ -49,14 +49,14 @@ func (t *reverseTrie[V]) Find(s string) (*V, bool) {
 		for _, curr := range eligible {
 			for _, child := range curr.children {
 				if child.m.Matches(seg) {
-					if child.v == nil {
-						eligibleChildren = append(eligibleChildren, child)
+					isTerminal := child.v != nil
+					if i == 0 && !child.wildcard && isTerminal {
+						return child.v, true
+					}
+					if child.wildcard && isTerminal {
+						terminal = append(terminal, child)
 					} else {
-						if i == 0 && !child.wildcard {
-							return child.v, true
-						} else if child.wildcard {
-							terminal = append(terminal, child)
-						}
+						eligibleChildren = append(eligibleChildren, child)
 					}
 				}
 			}
