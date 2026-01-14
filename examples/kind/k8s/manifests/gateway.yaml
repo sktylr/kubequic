@@ -14,3 +14,9 @@ spec:
       allowedRoutes:
         namespaces:
           from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: gw-tls
+            kind: Secret
+            namespace: default
