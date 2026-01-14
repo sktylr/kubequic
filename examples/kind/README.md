@@ -32,3 +32,27 @@ $ make backend-deploy
 ##
 $ make backend-port-forward
 ```
+
+### TLS
+
+TLS manifests in two places in this example:
+- At the gateway edge
+- Gateway<>service communication
+
+The certificates are found in [`certs`](./certs/), where we have a Certificate Authority cert alongside one (certificate, key) pair each for the gateway and backend service.
+The gateway certificate ([`certs/gw.crt`](./certs/gw.crt)) is presented to the client when it contacts the kubequic gateway, while the backend certificate ([`certs/backend-service.crt`](./certs/backend-service.crt)) is presented to the kubequic gateway when it attempts to establish a connection with the backend service once it has routed the request.
+Both certificates are signed by the CA, though in practice they would likely be signed by separate CA's (a public one for the gateway cert and a private one for the internal-only backend service).
+Below is an example of how the kubequic gateway can be contacted with proper certificate verification in the TLS handshake.
+
+```shell
+# Make sure the latest artifacts are on the cluster
+$ make ca
+$ make backend-tls
+$ make kubequic-deploy
+
+# Configure port forwarding to the kubequic gateway
+$ make kubequic-port-forward
+
+# Contact the gateway, verifying its certificate using the CA
+$ curl --http3-only https://localhost:8443/hello --cacert certs/ca.crt
+```
