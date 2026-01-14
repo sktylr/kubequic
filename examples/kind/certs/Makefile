@@ -1,4 +1,4 @@
-.PHONY: ca backend-service refresh clean
+.PHONY: ca backend-service gw refresh clean
 
 ca:
 	openssl req -x509 -nodes -days 365 \
@@ -22,7 +22,22 @@ backend-service:
 		-sha256 \
 		-copy_extensions copy
 
-refresh: ca backend-service clean
+gw:
+	openssl req -new -nodes \
+		-newkey rsa:2048 \
+		-keyout gw.key \
+		-subj "/CN=localhost,/O=kubequic" \
+		-addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+	| openssl x509 -req \
+		-CA ca.crt \
+		-CAkey ca.key \
+		-CAcreateserial \
+		-out gw.crt \
+		-days 365 \
+		-sha256 \
+		-copy_extensions copy
+
+refresh: ca backend-service gw clean
 
 clean:
 	rm -rf *.csr *.srl
