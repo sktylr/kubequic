@@ -1,4 +1,4 @@
-.PHONY: cluster-up cluster-down apply-crd ca
+.PHONY: cluster-up cluster-down apply-crd ca tls rotate-tls
 
 KIND_CLUSTER := kubequic-kind
 
@@ -16,6 +16,12 @@ ca:
 		--from-file=certs/ca.crt \
 		-n default \
 		--dry-run=client -o yaml | kubectl apply -f -
+
+tls: backend-tls ca kubequic-tls
+
+rotate-tls:
+	$(MAKE) -C certs refresh
+	$(MAKE) tls
 
 ### kubequic specific targets
 
