@@ -19,7 +19,7 @@ ca:
 
 ### kubequic specific targets
 
-.PHONY: kubequic-build kubequic-load kubequic-deploy kubequic-undeploy kubequic-restart kubequic-port-forward
+.PHONY: kubequic-build kubequic-load kubequic-deploy kubequic-undeploy kubequic-restart kubequic-port-forward kubequic-tls
 
 kubequic-build:
 	$(MAKE) -C ../../ image-build
@@ -27,7 +27,7 @@ kubequic-build:
 kubequic-load: kubequic-build
 	kind load docker-image kubequic:latest --name $(KIND_CLUSTER)
 
-kubequic-deploy: kubequic-load
+kubequic-deploy: kubequic-load kubequic-tls
 	kubectl apply -f ../../k8s/namespace.yaml
 	kubectl apply -f ../../k8s/service-account.yaml
 	kubectl apply -f ../../k8s/cluster-role.yaml
@@ -46,12 +46,19 @@ kubequic-undeploy:
 	kubectl delete -f ../../k8s/service.yaml --ignore-not-found
 	kubectl delete -f k8s/manifests/gatewayclass.yaml --ignore-not-found
 	kubectl delete -f k8s/manifests/gateway.yaml --ignore-not-found
+	kubectl delete secret gw-tls --ignore-not-found
 
 kubequic-restart:
 	kubectl rollout restart deployment/kubequic -n kubequic
 
 kubequic-port-forward:
 	kubectl relay -n kubequic service/kubequic 8443:8443@udp
+
+kubequic-tls:
+	kubectl create secret tls gw-tls \
+		--cert=certs/gw.crt \
+		--key=certs/gw.key \
+		-n default --dry-run=client -o yaml | kubectl apply -f -
 
 ### END kubequic specific targets
 
