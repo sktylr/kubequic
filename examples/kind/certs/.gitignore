@@ -1,3 +1,4 @@
 ### Certain key files are useful for the services
 !backend-service.key
 !ca.key
+!gw.key
