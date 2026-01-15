@@ -12,6 +12,9 @@ type ReverseTrie[V any] interface {
 	// returns a tuple containing the value and a boolean indicating whether
 	// the element was found successfully.
 	Find(string) (*V, bool)
+	// FindAll finds all eligible values that match the given string. There is
+	// no guarantee provided about the order of elements returned.
+	FindAll(string) []*V
 }
 
 // NewReverseTrieBuilder instantiates a new [ReverseTrieBuilder] that can be

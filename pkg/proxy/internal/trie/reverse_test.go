@@ -1,6 +1,9 @@
 package trie
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestReverseTrieLookup(t *testing.T) {
 	t.Run("not found", func(t *testing.T) {
@@ -213,6 +216,101 @@ func TestReverseTrieLookup(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestReverseTrieFindAll(t *testing.T) {
+	tests := []struct {
+		name   string
+		in     map[string]int
+		search string
+		want   []int
+	}{
+		{
+			name:   "empty trie",
+			in:     map[string]int{},
+			search: "foo",
+			want:   []int{},
+		},
+		{
+			name: "populated trie, no matches",
+			in: map[string]int{
+				"*.example.com": 10,
+				"*.net":         20,
+			},
+			search: "hello.com",
+			want:   []int{},
+		},
+		{
+			name: "singular wildcard match",
+			in: map[string]int{
+				"*.example.com": 20,
+				"*.net":         10,
+			},
+			search: "test.example.com",
+			want:   []int{20},
+		},
+		{
+			name: "singular exact match",
+			in: map[string]int{
+				"example.com": 20,
+				"com":         10,
+				"*.net":       11,
+			},
+			search: "example.com",
+			want:   []int{20},
+		},
+		{
+			name: "multiple wildcard matches",
+			in: map[string]int{
+				"*.com":                  20,
+				"*.example.com":          21,
+				"*.test.example.com":     22,
+				"*.foo.test.example.com": 11,
+				"*.net":                  10,
+			},
+			search: "foo.test.example.com",
+			want:   []int{20, 21, 22},
+		},
+		{
+			name: "wildcard and exact matches",
+			in: map[string]int{
+				"*.com":                20,
+				"*.example.com":        21,
+				"*.test.example.com":   22,
+				"foo.test.example.com": 23,
+				"*.net":                10,
+				"foo.test":             11,
+				"test.example.com":     12,
+			},
+			search: "foo.test.example.com",
+			want:   []int{20, 21, 22, 23},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := NewReverseTrieBuilder[int]()
+			for k, v := range tc.in {
+				b.Add(k, &v)
+			}
+			trie := b.Build()
+
+			got := trie.FindAll(tc.search)
+
+			values := make([]int, 0, len(got))
+			for _, v := range got {
+				if v == nil {
+					t.Fatal("received nil value")
+				}
+				values = append(values, *v)
+			}
+			slices.Sort(values)
+			slices.Sort(tc.want)
+			if !slices.Equal(values, tc.want) {
+				t.Errorf("got = %+v, wanted %+v", values, tc.want)
+			}
+		})
+	}
 }
 
 func TestReverseNodeHasStrictlyGreaterPrecedence(t *testing.T) {
