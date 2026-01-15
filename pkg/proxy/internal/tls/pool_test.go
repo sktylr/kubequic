@@ -3,11 +3,13 @@ package tls
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"testing"
 
 	"github.com/sktylr/kubequic/internal/maps"
 	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/internal/testdata"
 )
 
 func TestConfigForHostAndPort(t *testing.T) {
@@ -204,6 +206,67 @@ func TestPoolCompareAndSwap(t *testing.T) {
 				return next
 			},
 			wantErr: context.Canceled,
+		},
+		{
+			name: "higher version but content unchanged content",
+			initial: &versionedHostMap{
+				version: 0,
+				m: maps.NewReadonlyMap(map[string]hostConfig{
+					"foo.bar": {
+						Default: Config{
+							ServerName:      "foo.bar",
+							SubjectAltNames: sets.NewSimpleSetOf("foo.bar", "foo.bar.default"),
+							CAPool: func() *x509.CertPool {
+								p := x509.NewCertPool()
+								p.AppendCertsFromPEM(testdata.CACertificatePEM)
+								return p
+							}(),
+						},
+					},
+					"baz.bar": {
+						Ports: map[string]Config{
+							"443": {
+								ServerName:      "baz.bar",
+								SubjectAltNames: sets.NewSimpleSetOf("baz.bar", "baz.bar.default"),
+								CAPool: func() *x509.CertPool {
+									p := x509.NewCertPool()
+									p.AppendCertsFromPEM(testdata.CACertificatePEM)
+									return p
+								}(),
+							},
+						},
+					},
+				}),
+			},
+			nextVersion: 1,
+			nextHosts: Configs{
+				"foo.bar": {
+					Default: Config{
+						ServerName:      "foo.bar",
+						SubjectAltNames: sets.NewSimpleSetOf("foo.bar", "foo.bar.default"),
+						CAPool: func() *x509.CertPool {
+							p := x509.NewCertPool()
+							p.AppendCertsFromPEM(testdata.CACertificatePEM)
+							return p
+						}(),
+					},
+				},
+				"baz.bar": {
+					Ports: map[uint16]Config{
+						443: {
+							ServerName:      "baz.bar",
+							SubjectAltNames: sets.NewSimpleSetOf("baz.bar", "baz.bar.default"),
+							CAPool: func() *x509.CertPool {
+								p := x509.NewCertPool()
+								p.AppendCertsFromPEM(testdata.CACertificatePEM)
+								return p
+							}(),
+						},
+					},
+				},
+			},
+			wantVersion: 1,
+			wantChanged: sets.NewSimpleSet[string](),
 		},
 	}
 
