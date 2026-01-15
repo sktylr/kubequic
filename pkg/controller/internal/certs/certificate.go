@@ -1,0 +1,34 @@
+package certs
+
+import "bytes"
+
+// CertificateRef contains named metadata about a certificate location in
+// Kubernetes. The certificate itself may be a leaf certificate or CA
+// certificate.
+type CertificateRef struct {
+	Namespace string
+	Name      string
+	Kind      string
+	Group     string
+}
+
+type certificate struct {
+	Cert []byte
+	Key  []byte
+	IsCA bool
+}
+
+// normalise ensures that [CertificateRef.Group] is always non-empty. In
+// Kubernetes, an empty group is synonymous with a "core" group. However for
+// equality checks and hashing for map keys, we need to explicitly normalise
+// this so that two otherwise identical [CertificateRef]s are deemed to be
+// equal if they both have "core" group.
+func (r *CertificateRef) Normalise() {
+	if r.Group == "" {
+		r.Group = "core"
+	}
+}
+
+func (c certificate) Equal(other certificate) bool {
+	return c.IsCA == other.IsCA && bytes.Equal(c.Cert, other.Cert) && bytes.Equal(c.Key, other.Key)
+}
