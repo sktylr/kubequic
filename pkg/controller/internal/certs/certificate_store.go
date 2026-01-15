@@ -30,3 +30,21 @@ func (s *certificateStore) UpsertCertificate(ref CertificateRef, cert certificat
 	s.certs[ref] = cert
 	return true
 }
+
+// DeleteCertificate atomically deletes the certificate under the given ref,
+// returning true if the certificate existed before deletion and false
+// otherwise.
+func (s *certificateStore) DeleteCertificate(ref CertificateRef) bool {
+	ref.Normalise()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, exists := s.certs[ref]
+	if !exists {
+		return false
+	}
+
+	delete(s.certs, ref)
+	return true
+}
