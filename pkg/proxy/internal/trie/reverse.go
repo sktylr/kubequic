@@ -82,6 +82,33 @@ func (t *reverseTrie[V]) Find(s string) (*V, bool) {
 	return found.v, true
 }
 
+func (t *reverseTrie[V]) FindAll(s string) []*V {
+	terminal := make([]*V, 0)
+	eligible := []*reverseTrieNode[V]{t.root}
+	segments := strings.Split(s, ".")
+
+	for i := len(segments) - 1; i >= 0; i-- {
+		seg := segments[i]
+		eligibleChildren := make([]*reverseTrieNode[V], 0)
+		for _, curr := range eligible {
+			for _, child := range curr.children {
+				if child.m.Matches(seg) {
+					if child.v != nil &&
+						((i == 0 && !child.wildcard) ||
+							child.wildcard) {
+						terminal = append(terminal, child.v)
+					} else {
+						eligibleChildren = append(eligibleChildren, child)
+					}
+				}
+			}
+		}
+		eligible = eligibleChildren
+	}
+
+	return terminal
+}
+
 // Insert inserts an element into the trie, returning the previous value under
 // the given key.
 func (t *reverseTrie[V]) Insert(s string, val *V) {
