@@ -58,6 +58,11 @@ func TestReverseTrieLookup(t *testing.T) {
 				search: ".foo.bar",
 			},
 			{
+				name:   "leading dot on wildcard",
+				in:     map[string]int{"*.foo.bar": 1},
+				search: ".foo.bar",
+			},
+			{
 				name:   "trailing dot",
 				in:     map[string]int{"foo.bar": 1},
 				search: "foo.bar.",
