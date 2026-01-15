@@ -159,3 +159,74 @@ func TestCertificateStoreDeleteCertificate(t *testing.T) {
 		})
 	}
 }
+
+func TestCertificateStoreGetCertificate(t *testing.T) {
+	ref := CertificateRef{Namespace: "ns", Name: "tls", Kind: "Secret"}
+	tests := []struct {
+		name      string
+		setup     func(s *certificateStore)
+		want      certificate
+		wantFound bool
+	}{
+		{
+			name:      "empty store",
+			setup:     func(s *certificateStore) {},
+			wantFound: false,
+		},
+		{
+			name: "element does not exist",
+			setup: func(s *certificateStore) {
+				s.UpsertCertificate(CertificateRef{Namespace: "foo", Name: "bar", Kind: "baz"}, certificate{})
+				s.UpsertCertificate(CertificateRef{Namespace: "foo", Name: "qux", Kind: "baz"}, certificate{})
+			},
+			wantFound: false,
+		},
+		{
+			name: "element exists",
+			setup: func(s *certificateStore) {
+				s.UpsertCertificate(ref, certificate{Cert: []byte("cert"), Key: []byte("key"), IsCA: false})
+			},
+			want:      certificate{Cert: []byte("cert"), Key: []byte("key"), IsCA: false},
+			wantFound: true,
+		},
+		{
+			name: "returns latest modification to element",
+			setup: func(s *certificateStore) {
+				s.UpsertCertificate(ref, certificate{Cert: []byte("cert"), Key: []byte("key"), IsCA: false})
+				s.UpsertCertificate(ref, certificate{Cert: []byte("ca-cert"), IsCA: true})
+			},
+			want:      certificate{Cert: []byte("ca-cert"), IsCA: true},
+			wantFound: true,
+		},
+		{
+			name: "normalises ref before lookup",
+			setup: func(s *certificateStore) {
+				normalisedRef := CertificateRef{
+					Namespace: ref.Namespace,
+					Name:      ref.Name,
+					Kind:      ref.Kind,
+					Group:     "core",
+				}
+				s.UpsertCertificate(normalisedRef, certificate{Cert: []byte("cert"), Key: []byte("key"), IsCA: false})
+			},
+			want:      certificate{Cert: []byte("cert"), Key: []byte("key"), IsCA: false},
+			wantFound: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newCertificateStore()
+			tc.setup(s)
+
+			got, found := s.GetCertificate(ref)
+
+			if found != tc.wantFound {
+				t.Errorf("found = %t, wanted %t", found, tc.wantFound)
+			}
+			if !got.Equal(tc.want) {
+				t.Errorf("GetCertificate = %+v, wanted %+v", got, tc.want)
+			}
+		})
+	}
+}

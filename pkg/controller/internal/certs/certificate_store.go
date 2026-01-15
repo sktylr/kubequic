@@ -48,3 +48,16 @@ func (s *certificateStore) DeleteCertificate(ref CertificateRef) bool {
 	delete(s.certs, ref)
 	return true
 }
+
+// GetCertificate looks up the certificate under the given ref, returning it if
+// present. The boolean return value indicates the element's presence in the
+// store.
+func (s *certificateStore) GetCertificate(ref CertificateRef) (certificate, bool) {
+	ref.Normalise()
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	cert, exists := s.certs[ref]
+	return cert, exists
+}
