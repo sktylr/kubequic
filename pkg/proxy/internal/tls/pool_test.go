@@ -268,6 +268,45 @@ func TestPoolCompareAndSwap(t *testing.T) {
 			wantVersion: 1,
 			wantChanged: sets.NewSimpleSet[string](),
 		},
+		{
+			name: "higher version but content unchanged, using system cert pool",
+			initial: &versionedHostMap{
+				version: 0,
+				m: maps.NewReadonlyMap(map[string]hostConfig{
+					"foo.bar": {
+						Default: Config{
+							ServerName:      "foo.bar",
+							SubjectAltNames: sets.NewSimpleSetOf("foo.bar", "foo.bar.default"),
+							CAPool: func() *x509.CertPool {
+								pool, err := x509.SystemCertPool()
+								if err != nil {
+									t.Fatalf("failed to load system cert pool: %+v", err)
+								}
+								return pool
+							}(),
+						},
+					},
+				}),
+			},
+			nextVersion: 1,
+			nextHosts: Configs{
+				"foo.bar": {
+					Default: Config{
+						ServerName:      "foo.bar",
+						SubjectAltNames: sets.NewSimpleSetOf("foo.bar", "foo.bar.default"),
+						CAPool: func() *x509.CertPool {
+							pool, err := x509.SystemCertPool()
+							if err != nil {
+								t.Fatalf("failed to load system cert pool: %+v", err)
+							}
+							return pool
+						}(),
+					},
+				},
+			},
+			wantVersion: 1,
+			wantChanged: sets.NewSimpleSet[string](),
+		},
 	}
 
 	for _, tc := range tests {
