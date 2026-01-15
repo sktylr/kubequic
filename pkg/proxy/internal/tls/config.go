@@ -86,8 +86,9 @@ func (s ConfigSource) String() string {
 // primitive, as it only checks for pointer equality with respect to the CA
 // certificate pools.
 func (c Config) equal(other Config) bool {
-	// TODO: improve to actually check the certificate contents.
-	return c.ServerName == other.ServerName && sets.Equal(c.SubjectAltNames, other.SubjectAltNames) && c.CAPool == other.CAPool
+	return c.ServerName == other.ServerName &&
+		sets.Equal(c.SubjectAltNames, other.SubjectAltNames) &&
+		c.CAPool.Equal(other.CAPool)
 }
 
 // toInternalConfig converts the per-host and per-port configs into ones
