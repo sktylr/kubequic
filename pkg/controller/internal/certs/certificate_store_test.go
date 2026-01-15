@@ -98,3 +98,64 @@ func TestCertificateStoreUpsertCertificate(t *testing.T) {
 		})
 	}
 }
+
+func TestCertificateStoreDeleteCertificate(t *testing.T) {
+	ref := CertificateRef{Namespace: "ns", Name: "tls", Kind: "Secret"}
+	tests := []struct {
+		name  string
+		setup func(s *certificateStore)
+		want  bool
+	}{
+		{
+			name:  "empty store",
+			setup: func(s *certificateStore) {},
+			want:  false,
+		},
+		{
+			name: "element already deleted",
+			setup: func(s *certificateStore) {
+				s.UpsertCertificate(ref, certificate{IsCA: false, Cert: []byte("cert"), Key: []byte("key")})
+				s.DeleteCertificate(ref)
+			},
+			want: false,
+		},
+		{
+			name: "element successfully deleted",
+			setup: func(s *certificateStore) {
+				s.UpsertCertificate(ref, certificate{IsCA: false, Cert: []byte("cert"), Key: []byte("key")})
+			},
+			want: true,
+		},
+		{
+			name: "normalises ref correctly",
+			setup: func(s *certificateStore) {
+				normalisedRef := CertificateRef{
+					Namespace: ref.Namespace,
+					Name:      ref.Name,
+					Kind:      ref.Kind,
+					Group:     "core",
+				}
+				s.UpsertCertificate(normalisedRef, certificate{IsCA: false, Cert: []byte("cert"), Key: []byte("key")})
+			},
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newCertificateStore()
+			tc.setup(s)
+
+			changed := s.DeleteCertificate(ref)
+
+			if changed != tc.want {
+				t.Errorf(`DeleteCertificate(%+v) = %t, wanted %t`, ref, changed, tc.want)
+			}
+			s.mu.RLock()
+			if _, exists := s.certs[ref]; exists {
+				t.Errorf(`Expected [%+v] to be deleted, was still present`, ref)
+			}
+			s.mu.RUnlock()
+		})
+	}
+}
