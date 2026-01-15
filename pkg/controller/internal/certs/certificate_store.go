@@ -1,0 +1,32 @@
+package certs
+
+import "sync"
+
+// certificateStore tracks certificate information, including both leaf and CA
+// certificates.
+type certificateStore struct {
+	mu    sync.RWMutex
+	certs map[CertificateRef]certificate
+}
+
+func newCertificateStore() *certificateStore {
+	return &certificateStore{certs: make(map[CertificateRef]certificate)}
+}
+
+// UpsertCertificate atomically replaces the [certificate] under the given ref
+// with the value provided. It returns a boolean indicating whether the
+// contents were changed.
+func (s *certificateStore) UpsertCertificate(ref CertificateRef, cert certificate) bool {
+	ref.Normalise()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	existing, ok := s.certs[ref]
+	if ok && existing.Equal(cert) {
+		return false
+	}
+
+	s.certs[ref] = cert
+	return true
+}
