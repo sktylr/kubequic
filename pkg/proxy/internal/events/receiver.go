@@ -34,7 +34,7 @@ type tlsReceiver interface {
 }
 
 type gatewayReceiver interface {
-	CompareAndSwapCertificates(context.Context, gateway.GatewayConfig, uint64) error
+	CompareAndSwapListeners(context.Context, gateway.GatewayConfig, uint64) error
 }
 
 func NewEventReceiver(tlsRec tlsReceiver, gwRec gatewayReceiver) *EventReceiver {
@@ -83,7 +83,7 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 
 func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGatewayRequest) error {
 	conf := gateway.GatewayConfig{
-		PerHostCertificates: make(map[string]*stdtls.Certificate, len(req.Gateways)),
+		PerHostListeners: make(map[string]*gateway.Listener, len(req.Gateways)),
 	}
 	for host, gw := range req.Gateways {
 		cert, err := certificateForGateway(gw, req.Certificates)
@@ -93,7 +93,10 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 			}
 			return errors.Join(ErrInvalidCertificate, err)
 		}
-		conf.PerHostCertificates[host] = cert
+		conf.PerHostListeners[host] = &gateway.Listener{
+			Certificate: cert,
+			Hostname:    host,
+		}
 	}
 
 	if req.Fallback != nil {
@@ -104,10 +107,10 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 			}
 			return errors.Join(ErrInvalidCertificate, err)
 		}
-		conf.Fallback = fb
+		conf.Fallback = &gateway.Listener{Certificate: fb}
 	}
 
-	return r.gwRec.CompareAndSwapCertificates(ctx, conf, req.Version)
+	return r.gwRec.CompareAndSwapListeners(ctx, conf, req.Version)
 }
 
 func (r *EventReceiver) backendTLSToConfig(conf client.BackendTLS, certs []client.BackendTLSCertificate) (tls.Config, error) {

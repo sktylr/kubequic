@@ -33,7 +33,7 @@ func (m *mockTLSReceiver) UpsertTLSPool(_ context.Context, hosts tls.Configs, ve
 	return m.err
 }
 
-func (m *mockGWReceiver) CompareAndSwapCertificates(_ context.Context, gw gateway.GatewayConfig, version uint64) error {
+func (m *mockGWReceiver) CompareAndSwapListeners(_ context.Context, gw gateway.GatewayConfig, version uint64) error {
 	m.called = true
 	m.gw = gw
 	m.version = version
@@ -325,15 +325,18 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 				},
 			},
 			validate: func(t *testing.T, conf gateway.GatewayConfig) {
-				cert, ok := conf.PerHostCertificates["example.com"]
+				ln, ok := conf.PerHostListeners["example.com"]
 				if !ok {
-					t.Fatalf(`expected certificate for host "example.com"`)
+					t.Fatalf(`expected listener for host "example.com"`)
 				}
-				if cert == nil {
-					t.Fatal("certificate is nil")
+				if ln == nil {
+					t.Fatal("listener is nil")
+				}
+				if ln.Hostname != "example.com" {
+					t.Errorf(`ln.Hostname = %s, wanted "example.com"`, ln.Hostname)
 				}
 				if conf.Fallback != nil {
-					t.Fatal("did not expect fallback certificate")
+					t.Fatal("did not expect fallback listener")
 				}
 			},
 		},
@@ -361,11 +364,15 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 				},
 			},
 			validate: func(t *testing.T, conf gateway.GatewayConfig) {
-				if conf.Fallback == nil {
-					t.Fatal("expected fallback certificate")
+				if conf.Fallback == nil || conf.Fallback.Hostname != "" {
+					t.Fatal("expected fallback listener")
 				}
-				if _, ok := conf.PerHostCertificates["a.example.com"]; !ok {
-					t.Fatalf(`expected certificate for host "a.example.com"`)
+				ln, ok := conf.PerHostListeners["a.example.com"]
+				if !ok {
+					t.Fatalf(`expected listener for host "a.example.com"`)
+				}
+				if ln.Hostname != "a.example.com" {
+					t.Fatalf(`listener hostname = %s, wanted "a.example.com"`, ln.Hostname)
 				}
 			},
 		},
