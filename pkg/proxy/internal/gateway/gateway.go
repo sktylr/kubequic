@@ -20,24 +20,36 @@ var (
 // in their ClientHello message. We also support a fallback that is used in any
 // situation where a more specific hostname match could not be performed.
 type Gateway struct {
-	certs atomic.Pointer[certificates]
+	listeners atomic.Pointer[listeners]
 }
 
 // GatewayConfig describes the configuration for the [Gateway]. It determines
 // the certificate that will be returned by [Gateway.CertificateForHost].
 type GatewayConfig struct {
-	// PerHostCertificates associates a single certificate with a host. The
+	// PerHostListeners associates a single listener config with a host. The
 	// host can be an exact match, or feature a wildcard prefix.
-	PerHostCertificates map[string]*tls.Certificate
+	PerHostListeners map[string]*Listener
 	// Fallback is used whenever a host cannot be matched from the entries in
-	// [GatewayConfig.PerHostCertificates]. If nil, no certificate is returned
-	// for the host.
-	Fallback *tls.Certificate
+	// [GatewayConfig.PerHostListeners]. If nil, no listener is returned for
+	// the host.
+	Fallback *Listener
 }
 
-type certificates struct {
-	// The certificates that are stored under a hostname pattern.
-	Certs trie.ReverseTrie[tls.Certificate]
+// Listener represents the config relating to a connection established on a
+// specific hostname.
+type Listener struct {
+	// The certificate the gateway should present to the client.
+	Certificate *tls.Certificate
+	// The hostname match the listener matches against. For the purposes of
+	// kubequic, we only consider the hostname when keying listeners since we
+	// only support HTTPS and port information is not available on the
+	// dataplane. Therefore we consider the hostname to be unique per listener.
+	Hostname string
+}
+
+type listeners struct {
+	// The listeners that are stored under a hostname pattern.
+	Certs trie.ReverseTrie[Listener]
 	// Version tracks the current version of the [Gateway] to ensure we can be
 	// idempotent when updating the internal state.
 	Version uint64
@@ -46,30 +58,30 @@ type certificates struct {
 // NewGateway instantiates a new [Gateway] object.
 func NewGateway() *Gateway {
 	gw := &Gateway{}
-	gw.certs.Store(&certificates{Certs: trie.NewReverseTrieBuilder[tls.Certificate]().Build()})
+	gw.listeners.Store(&listeners{Certs: trie.NewReverseTrieBuilder[Listener]().Build()})
 	return gw
 }
 
 // CertificateForHost finds the [tls.Certificate] that matches the host most
 // accurately. Hosts can be matched exactly or by their suffix - exact matches
 // carry higher priority and more specific suffixes also carry more weight.
-func (g *Gateway) CertificateForHost(host string) (*tls.Certificate, error) {
-	conf := g.certs.Load()
-	cert, ok := conf.Certs.Find(host)
+func (g *Gateway) ListenerForHost(host string) (*Listener, error) {
+	lns := g.listeners.Load()
+	ln, ok := lns.Certs.Find(host)
 	if !ok {
 		return nil, fmt.Errorf("%w: hostname=%s", ErrUnrecognisedHost, host)
 	}
-	return cert, nil
+	return ln, nil
 }
 
-// CompareAndSwapCertificates atomically performs a wholesale swap of the of
-// host->certificate association for this [Gateway]. The swap will only occur
-// if the requested version exceeds that which is already stored. Additionally,
-// the operation can be cancelled externally by using [context.CancelFunc].
-func (g *Gateway) CompareAndSwapCertificates(ctx context.Context, conf GatewayConfig, version uint64) error {
-	next := &certificates{Version: version}
-	tb := trie.NewReverseTrieBuilder[tls.Certificate]()
-	for host, cert := range conf.PerHostCertificates {
+// CompareAndSwapListeners atomically performs a wholesale swap of the host->
+// listener association for this [Gateway]. The swap will only occur if the
+// requested version exceeds that which is already stored. Additionally, the
+// operation can be cancelled externally by using [context.CancelFunc].
+func (g *Gateway) CompareAndSwapListeners(ctx context.Context, conf GatewayConfig, version uint64) error {
+	next := &listeners{Version: version}
+	tb := trie.NewReverseTrieBuilder[Listener]()
+	for host, cert := range conf.PerHostListeners {
 		tb.Add(host, cert)
 	}
 	if conf.Fallback != nil {
@@ -82,12 +94,12 @@ func (g *Gateway) CompareAndSwapCertificates(ctx context.Context, conf GatewayCo
 			return err
 		}
 
-		old := g.certs.Load()
+		old := g.listeners.Load()
 		if old != nil && old.Version >= version {
 			return fmt.Errorf("%w: current version = %d, requested version = %d", ErrVersionAlreadyApplied, old.Version, version)
 		}
 
-		if g.certs.CompareAndSwap(old, next) {
+		if g.listeners.CompareAndSwap(old, next) {
 			return nil
 		}
 	}

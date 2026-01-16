@@ -11,14 +11,15 @@ import (
 	"github.com/sktylr/kubequic/pkg/proxy/internal/trie"
 )
 
-func TestGatewayCertificateForHost(t *testing.T) {
+func TestGatewayListenerForHost(t *testing.T) {
 	match := [][]byte{[]byte("match")}
 	noMatch := [][]byte{[]byte("no match")}
 	tests := []struct {
-		name    string
-		setup   func(*Gateway)
-		host    string
-		wantErr error
+		name     string
+		setup    func(*Gateway)
+		host     string
+		wantErr  error
+		wantHost string
 	}{
 		{
 			name:    "empty",
@@ -29,13 +30,13 @@ func TestGatewayCertificateForHost(t *testing.T) {
 		{
 			name: "populated but no match",
 			setup: func(g *Gateway) {
-				old := g.certs.Load()
-				old.Certs = trie.NewReverseTrieBuilder[tls.Certificate]().
-					Add("foo.example.com", &tls.Certificate{Certificate: noMatch}).
-					Add("example.org", &tls.Certificate{Certificate: noMatch}).
-					Add("*.example.com", &tls.Certificate{Certificate: noMatch}).
+				old := g.listeners.Load()
+				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+					Add("foo.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "foo.example.com"}).
+					Add("example.org", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "example.org"}).
+					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
 					Build()
-				g.certs.Store(old)
+				g.listeners.Store(old)
 			},
 			host:    "example.com",
 			wantErr: ErrUnrecognisedHost,
@@ -43,89 +44,95 @@ func TestGatewayCertificateForHost(t *testing.T) {
 		{
 			name: "empty with fallback",
 			setup: func(g *Gateway) {
-				old := g.certs.Load()
-				old.Certs = trie.NewReverseTrieBuilder[tls.Certificate]().
-					Add("*", &tls.Certificate{Certificate: match}).
+				old := g.listeners.Load()
+				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+					AddFallback(&Listener{Certificate: &tls.Certificate{Certificate: match}}).
 					Build()
-				g.certs.Store(old)
+				g.listeners.Store(old)
 			},
-			host: "foo.example.com",
+			host:     "foo.example.com",
+			wantHost: "",
 		},
 		{
 			name: "populated with no match, but fallback present",
 			setup: func(g *Gateway) {
-				old := g.certs.Load()
-				old.Certs = trie.NewReverseTrieBuilder[tls.Certificate]().
-					Add("foo.example.com", &tls.Certificate{Certificate: noMatch}).
-					Add("example.org", &tls.Certificate{Certificate: noMatch}).
-					Add("*.example.com", &tls.Certificate{Certificate: noMatch}).
-					// Fallback:
-					Add("*", &tls.Certificate{Certificate: match}).
+				old := g.listeners.Load()
+				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+					Add("foo.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "foo.example.com"}).
+					Add("example.org", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "example.org"}).
+					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
+					AddFallback(&Listener{Certificate: &tls.Certificate{Certificate: match}}).
 					Build()
-				g.certs.Store(old)
+				g.listeners.Store(old)
 			},
-			host: "example.com",
+			host:     "example.com",
+			wantHost: "",
 		},
 		{
 			name: "populated with exact match",
 			setup: func(g *Gateway) {
-				old := g.certs.Load()
-				old.Certs = trie.NewReverseTrieBuilder[tls.Certificate]().
-					Add("example.com", &tls.Certificate{Certificate: match}).
+				old := g.listeners.Load()
+				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+					Add("example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "example.com"}).
 					Build()
-				g.certs.Store(old)
+				g.listeners.Store(old)
 			},
-			host: "example.com",
+			host:     "example.com",
+			wantHost: "example.com",
 		},
 		{
 			name: "populated with wildcard match",
 			setup: func(g *Gateway) {
-				old := g.certs.Load()
-				old.Certs = trie.NewReverseTrieBuilder[tls.Certificate]().
-					Add("*.com", &tls.Certificate{Certificate: match}).
+				old := g.listeners.Load()
+				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "*.com"}).
 					Build()
-				g.certs.Store(old)
+				g.listeners.Store(old)
 			},
-			host: "example.com",
+			host:     "example.com",
+			wantHost: "*.com",
 		},
 		{
 			name: "prioritises exact match when present",
 			setup: func(g *Gateway) {
-				old := g.certs.Load()
-				old.Certs = trie.NewReverseTrieBuilder[tls.Certificate]().
-					Add("test.example.com", &tls.Certificate{Certificate: match}).
-					Add("*.example.com", &tls.Certificate{Certificate: noMatch}).
-					Add("*.com", &tls.Certificate{Certificate: noMatch}).
+				old := g.listeners.Load()
+				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+					Add("test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "test.example.com"}).
+					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
+					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.com"}).
 					Build()
-				g.certs.Store(old)
+				g.listeners.Store(old)
 			},
-			host: "test.example.com",
+			host:     "test.example.com",
+			wantHost: "test.example.com",
 		},
 		{
 			name: "prioritises more specific wildcard match",
 			setup: func(g *Gateway) {
-				old := g.certs.Load()
-				old.Certs = trie.NewReverseTrieBuilder[tls.Certificate]().
-					Add("*.test.example.com", &tls.Certificate{Certificate: match}).
-					Add("*.example.com", &tls.Certificate{Certificate: noMatch}).
-					Add("*.com", &tls.Certificate{Certificate: noMatch}).
+				old := g.listeners.Load()
+				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+					Add("*.test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "*.test.example.com"}).
+					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
+					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.com"}).
 					Build()
-				g.certs.Store(old)
+				g.listeners.Store(old)
 			},
-			host: "foo.test.example.com",
+			host:     "foo.test.example.com",
+			wantHost: "*.test.example.com",
 		},
 		{
 			name: "requires whole wildcard suffix to be present to match",
 			setup: func(g *Gateway) {
-				old := g.certs.Load()
-				old.Certs = trie.NewReverseTrieBuilder[tls.Certificate]().
-					Add("*.test.example.com", &tls.Certificate{Certificate: noMatch}).
-					Add("*.example.com", &tls.Certificate{Certificate: match}).
-					Add("*.com", &tls.Certificate{Certificate: noMatch}).
+				old := g.listeners.Load()
+				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+					Add("*.test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.test.example.com"}).
+					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "*.example.com"}).
+					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.com"}).
 					Build()
-				g.certs.Store(old)
+				g.listeners.Store(old)
 			},
-			host: "test.example.com",
+			host:     "test.example.com",
+			wantHost: "*.example.com",
 		},
 	}
 
@@ -134,22 +141,25 @@ func TestGatewayCertificateForHost(t *testing.T) {
 			gw := NewGateway()
 			tc.setup(gw)
 
-			cert, err := gw.CertificateForHost(tc.host)
+			ln, err := gw.ListenerForHost(tc.host)
 
 			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("CertificateForHost(%s) = _, %+v, wanted %+v", tc.host, err, tc.wantErr)
+				t.Fatalf("ListenerForHost(%s) = _, %+v, wanted %+v", tc.host, err, tc.wantErr)
 			}
-			if tc.wantErr == nil && !slices.EqualFunc(cert.Certificate, match, bytes.Equal) {
-				t.Errorf("CertificateForHost(%s) = %s, wanted %s", tc.host, cert.Certificate, match)
+			if tc.wantErr == nil && !slices.EqualFunc(ln.Certificate.Certificate, match, bytes.Equal) {
+				t.Errorf("ListenerForHost(%s) cert = %s, wanted %s", tc.host, ln.Certificate.Certificate, match)
+			}
+			if tc.wantErr == nil && ln.Hostname != tc.wantHost {
+				t.Errorf("ListenerForHost(%s) hostname = %s, wanted %s", tc.host, ln.Hostname, tc.wantHost)
 			}
 		})
 	}
 }
 
-func TestGatewayCompareAndSwapCertificates(t *testing.T) {
+func TestGatewayCompareAndSwapListeners(t *testing.T) {
 	tests := []struct {
 		name        string
-		initial     *certificates
+		initial     *listeners
 		ctx         func(context.Context) context.Context
 		nextCerts   GatewayConfig
 		nextVersion uint64
@@ -164,21 +174,21 @@ func TestGatewayCompareAndSwapCertificates(t *testing.T) {
 		},
 		{
 			name:        "same version",
-			initial:     &certificates{Version: 3},
+			initial:     &listeners{Version: 3},
 			nextVersion: 3,
 			wantVersion: 3,
 			wantErr:     ErrVersionAlreadyApplied,
 		},
 		{
 			name:        "lower version",
-			initial:     &certificates{Version: 3},
+			initial:     &listeners{Version: 3},
 			nextVersion: 2,
 			wantVersion: 3,
 			wantErr:     ErrVersionAlreadyApplied,
 		},
 		{
 			name:        "expired context",
-			initial:     &certificates{Version: 0},
+			initial:     &listeners{Version: 0},
 			nextVersion: 1,
 			ctx: func(ctx context.Context) context.Context {
 				next, cancel := context.WithCancel(ctx)
@@ -189,7 +199,7 @@ func TestGatewayCompareAndSwapCertificates(t *testing.T) {
 		},
 		{
 			name:        "greater version",
-			initial:     &certificates{Version: 5},
+			initial:     &listeners{Version: 5},
 			nextVersion: 6,
 			wantVersion: 6,
 		},
@@ -198,7 +208,7 @@ func TestGatewayCompareAndSwapCertificates(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			gw := NewGateway()
-			gw.certs.Store(tc.initial)
+			gw.listeners.Store(tc.initial)
 
 			ctx := t.Context()
 			if tc.ctx != nil {
@@ -206,39 +216,39 @@ func TestGatewayCompareAndSwapCertificates(t *testing.T) {
 			}
 
 			conf := GatewayConfig{
-				PerHostCertificates: map[string]*tls.Certificate{
-					"example.com": {Certificate: [][]byte{[]byte("example.com")}},
-					"foo.bar":     {Certificate: [][]byte{[]byte("foo.bar")}},
-					"*.baz.com":   {Certificate: [][]byte{[]byte("*.baz.com")}},
-					"*.test.org":  {Certificate: [][]byte{[]byte("*.test.org")}},
+				PerHostListeners: map[string]*Listener{
+					"example.com": {Certificate: &tls.Certificate{Certificate: [][]byte{[]byte("example.com")}}},
+					"foo.bar":     {Certificate: &tls.Certificate{Certificate: [][]byte{[]byte("foo.bar")}}},
+					"*.baz.com":   {Certificate: &tls.Certificate{Certificate: [][]byte{[]byte("*.baz.com")}}},
+					"*.test.org":  {Certificate: &tls.Certificate{Certificate: [][]byte{[]byte("*.test.org")}}},
 				},
-				Fallback: &tls.Certificate{Certificate: [][]byte{[]byte("fallback")}},
+				Fallback: &Listener{Certificate: &tls.Certificate{Certificate: [][]byte{[]byte("fallback")}}},
 			}
-			err := gw.CompareAndSwapCertificates(ctx, conf, tc.nextVersion)
+			err := gw.CompareAndSwapListeners(ctx, conf, tc.nextVersion)
 
 			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("CompareAndSwapCertificates(...) = %+v, wanted %+v", err, tc.wantErr)
+				t.Fatalf("CompareAndSwapListeners(...) = %+v, wanted %+v", err, tc.wantErr)
 			}
-			version := gw.certs.Load().Version
+			version := gw.listeners.Load().Version
 			if version != tc.wantVersion {
 				t.Errorf("Version = %d, wanted %d", version, tc.wantVersion)
 			}
 			if tc.wantErr == nil {
-				for host, inCert := range conf.PerHostCertificates {
-					cert, exists := gw.certs.Load().Certs.Find(host)
+				for host, inLn := range conf.PerHostListeners {
+					ln, exists := gw.listeners.Load().Certs.Find(host)
 					if !exists {
 						t.Errorf("expected host [%s] to be present", host)
 					}
-					if !slices.EqualFunc(cert.Certificate, inCert.Certificate, bytes.Equal) {
-						t.Errorf("cert = %s, wanted %s", cert.Certificate, inCert.Certificate)
+					if !slices.EqualFunc(ln.Certificate.Certificate, inLn.Certificate.Certificate, bytes.Equal) {
+						t.Errorf("cert = %s, wanted %s", ln.Certificate.Certificate, inLn.Certificate.Certificate)
 					}
 				}
-				host, err := gw.CertificateForHost("no.match.com")
+				host, err := gw.ListenerForHost("no.match.com")
 				if err != nil {
-					t.Errorf(`CertificateForHost("no.match.com") = _, %+v, did not expect error`, err)
+					t.Errorf(`ListenerForHost("no.match.com") = _, %+v, did not expect error`, err)
 				}
-				if !slices.EqualFunc(host.Certificate, [][]byte{[]byte("fallback")}, bytes.Equal) {
-					t.Errorf(`Certificate = %s, wanted "fallback"`, host.Certificate)
+				if !slices.EqualFunc(host.Certificate.Certificate, [][]byte{[]byte("fallback")}, bytes.Equal) {
+					t.Errorf(`Certificate = %s, wanted "fallback"`, host.Certificate.Certificate)
 				}
 			}
 		})
