@@ -1,7 +1,9 @@
 package proxy
 
 import (
+	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -17,13 +19,21 @@ import (
 	"github.com/sktylr/kubequic/pkg/proxy/internal/transport"
 )
 
+var (
+	gatewaySnapshotKey        = gatewaySnapshotKeyType{}
+	errGatewaySnapshotMissing = errors.New("proxy: gateway is missing. This is unexpected")
+)
+
 type Proxy struct {
 	receiver   *events.EventReceiver
 	clusterTR  transport.CloseableTransport
 	gwTLS      *tls.Config
 	externalTR *quic.Transport
 	server     *http3.Server
+	gw         *gateway.Gateway
 }
+
+type gatewaySnapshotKeyType struct{}
 
 func NewProxy() *Proxy {
 	baseTLS := &tls.Config{
@@ -36,14 +46,18 @@ func NewProxy() *Proxy {
 
 	gwTLS := baseTLS.Clone()
 	gwTLS.GetCertificate = func(ch *tls.ClientHelloInfo) (*tls.Certificate, error) {
-		ln, err := gw.Snapshot().ListenerForHost(ch.ServerName)
+		ss, ok := ch.Context().Value(gatewaySnapshotKey).(gateway.Snapshot)
+		if !ok {
+			return nil, errGatewaySnapshotMissing
+		}
+		ln, err := ss.ListenerForHost(ch.ServerName)
 		if err != nil {
 			return nil, err
 		}
 		return ln.Certificate, err
 	}
 
-	return &Proxy{receiver: receiver, clusterTR: tr, gwTLS: gwTLS}
+	return &Proxy{receiver: receiver, clusterTR: tr, gwTLS: gwTLS, gw: gw}
 }
 
 func (p *Proxy) Serve() error {
@@ -62,7 +76,20 @@ func (p *Proxy) Serve() error {
 		return err
 	}
 
-	p.externalTR = &quic.Transport{Conn: conn}
+	p.externalTR = &quic.Transport{
+		Conn: conn,
+		// Unlike a TLS over TCP connection, ConnContext is called **before**
+		// the TLS connection is established (i.e. before the handshake). This
+		// is because the QUIC connection "wraps" the TLS connection. As a
+		// result, we can store a snapshot context value and then later on read
+		// from it when handling the ClientHello. It is imperative that this is
+		// the only point in the connection lifecycle that mutates this context
+		// value.
+		ConnContext: func(ctx context.Context, _ *quic.ClientInfo) (context.Context, error) {
+			ss := p.gw.Snapshot()
+			return context.WithValue(ctx, gatewaySnapshotKey, ss), nil
+		},
+	}
 	gwTLS := http3.ConfigureTLSConfig(p.gwTLS)
 	quicConf := &quic.Config{Allow0RTT: true}
 	ln, err := p.externalTR.ListenEarly(gwTLS, quicConf)
