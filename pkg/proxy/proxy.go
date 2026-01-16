@@ -31,7 +31,7 @@ func NewProxy() *Proxy {
 
 	gwTLS := baseTLS.Clone()
 	gwTLS.GetCertificate = func(ch *tls.ClientHelloInfo) (*tls.Certificate, error) {
-		ln, err := gw.ListenerForHost(ch.ServerName)
+		ln, err := gw.Snapshot().ListenerForHost(ch.ServerName)
 		if err != nil {
 			return nil, err
 		}
