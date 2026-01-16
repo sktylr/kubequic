@@ -11,7 +11,7 @@ import (
 	"github.com/sktylr/kubequic/pkg/proxy/internal/trie"
 )
 
-func TestGatewayListenerForHost(t *testing.T) {
+func TestGatewaySnapshotListenerForHost(t *testing.T) {
 	match := [][]byte{[]byte("match")}
 	noMatch := [][]byte{[]byte("no match")}
 	tests := []struct {
@@ -141,7 +141,7 @@ func TestGatewayListenerForHost(t *testing.T) {
 			gw := NewGateway()
 			tc.setup(gw)
 
-			ln, err := gw.ListenerForHost(tc.host)
+			ln, err := gw.Snapshot().ListenerForHost(tc.host)
 
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("ListenerForHost(%s) = _, %+v, wanted %+v", tc.host, err, tc.wantErr)
@@ -243,7 +243,7 @@ func TestGatewayCompareAndSwapListeners(t *testing.T) {
 						t.Errorf("cert = %s, wanted %s", ln.Certificate.Certificate, inLn.Certificate.Certificate)
 					}
 				}
-				host, err := gw.ListenerForHost("no.match.com")
+				host, err := gw.Snapshot().ListenerForHost("no.match.com")
 				if err != nil {
 					t.Errorf(`ListenerForHost("no.match.com") = _, %+v, did not expect error`, err)
 				}
@@ -251,6 +251,151 @@ func TestGatewayCompareAndSwapListeners(t *testing.T) {
 					t.Errorf(`Certificate = %s, wanted "fallback"`, host.Certificate.Certificate)
 				}
 			}
+		})
+	}
+}
+
+func TestGatewaySnapshot(t *testing.T) {
+	type update struct {
+		conf    GatewayConfig
+		version uint64
+	}
+
+	mustListener := func(t *testing.T, s Snapshot, host string) *Listener {
+		t.Helper()
+		ln, err := s.ListenerForHost(host)
+		if err != nil {
+			t.Fatalf("ListenerForHost(%s) = %v", host, err)
+		}
+		return ln
+	}
+
+	tests := []struct {
+		name    string
+		initial update
+		next    update
+		assert  func(t *testing.T, s1, s2 Snapshot)
+	}{
+		{
+			name: "snapshot remains stable across updates",
+			initial: update{
+				version: 1,
+				conf: GatewayConfig{
+					PerHostListeners: map[string]*Listener{
+						"example.com": {
+							Certificate: &tls.Certificate{
+								Certificate: [][]byte{[]byte("v1")},
+							},
+							Hostname: "example.com",
+						},
+					},
+				},
+			},
+			next: update{
+				version: 2,
+				conf: GatewayConfig{
+					PerHostListeners: map[string]*Listener{
+						"example.com": {
+							Certificate: &tls.Certificate{
+								Certificate: [][]byte{[]byte("v2")},
+							},
+							Hostname: "example.com",
+						},
+					},
+				},
+			},
+			assert: func(t *testing.T, s1, s2 Snapshot) {
+				if s1 == s2 {
+					t.Fatalf("expected different snapshot instances")
+				}
+				ln1 := mustListener(t, s1, "example.com")
+				if !slices.EqualFunc(ln1.Certificate.Certificate, [][]byte{[]byte("v1")}, bytes.Equal) {
+					t.Errorf(`snapshot 1 cert = %s, wanted "v1"`, ln1.Certificate.Certificate)
+				}
+				ln2 := mustListener(t, s2, "example.com")
+				if !slices.EqualFunc(ln2.Certificate.Certificate, [][]byte{[]byte("v2")}, bytes.Equal) {
+					t.Errorf(`snapshot 2 cert = %s, wanted "v1"`, ln2.Certificate.Certificate)
+				}
+			},
+		},
+		{
+			name: "old snapshot survives listener removal",
+			initial: update{
+				version: 1,
+				conf: GatewayConfig{
+					PerHostListeners: map[string]*Listener{
+						"example.com": {
+							Certificate: &tls.Certificate{
+								Certificate: [][]byte{[]byte("present")},
+							},
+							Hostname: "example.com",
+						},
+					},
+				},
+			},
+			next: update{
+				version: 2,
+				conf:    GatewayConfig{},
+			},
+			assert: func(t *testing.T, s1, s2 Snapshot) {
+				ln := mustListener(t, s1, "example.com")
+				if !bytes.Equal(ln.Certificate.Certificate[0], []byte("present")) {
+					t.Fatalf("old snapshot affected by removal")
+				}
+				if _, err := s2.ListenerForHost("example.com"); !errors.Is(err, ErrUnrecognisedHost) {
+					t.Fatalf("current snapshot unexpectedly resolved removed host")
+				}
+			},
+		},
+		{
+			name: "fallback snapshots are independent",
+			initial: update{
+				version: 1,
+				conf: GatewayConfig{
+					Fallback: &Listener{
+						Certificate: &tls.Certificate{
+							Certificate: [][]byte{[]byte("fallback-v1")},
+						},
+					},
+				},
+			},
+			next: update{
+				version: 2,
+				conf: GatewayConfig{
+					Fallback: &Listener{
+						Certificate: &tls.Certificate{
+							Certificate: [][]byte{[]byte("fallback-v2")},
+						},
+					},
+				},
+			},
+			assert: func(t *testing.T, s1, s2 Snapshot) {
+				ln1 := mustListener(t, s1, "unknown.host")
+				ln2 := mustListener(t, s2, "unknown.host")
+				if !bytes.Equal(ln1.Certificate.Certificate[0], []byte("fallback-v1")) {
+					t.Fatalf("s1 fallback mutated")
+				}
+				if !bytes.Equal(ln2.Certificate.Certificate[0], []byte("fallback-v2")) {
+					t.Fatalf("s2 fallback incorrect")
+				}
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gw := NewGateway()
+			if err := gw.CompareAndSwapListeners(t.Context(), tc.initial.conf, tc.initial.version); err != nil {
+				t.Fatalf("initial CAS failed: %v", err)
+			}
+			s1 := gw.Snapshot()
+
+			if err := gw.CompareAndSwapListeners(t.Context(), tc.next.conf, tc.next.version); err != nil {
+				t.Fatalf("next CAS failed: %v", err)
+			}
+			s2 := gw.Snapshot()
+
+			tc.assert(t, s1, s2)
 		})
 	}
 }

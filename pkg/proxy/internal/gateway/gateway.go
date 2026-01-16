@@ -47,6 +47,15 @@ type Listener struct {
 	Hostname string
 }
 
+// Snapshot is a snapshot of the current [Gateway] state.
+type Snapshot interface {
+	// ListenerForHost find the [Listener] that matches the host most
+	// accurately. Hosts can be matched exactly or by their suffix - exact
+	// matches carry higher priority and more specific suffixes also carry more
+	// weight.
+	ListenerForHost(host string) (*Listener, error)
+}
+
 type listeners struct {
 	// The listeners that are stored under a hostname pattern.
 	Certs trie.ReverseTrie[Listener]
@@ -62,16 +71,12 @@ func NewGateway() *Gateway {
 	return gw
 }
 
-// CertificateForHost finds the [tls.Certificate] that matches the host most
-// accurately. Hosts can be matched exactly or by their suffix - exact matches
-// carry higher priority and more specific suffixes also carry more weight.
-func (g *Gateway) ListenerForHost(host string) (*Listener, error) {
-	lns := g.listeners.Load()
-	ln, ok := lns.Certs.Find(host)
-	if !ok {
-		return nil, fmt.Errorf("%w: hostname=%s", ErrUnrecognisedHost, host)
-	}
-	return ln, nil
+// Snapshot returns the rules of the gateway at the current time. The result is
+// immutable but any subsequent calls may produce different rules. It should be
+// persisted over the entire connection, which may involve more than 1 HTTP
+// request since TLS and QUIC connections can contain more than 1 HTTP request.
+func (g *Gateway) Snapshot() Snapshot {
+	return g.listeners.Load()
 }
 
 // CompareAndSwapListeners atomically performs a wholesale swap of the host->
@@ -103,4 +108,12 @@ func (g *Gateway) CompareAndSwapListeners(ctx context.Context, conf GatewayConfi
 			return nil
 		}
 	}
+}
+
+func (l *listeners) ListenerForHost(host string) (*Listener, error) {
+	ln, ok := l.Certs.Find(host)
+	if !ok {
+		return nil, fmt.Errorf("%w: hostname=%s", ErrUnrecognisedHost, host)
+	}
+	return ln, nil
 }
