@@ -3,9 +3,12 @@ package proxy
 import (
 	"crypto/tls"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httputil"
 
+	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/sktylr/kubequic/internal/config"
@@ -15,9 +18,11 @@ import (
 )
 
 type Proxy struct {
-	receiver *events.EventReceiver
-	tr       transport.CloseableTransport
-	gwTLS    *tls.Config
+	receiver   *events.EventReceiver
+	clusterTR  transport.CloseableTransport
+	gwTLS      *tls.Config
+	externalTR *quic.Transport
+	server     *http3.Server
 }
 
 func NewProxy() *Proxy {
@@ -38,7 +43,7 @@ func NewProxy() *Proxy {
 		return ln.Certificate, err
 	}
 
-	return &Proxy{receiver: receiver, tr: tr, gwTLS: gwTLS}
+	return &Proxy{receiver: receiver, clusterTR: tr, gwTLS: gwTLS}
 }
 
 func (p *Proxy) Serve() error {
@@ -48,22 +53,40 @@ func (p *Proxy) Serve() error {
 			req.URL.Scheme = "https"
 			req.URL.Host = "backend-service.default:8443"
 		},
-		Transport: p.tr,
+		Transport: p.clusterTR,
+	}
+	addr := &net.UDPAddr{IP: net.IPv4zero, Port: config.ProxyPort}
+
+	conn, err := net.ListenUDP("udp", addr)
+	if err != nil {
+		return err
 	}
 
-	server := &http3.Server{
-		Addr:      fmt.Sprintf(":%d", config.ProxyPort),
-		TLSConfig: p.gwTLS,
-		Handler:   proxy,
+	p.externalTR = &quic.Transport{Conn: conn}
+	gwTLS := http3.ConfigureTLSConfig(p.gwTLS)
+	quicConf := &quic.Config{Allow0RTT: true}
+	ln, err := p.externalTR.ListenEarly(gwTLS, quicConf)
+	if err != nil {
+		return err
 	}
 
-	return server.ListenAndServe()
+	p.server = &http3.Server{
+		Handler:    proxy,
+		QUICConfig: quicConf,
+	}
+
+	return p.server.ServeListener(ln)
 }
 
 // Close cleans up the proxy. Once closed, the proxy can no longer forward
-// requests to backends.
+// requests to backends nor receive requests from outside the cluster.
 func (p *Proxy) Close() error {
-	return p.tr.Close()
+	for _, c := range []io.Closer{p.server, p.externalTR, p.clusterTR} {
+		if err := c.Close(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Receiver returns the [events.EventReceiver] used by the proxy to handle
