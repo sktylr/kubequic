@@ -5,10 +5,12 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync/atomic"
 
 	"github.com/sktylr/kubequic/pkg/proxy/internal/cmp"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/routing"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/trie"
 )
 
@@ -16,6 +18,8 @@ var (
 	ErrUnrecognisedHost      = errors.New("gateway: unrecognised host")
 	ErrVersionAlreadyApplied = errors.New("gateway: version already applied")
 )
+
+var counter atomic.Int32
 
 // Gateway stores information about how traffic can access the data plane,
 // including which certificates to present to the client depending on the SNI
@@ -57,6 +61,10 @@ type Snapshot interface {
 	// matches carry higher priority and more specific suffixes also carry more
 	// weight.
 	ListenerForHost(host string) (*Listener, error)
+	// ResolveDestination applies the rules specified in this [Snapshot] to
+	// identify the single destination target for the given request. If no
+	// destination exists, the boolean value will return false.
+	ResolveDestination(req *http.Request, ln *Listener) (routing.ResolvedRoute, bool)
 }
 
 // snapshot records the rules in the gateway.
@@ -126,6 +134,16 @@ func (s *snapshot) ListenerForHost(host string) (*Listener, error) {
 		return nil, fmt.Errorf("%w: hostname=%s", ErrUnrecognisedHost, host)
 	}
 	return ln, nil
+}
+
+func (s *snapshot) ResolveDestination(req *http.Request, ln *Listener) (routing.ResolvedRoute, bool) {
+	c := counter.Add(1)
+	if c%2 == 0 {
+		fmt.Println("Choosing to route the request")
+		return routing.ResolvedRoute{DestinationAddr: "backend-service.default:8443"}, true
+	}
+	fmt.Println("Choosing to not route the request")
+	return routing.ResolvedRoute{}, false
 }
 
 // MatchesHost indicates whether the given host matches the listener's hostname

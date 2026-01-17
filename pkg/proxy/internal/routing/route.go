@@ -25,6 +25,13 @@ type RuleSet struct {
 	Hostnames sets.Set[cmp.StringMatcher]
 }
 
+// ResolvedRoute is the routing context that the request has been resolved to.
+type ResolvedRoute struct {
+	// DestinationAddr is the target backend the request should be sent to,
+	// typically in the form "service.namespace:port".
+	DestinationAddr string
+}
+
 // MatchesHost indicates whether the owning [RuleSet] matches the provided
 // host, which is expected to be a port-stripped HTTP Host header.
 func (rs *RuleSet) MatchesHost(host string) bool {
