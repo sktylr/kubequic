@@ -452,9 +452,6 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 				if ln == nil {
 					t.Fatal("listener is nil")
 				}
-				if ln.Hostname != "example.com" {
-					t.Errorf(`ln.Hostname = %s, wanted "example.com"`, ln.Hostname)
-				}
 				if conf.Fallback != nil {
 					t.Fatal("did not expect fallback listener")
 				}
@@ -484,15 +481,11 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 				},
 			},
 			validate: func(t *testing.T, conf gateway.GatewayConfig) {
-				if conf.Fallback == nil || conf.Fallback.Hostname != "" {
+				if conf.Fallback == nil {
 					t.Fatal("expected fallback listener")
 				}
-				ln, ok := conf.PerHostListeners["a.example.com"]
-				if !ok {
+				if _, ok := conf.PerHostListeners["a.example.com"]; !ok {
 					t.Fatalf(`expected listener for host "a.example.com"`)
-				}
-				if ln.Hostname != "a.example.com" {
-					t.Fatalf(`listener hostname = %s, wanted "a.example.com"`, ln.Hostname)
 				}
 			},
 		},

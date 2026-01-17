@@ -97,10 +97,7 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 			}
 			return errors.Join(ErrInvalidCertificate, err)
 		}
-		conf.PerHostListeners[host] = &gateway.Listener{
-			Certificate: cert,
-			Hostname:    host,
-		}
+		conf.PerHostListeners[host] = &gateway.Listener{Certificate: cert}
 	}
 
 	if req.Fallback != nil {

@@ -46,7 +46,7 @@ type Listener struct {
 	// kubequic, we only consider the hostname when keying listeners since we
 	// only support HTTPS and port information is not available on the
 	// dataplane. Therefore we consider the hostname to be unique per listener.
-	Hostname  string
+	hostname  string
 	hnMatcher cmp.StringMatcher
 }
 
@@ -91,10 +91,10 @@ func (g *Gateway) CompareAndSwapListeners(ctx context.Context, conf GatewayConfi
 	next := &snapshot{Version: version}
 	tb := trie.NewReverseTrieBuilder[Listener]()
 	for host, ln := range conf.PerHostListeners {
-		if strings.HasPrefix(ln.Hostname, "*.") {
-			ln.hnMatcher = cmp.NewSuffixMatcher(ln.Hostname[1:])
+		if strings.HasPrefix(host, "*.") {
+			ln.hnMatcher = cmp.NewSuffixMatcher(host[1:])
 		} else {
-			ln.hnMatcher = cmp.NewExactMatcher(ln.Hostname)
+			ln.hnMatcher = cmp.NewExactMatcher(host)
 		}
 		tb.Add(host, ln)
 	}
