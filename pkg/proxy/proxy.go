@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
@@ -113,7 +114,7 @@ func (p *Proxy) Serve() error {
 	}
 
 	p.server = &http3.Server{
-		Handler:    proxy,
+		Handler:    p.hostMiddleware(proxy),
 		QUICConfig: quicConf,
 	}
 
@@ -135,4 +136,32 @@ func (p *Proxy) Close() error {
 // events pushed by the control plane.
 func (p *Proxy) Receiver() *events.EventReceiver {
 	return p.receiver
+}
+
+// hostMiddleware returns a middleware handler that validates the requests Host
+// header against the SNI used during the TLS handshake. The SNI and Host
+// header are allowed to be different, however in such cases the
+// [gateway.Listener] selected during the TLS handshake must also match the
+// request's Host header, otherwise a HTTP 421 response is returned. Notably,
+// the listener does not need to be the most specific listener match for the
+// Host header, we need only verify that the listener selected during the TLS
+// handshake also accepts the Host header.
+func (p *Proxy) hostMiddleware(next http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// The Host header may contain port information, but we ignore it for
+		// comparing with the SNI. Unlike net.SplitHostPort, this approach does
+		// not return an error when the input does not contain a port. It also
+		// requires the port value to be numeric.
+		host := (&url.URL{Host: r.Host}).Hostname()
+
+		if host != r.TLS.ServerName {
+			ln := r.Context().Value(selectedListenerKey).(*gateway.Listener)
+			if !ln.MatchesHost(host) {
+				http.Error(w, "Server Name Indication does not match Host header", http.StatusMisdirectedRequest)
+				return
+			}
+		}
+
+		next.ServeHTTP(w, r)
+	}
 }
