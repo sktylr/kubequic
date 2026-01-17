@@ -399,3 +399,127 @@ func TestGatewaySnapshot(t *testing.T) {
 		})
 	}
 }
+
+func TestGatewayListenerMatchesHost(t *testing.T) {
+	tests := []struct {
+		name string
+		conf GatewayConfig
+		sni  string
+		host string
+		want bool
+	}{
+		{
+			name: "exact match host-specific listener with SNI==Host",
+			conf: GatewayConfig{
+				PerHostListeners: map[string]*Listener{
+					"example.com": {Hostname: "example.com"},
+				},
+			},
+			sni:  "example.com",
+			host: "example.com",
+			want: true,
+		},
+		{
+			name: "exact match host-specific listener with SNI!=Host",
+			conf: GatewayConfig{
+				PerHostListeners: map[string]*Listener{
+					"example.com": {Hostname: "example.com"},
+				},
+			},
+			sni:  "example.com",
+			host: "foo.example.com",
+			want: false,
+		},
+		{
+			name: "wildcard match host-specific listener with SNI==Host",
+			conf: GatewayConfig{
+				PerHostListeners: map[string]*Listener{
+					"*.example.com": {Hostname: "*.example.com"},
+				},
+			},
+			sni:  "test.example.com",
+			host: "test.example.com",
+			want: true,
+		},
+		{
+			name: "wildcard match host-specific listener with SNI!=Host but matching",
+			conf: GatewayConfig{
+				PerHostListeners: map[string]*Listener{
+					"*.example.com": {Hostname: "*.example.com"},
+				},
+			},
+			sni:  "test.example.com",
+			host: "other.example.com",
+			want: true,
+		},
+		{
+			name: "wildcard match host-specific listener with SNI!=Host but too short",
+			conf: GatewayConfig{
+				PerHostListeners: map[string]*Listener{
+					"*.example.com": {Hostname: "*.example.com"},
+				},
+			},
+			sni:  "test.example.com",
+			host: "example.com",
+			want: false,
+		},
+		{
+			name: "wildcard match host-specific listener with SNI!=Host but suffix wrong",
+			conf: GatewayConfig{
+				PerHostListeners: map[string]*Listener{
+					"*.example.com": {Hostname: "*.example.com"},
+				},
+			},
+			sni:  "test.example.com",
+			host: "other.example.org",
+			want: false,
+		},
+		{
+			name: "fallback match matches non-empty input with SNI==Host",
+			conf: GatewayConfig{
+				Fallback: &Listener{Hostname: ""},
+			},
+			sni:  "example.com",
+			host: "example.com",
+			want: true,
+		},
+		{
+			name: "fallback match matches non-empty input with SNI!=Host",
+			conf: GatewayConfig{
+				Fallback: &Listener{Hostname: ""},
+			},
+			sni:  "example.com",
+			host: "foo.example.com",
+			want: true,
+		},
+		{
+			name: "fallback match does not matches empty input with SNI!=Host",
+			conf: GatewayConfig{
+				Fallback: &Listener{Hostname: ""},
+			},
+			sni:  "example.com",
+			host: "",
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gw := NewGateway()
+			if err := gw.CompareAndSwapListeners(t.Context(), tc.conf, 1); err != nil {
+				t.Fatalf("failed to setup listeners: %+v", err)
+			}
+
+			ln, err := gw.Snapshot().ListenerForHost(tc.sni)
+			if err != nil {
+				t.Fatalf("unexpected error while looking up listener: %+v", err)
+			}
+
+			got := ln.MatchesHost(tc.host)
+
+			if got != tc.want {
+				t.Errorf("MatchesHost(%+s) = %t, wanted %t", tc.host, got, tc.want)
+			}
+		})
+	}
+}

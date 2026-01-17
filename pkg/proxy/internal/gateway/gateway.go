@@ -5,8 +5,10 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 
+	"github.com/sktylr/kubequic/pkg/proxy/internal/cmp"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/trie"
 )
 
@@ -44,7 +46,8 @@ type Listener struct {
 	// kubequic, we only consider the hostname when keying listeners since we
 	// only support HTTPS and port information is not available on the
 	// dataplane. Therefore we consider the hostname to be unique per listener.
-	Hostname string
+	Hostname  string
+	hnMatcher cmp.Matcher
 }
 
 // Snapshot is a snapshot of the current [Gateway] state.
@@ -86,10 +89,16 @@ func (g *Gateway) Snapshot() Snapshot {
 func (g *Gateway) CompareAndSwapListeners(ctx context.Context, conf GatewayConfig, version uint64) error {
 	next := &listeners{Version: version}
 	tb := trie.NewReverseTrieBuilder[Listener]()
-	for host, cert := range conf.PerHostListeners {
-		tb.Add(host, cert)
+	for host, ln := range conf.PerHostListeners {
+		if strings.HasPrefix(ln.Hostname, "*.") {
+			ln.hnMatcher = cmp.NewSuffixMatcher(ln.Hostname[2:])
+		} else {
+			ln.hnMatcher = cmp.NewExactMatcher(ln.Hostname)
+		}
+		tb.Add(host, ln)
 	}
 	if conf.Fallback != nil {
+		conf.Fallback.hnMatcher = cmp.NewWildcardMatcher()
 		tb.AddFallback(conf.Fallback)
 	}
 	next.Certs = tb.Build()
@@ -116,4 +125,11 @@ func (l *listeners) ListenerForHost(host string) (*Listener, error) {
 		return nil, fmt.Errorf("%w: hostname=%s", ErrUnrecognisedHost, host)
 	}
 	return ln, nil
+}
+
+// MatchesHost indicates whether the given host matches the listener's hostname
+// rule. It is intended to be used to verify that the Host header matches the
+// listener after the TLS handshake.
+func (l *Listener) MatchesHost(host string) bool {
+	return l.hnMatcher.Matches(host)
 }
