@@ -71,6 +71,35 @@ func TestMatchers(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "suffix",
+			tests: []testCase{
+				{
+					name: "empty input fails",
+					m:    NewSuffixMatcher("suffix"),
+					in:   "",
+					want: false,
+				},
+				{
+					name: "must have non-empty prefix",
+					m:    NewSuffixMatcher("suffix"),
+					in:   "suffix",
+					want: false,
+				},
+				{
+					name: "exact suffix and single character prefix",
+					m:    NewSuffixMatcher("suffix"),
+					in:   "ssuffix",
+					want: true,
+				},
+				{
+					name: "exact suffix and multi character prefix",
+					m:    NewSuffixMatcher("suffix"),
+					in:   "prefix.suffix",
+					want: true,
+				},
+			},
+		},
 	}
 	for _, test := range suite {
 		t.Run(test.name, func(t *testing.T) {
