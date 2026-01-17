@@ -13,8 +13,6 @@ type exactMatcher struct {
 	s string
 }
 
-type wildcardMatcher struct{}
-
 type suffixMatcher struct {
 	s string
 }
@@ -28,7 +26,7 @@ func NewExactMatcher(s string) Matcher {
 // NewWildcardMatcher returns a [Matcher] that matches against any non-empty
 // input.
 func NewWildcardMatcher() Matcher {
-	return &wildcardMatcher{}
+	return NewSuffixMatcher("")
 }
 
 // NewSuffixMatcher returns a [Matcher] that matches against a string with the
@@ -40,10 +38,6 @@ func NewSuffixMatcher(s string) Matcher {
 
 func (m *exactMatcher) Matches(s string) bool {
 	return m.s == s
-}
-
-func (m *wildcardMatcher) Matches(s string) bool {
-	return s != ""
 }
 
 func (m *suffixMatcher) Matches(s string) bool {
