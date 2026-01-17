@@ -22,7 +22,7 @@ var (
 // in their ClientHello message. We also support a fallback that is used in any
 // situation where a more specific hostname match could not be performed.
 type Gateway struct {
-	listeners atomic.Pointer[listeners]
+	current atomic.Pointer[snapshot]
 }
 
 // GatewayConfig describes the configuration for the [Gateway]. It determines
@@ -59,9 +59,10 @@ type Snapshot interface {
 	ListenerForHost(host string) (*Listener, error)
 }
 
-type listeners struct {
+// snapshot records the rules in the gateway.
+type snapshot struct {
 	// The listeners that are stored under a hostname pattern.
-	Certs trie.ReverseTrie[Listener]
+	Listeners trie.ReverseTrie[Listener]
 	// Version tracks the current version of the [Gateway] to ensure we can be
 	// idempotent when updating the internal state.
 	Version uint64
@@ -70,7 +71,7 @@ type listeners struct {
 // NewGateway instantiates a new [Gateway] object.
 func NewGateway() *Gateway {
 	gw := &Gateway{}
-	gw.listeners.Store(&listeners{Certs: trie.NewReverseTrieBuilder[Listener]().Build()})
+	gw.current.Store(&snapshot{Listeners: trie.NewReverseTrieBuilder[Listener]().Build()})
 	return gw
 }
 
@@ -79,7 +80,7 @@ func NewGateway() *Gateway {
 // persisted over the entire connection, which may involve more than 1 HTTP
 // request since TLS and QUIC connections can contain more than 1 HTTP request.
 func (g *Gateway) Snapshot() Snapshot {
-	return g.listeners.Load()
+	return g.current.Load()
 }
 
 // CompareAndSwapListeners atomically performs a wholesale swap of the host->
@@ -87,7 +88,7 @@ func (g *Gateway) Snapshot() Snapshot {
 // requested version exceeds that which is already stored. Additionally, the
 // operation can be cancelled externally by using [context.CancelFunc].
 func (g *Gateway) CompareAndSwapListeners(ctx context.Context, conf GatewayConfig, version uint64) error {
-	next := &listeners{Version: version}
+	next := &snapshot{Version: version}
 	tb := trie.NewReverseTrieBuilder[Listener]()
 	for host, ln := range conf.PerHostListeners {
 		if strings.HasPrefix(ln.Hostname, "*.") {
@@ -101,26 +102,26 @@ func (g *Gateway) CompareAndSwapListeners(ctx context.Context, conf GatewayConfi
 		conf.Fallback.hnMatcher = cmp.NewWildcardMatcher()
 		tb.AddFallback(conf.Fallback)
 	}
-	next.Certs = tb.Build()
+	next.Listeners = tb.Build()
 
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 
-		old := g.listeners.Load()
+		old := g.current.Load()
 		if old != nil && old.Version >= version {
 			return fmt.Errorf("%w: current version = %d, requested version = %d", ErrVersionAlreadyApplied, old.Version, version)
 		}
 
-		if g.listeners.CompareAndSwap(old, next) {
+		if g.current.CompareAndSwap(old, next) {
 			return nil
 		}
 	}
 }
 
-func (l *listeners) ListenerForHost(host string) (*Listener, error) {
-	ln, ok := l.Certs.Find(host)
+func (s *snapshot) ListenerForHost(host string) (*Listener, error) {
+	ln, ok := s.Listeners.Find(host)
 	if !ok {
 		return nil, fmt.Errorf("%w: hostname=%s", ErrUnrecognisedHost, host)
 	}
