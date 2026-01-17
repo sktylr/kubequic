@@ -475,6 +475,17 @@ func TestGatewayListenerMatchesHost(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "wildcard match host-specific listener with SNI!=Host requires same separators",
+			conf: GatewayConfig{
+				PerHostListeners: map[string]*Listener{
+					"*.example.com": {Hostname: "*.example.com"},
+				},
+			},
+			sni:  "test.example.com",
+			host: "aexample.com",
+			want: false,
+		},
+		{
 			name: "fallback match matches non-empty input with SNI==Host",
 			conf: GatewayConfig{
 				Fallback: &Listener{Hostname: ""},

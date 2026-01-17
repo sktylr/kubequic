@@ -91,7 +91,7 @@ func (g *Gateway) CompareAndSwapListeners(ctx context.Context, conf GatewayConfi
 	tb := trie.NewReverseTrieBuilder[Listener]()
 	for host, ln := range conf.PerHostListeners {
 		if strings.HasPrefix(ln.Hostname, "*.") {
-			ln.hnMatcher = cmp.NewSuffixMatcher(ln.Hostname[2:])
+			ln.hnMatcher = cmp.NewSuffixMatcher(ln.Hostname[1:])
 		} else {
 			ln.hnMatcher = cmp.NewExactMatcher(ln.Hostname)
 		}
