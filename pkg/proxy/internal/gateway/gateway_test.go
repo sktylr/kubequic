@@ -30,13 +30,13 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 		{
 			name: "populated but no match",
 			setup: func(g *Gateway) {
-				old := g.listeners.Load()
-				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+				old := g.current.Load()
+				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
 					Add("foo.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "foo.example.com"}).
 					Add("example.org", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "example.org"}).
 					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
 					Build()
-				g.listeners.Store(old)
+				g.current.Store(old)
 			},
 			host:    "example.com",
 			wantErr: ErrUnrecognisedHost,
@@ -44,11 +44,11 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 		{
 			name: "empty with fallback",
 			setup: func(g *Gateway) {
-				old := g.listeners.Load()
-				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+				old := g.current.Load()
+				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
 					AddFallback(&Listener{Certificate: &tls.Certificate{Certificate: match}}).
 					Build()
-				g.listeners.Store(old)
+				g.current.Store(old)
 			},
 			host:     "foo.example.com",
 			wantHost: "",
@@ -56,14 +56,14 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 		{
 			name: "populated with no match, but fallback present",
 			setup: func(g *Gateway) {
-				old := g.listeners.Load()
-				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+				old := g.current.Load()
+				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
 					Add("foo.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "foo.example.com"}).
 					Add("example.org", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "example.org"}).
 					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
 					AddFallback(&Listener{Certificate: &tls.Certificate{Certificate: match}}).
 					Build()
-				g.listeners.Store(old)
+				g.current.Store(old)
 			},
 			host:     "example.com",
 			wantHost: "",
@@ -71,11 +71,11 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 		{
 			name: "populated with exact match",
 			setup: func(g *Gateway) {
-				old := g.listeners.Load()
-				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+				old := g.current.Load()
+				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
 					Add("example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "example.com"}).
 					Build()
-				g.listeners.Store(old)
+				g.current.Store(old)
 			},
 			host:     "example.com",
 			wantHost: "example.com",
@@ -83,11 +83,11 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 		{
 			name: "populated with wildcard match",
 			setup: func(g *Gateway) {
-				old := g.listeners.Load()
-				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+				old := g.current.Load()
+				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
 					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "*.com"}).
 					Build()
-				g.listeners.Store(old)
+				g.current.Store(old)
 			},
 			host:     "example.com",
 			wantHost: "*.com",
@@ -95,13 +95,13 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 		{
 			name: "prioritises exact match when present",
 			setup: func(g *Gateway) {
-				old := g.listeners.Load()
-				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+				old := g.current.Load()
+				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
 					Add("test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "test.example.com"}).
 					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
 					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.com"}).
 					Build()
-				g.listeners.Store(old)
+				g.current.Store(old)
 			},
 			host:     "test.example.com",
 			wantHost: "test.example.com",
@@ -109,13 +109,13 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 		{
 			name: "prioritises more specific wildcard match",
 			setup: func(g *Gateway) {
-				old := g.listeners.Load()
-				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+				old := g.current.Load()
+				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
 					Add("*.test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "*.test.example.com"}).
 					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
 					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.com"}).
 					Build()
-				g.listeners.Store(old)
+				g.current.Store(old)
 			},
 			host:     "foo.test.example.com",
 			wantHost: "*.test.example.com",
@@ -123,13 +123,13 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 		{
 			name: "requires whole wildcard suffix to be present to match",
 			setup: func(g *Gateway) {
-				old := g.listeners.Load()
-				old.Certs = trie.NewReverseTrieBuilder[Listener]().
+				old := g.current.Load()
+				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
 					Add("*.test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.test.example.com"}).
 					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "*.example.com"}).
 					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.com"}).
 					Build()
-				g.listeners.Store(old)
+				g.current.Store(old)
 			},
 			host:     "test.example.com",
 			wantHost: "*.example.com",
@@ -159,7 +159,7 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 func TestGatewayCompareAndSwapListeners(t *testing.T) {
 	tests := []struct {
 		name        string
-		initial     *listeners
+		initial     *snapshot
 		ctx         func(context.Context) context.Context
 		nextCerts   GatewayConfig
 		nextVersion uint64
@@ -174,21 +174,21 @@ func TestGatewayCompareAndSwapListeners(t *testing.T) {
 		},
 		{
 			name:        "same version",
-			initial:     &listeners{Version: 3},
+			initial:     &snapshot{Version: 3},
 			nextVersion: 3,
 			wantVersion: 3,
 			wantErr:     ErrVersionAlreadyApplied,
 		},
 		{
 			name:        "lower version",
-			initial:     &listeners{Version: 3},
+			initial:     &snapshot{Version: 3},
 			nextVersion: 2,
 			wantVersion: 3,
 			wantErr:     ErrVersionAlreadyApplied,
 		},
 		{
 			name:        "expired context",
-			initial:     &listeners{Version: 0},
+			initial:     &snapshot{Version: 0},
 			nextVersion: 1,
 			ctx: func(ctx context.Context) context.Context {
 				next, cancel := context.WithCancel(ctx)
@@ -199,7 +199,7 @@ func TestGatewayCompareAndSwapListeners(t *testing.T) {
 		},
 		{
 			name:        "greater version",
-			initial:     &listeners{Version: 5},
+			initial:     &snapshot{Version: 5},
 			nextVersion: 6,
 			wantVersion: 6,
 		},
@@ -208,7 +208,7 @@ func TestGatewayCompareAndSwapListeners(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			gw := NewGateway()
-			gw.listeners.Store(tc.initial)
+			gw.current.Store(tc.initial)
 
 			ctx := t.Context()
 			if tc.ctx != nil {
@@ -229,13 +229,13 @@ func TestGatewayCompareAndSwapListeners(t *testing.T) {
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("CompareAndSwapListeners(...) = %+v, wanted %+v", err, tc.wantErr)
 			}
-			version := gw.listeners.Load().Version
+			version := gw.current.Load().Version
 			if version != tc.wantVersion {
 				t.Errorf("Version = %d, wanted %d", version, tc.wantVersion)
 			}
 			if tc.wantErr == nil {
 				for host, inLn := range conf.PerHostListeners {
-					ln, exists := gw.listeners.Load().Certs.Find(host)
+					ln, exists := gw.current.Load().Listeners.Find(host)
 					if !exists {
 						t.Errorf("expected host [%s] to be present", host)
 					}
