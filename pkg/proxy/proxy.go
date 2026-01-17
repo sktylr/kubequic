@@ -17,6 +17,7 @@ import (
 	"github.com/sktylr/kubequic/internal/config"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/events"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/routing"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/transport"
 )
 
@@ -25,6 +26,8 @@ var (
 	errGatewaySnapshotMissing = errors.New("proxy: gateway is missing. This is unexpected")
 
 	selectedListenerKey = selectedListenerKeyType{}
+
+	routingContextKey = routingContextKeyType{}
 )
 
 type Proxy struct {
@@ -39,6 +42,8 @@ type Proxy struct {
 type gatewaySnapshotKeyType struct{}
 
 type selectedListenerKeyType struct{}
+
+type routingContextKeyType struct{}
 
 func NewProxy() *Proxy {
 	baseTLS := &tls.Config{
@@ -78,7 +83,8 @@ func (p *Proxy) Serve() error {
 		Director: func(req *http.Request) {
 			fmt.Printf("Received request: %s %s\n", req.Method, req.URL)
 			req.URL.Scheme = "https"
-			req.URL.Host = "backend-service.default:8443"
+			rc := req.Context().Value(routingContextKey).(*routing.ResolvedRoute)
+			req.URL.Host = rc.DestinationAddr
 		},
 		Transport: p.clusterTR,
 	}
@@ -114,7 +120,7 @@ func (p *Proxy) Serve() error {
 	}
 
 	p.server = &http3.Server{
-		Handler:    p.hostMiddleware(proxy),
+		Handler:    p.hostMiddleware(routingMiddleware(proxy)),
 		QUICConfig: quicConf,
 	}
 
@@ -161,6 +167,28 @@ func (p *Proxy) hostMiddleware(next http.Handler) http.HandlerFunc {
 				return
 			}
 		}
+
+		next.ServeHTTP(w, r)
+	}
+}
+
+// routingMiddleware returns a piece of middleware that routes the request to
+// its destination, aborting and returning a 404: Not Found response if the
+// request cannot be routed. Routing context is stored in the request's context
+// so that it can be propagated through the remaining pieces of middleware and
+// accessed in [httputil.ReverseProxy.Director].
+func routingMiddleware(next http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ss := r.Context().Value(gatewaySnapshotKey).(gateway.Snapshot)
+		ln := r.Context().Value(selectedListenerKey).(*gateway.Listener)
+		route, found := ss.ResolveDestination(r, ln)
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), routingContextKey, &route)
+		r = r.WithContext(ctx)
 
 		next.ServeHTTP(w, r)
 	}
