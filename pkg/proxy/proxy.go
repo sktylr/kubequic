@@ -22,6 +22,8 @@ import (
 var (
 	gatewaySnapshotKey        = gatewaySnapshotKeyType{}
 	errGatewaySnapshotMissing = errors.New("proxy: gateway is missing. This is unexpected")
+
+	selectedListenerKey = selectedListenerKeyType{}
 )
 
 type Proxy struct {
@@ -34,6 +36,8 @@ type Proxy struct {
 }
 
 type gatewaySnapshotKeyType struct{}
+
+type selectedListenerKeyType struct{}
 
 func NewProxy() *Proxy {
 	baseTLS := &tls.Config{
@@ -54,6 +58,14 @@ func NewProxy() *Proxy {
 		if err != nil {
 			return nil, err
 		}
+
+		// We can't directly mutate the context, however by storing a pointer
+		// to the listener, we can mutate the listener itself by pointer
+		// re-assignment. This ensures that the listener context is persisted
+		// across the entire connection.
+		selectedLn := ch.Context().Value(selectedListenerKey).(*gateway.Listener)
+		*selectedLn = *ln
+
 		return ln.Certificate, err
 	}
 
@@ -87,7 +99,10 @@ func (p *Proxy) Serve() error {
 		// value.
 		ConnContext: func(ctx context.Context, _ *quic.ClientInfo) (context.Context, error) {
 			ss := p.gw.Snapshot()
-			return context.WithValue(ctx, gatewaySnapshotKey, ss), nil
+			ln := &gateway.Listener{}
+			ctx = context.WithValue(ctx, gatewaySnapshotKey, ss)
+			ctx = context.WithValue(ctx, selectedListenerKey, ln)
+			return ctx, nil
 		},
 	}
 	gwTLS := http3.ConfigureTLSConfig(p.gwTLS)
