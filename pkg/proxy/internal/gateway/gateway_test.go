@@ -15,11 +15,10 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 	match := [][]byte{[]byte("match")}
 	noMatch := [][]byte{[]byte("no match")}
 	tests := []struct {
-		name     string
-		setup    func(*Gateway)
-		host     string
-		wantErr  error
-		wantHost string
+		name    string
+		setup   func(*Gateway)
+		host    string
+		wantErr error
 	}{
 		{
 			name:    "empty",
@@ -32,9 +31,9 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 			setup: func(g *Gateway) {
 				old := g.current.Load()
 				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
-					Add("foo.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "foo.example.com"}).
-					Add("example.org", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "example.org"}).
-					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
+					Add("foo.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
+					Add("example.org", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
+					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
 					Build()
 				g.current.Store(old)
 			},
@@ -50,89 +49,82 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 					Build()
 				g.current.Store(old)
 			},
-			host:     "foo.example.com",
-			wantHost: "",
+			host: "foo.example.com",
 		},
 		{
 			name: "populated with no match, but fallback present",
 			setup: func(g *Gateway) {
 				old := g.current.Load()
 				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
-					Add("foo.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "foo.example.com"}).
-					Add("example.org", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "example.org"}).
-					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
+					Add("foo.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
+					Add("example.org", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
+					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
 					AddFallback(&Listener{Certificate: &tls.Certificate{Certificate: match}}).
 					Build()
 				g.current.Store(old)
 			},
-			host:     "example.com",
-			wantHost: "",
+			host: "example.com",
 		},
 		{
 			name: "populated with exact match",
 			setup: func(g *Gateway) {
 				old := g.current.Load()
 				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
-					Add("example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "example.com"}).
+					Add("example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}}).
 					Build()
 				g.current.Store(old)
 			},
-			host:     "example.com",
-			wantHost: "example.com",
+			host: "example.com",
 		},
 		{
 			name: "populated with wildcard match",
 			setup: func(g *Gateway) {
 				old := g.current.Load()
 				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
-					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "*.com"}).
+					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: match}}).
 					Build()
 				g.current.Store(old)
 			},
-			host:     "example.com",
-			wantHost: "*.com",
+			host: "example.com",
 		},
 		{
 			name: "prioritises exact match when present",
 			setup: func(g *Gateway) {
 				old := g.current.Load()
 				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
-					Add("test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "test.example.com"}).
-					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
-					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.com"}).
+					Add("test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}}).
+					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
+					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
 					Build()
 				g.current.Store(old)
 			},
-			host:     "test.example.com",
-			wantHost: "test.example.com",
+			host: "test.example.com",
 		},
 		{
 			name: "prioritises more specific wildcard match",
 			setup: func(g *Gateway) {
 				old := g.current.Load()
 				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
-					Add("*.test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "*.test.example.com"}).
-					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.example.com"}).
-					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.com"}).
+					Add("*.test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}}).
+					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
+					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
 					Build()
 				g.current.Store(old)
 			},
-			host:     "foo.test.example.com",
-			wantHost: "*.test.example.com",
+			host: "foo.test.example.com",
 		},
 		{
 			name: "requires whole wildcard suffix to be present to match",
 			setup: func(g *Gateway) {
 				old := g.current.Load()
 				old.Listeners = trie.NewReverseTrieBuilder[Listener]().
-					Add("*.test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.test.example.com"}).
-					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}, Hostname: "*.example.com"}).
-					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}, Hostname: "*.com"}).
+					Add("*.test.example.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
+					Add("*.example.com", &Listener{Certificate: &tls.Certificate{Certificate: match}}).
+					Add("*.com", &Listener{Certificate: &tls.Certificate{Certificate: noMatch}}).
 					Build()
 				g.current.Store(old)
 			},
-			host:     "test.example.com",
-			wantHost: "*.example.com",
+			host: "test.example.com",
 		},
 	}
 
@@ -148,9 +140,6 @@ func TestGatewaySnapshotListenerForHost(t *testing.T) {
 			}
 			if tc.wantErr == nil && !slices.EqualFunc(ln.Certificate.Certificate, match, bytes.Equal) {
 				t.Errorf("ListenerForHost(%s) cert = %s, wanted %s", tc.host, ln.Certificate.Certificate, match)
-			}
-			if tc.wantErr == nil && ln.Hostname != tc.wantHost {
-				t.Errorf("ListenerForHost(%s) hostname = %s, wanted %s", tc.host, ln.Hostname, tc.wantHost)
 			}
 		})
 	}
@@ -286,7 +275,6 @@ func TestGatewaySnapshot(t *testing.T) {
 							Certificate: &tls.Certificate{
 								Certificate: [][]byte{[]byte("v1")},
 							},
-							Hostname: "example.com",
 						},
 					},
 				},
@@ -299,7 +287,6 @@ func TestGatewaySnapshot(t *testing.T) {
 							Certificate: &tls.Certificate{
 								Certificate: [][]byte{[]byte("v2")},
 							},
-							Hostname: "example.com",
 						},
 					},
 				},
@@ -328,7 +315,6 @@ func TestGatewaySnapshot(t *testing.T) {
 							Certificate: &tls.Certificate{
 								Certificate: [][]byte{[]byte("present")},
 							},
-							Hostname: "example.com",
 						},
 					},
 				},
@@ -412,7 +398,7 @@ func TestGatewayListenerMatchesHost(t *testing.T) {
 			name: "exact match host-specific listener with SNI==Host",
 			conf: GatewayConfig{
 				PerHostListeners: map[string]*Listener{
-					"example.com": {Hostname: "example.com"},
+					"example.com": {Certificate: &tls.Certificate{}},
 				},
 			},
 			sni:  "example.com",
@@ -423,7 +409,7 @@ func TestGatewayListenerMatchesHost(t *testing.T) {
 			name: "exact match host-specific listener with SNI!=Host",
 			conf: GatewayConfig{
 				PerHostListeners: map[string]*Listener{
-					"example.com": {Hostname: "example.com"},
+					"example.com": {Certificate: &tls.Certificate{}},
 				},
 			},
 			sni:  "example.com",
@@ -434,7 +420,7 @@ func TestGatewayListenerMatchesHost(t *testing.T) {
 			name: "wildcard match host-specific listener with SNI==Host",
 			conf: GatewayConfig{
 				PerHostListeners: map[string]*Listener{
-					"*.example.com": {Hostname: "*.example.com"},
+					"*.example.com": {Certificate: &tls.Certificate{}},
 				},
 			},
 			sni:  "test.example.com",
@@ -445,7 +431,7 @@ func TestGatewayListenerMatchesHost(t *testing.T) {
 			name: "wildcard match host-specific listener with SNI!=Host but matching",
 			conf: GatewayConfig{
 				PerHostListeners: map[string]*Listener{
-					"*.example.com": {Hostname: "*.example.com"},
+					"*.example.com": {Certificate: &tls.Certificate{}},
 				},
 			},
 			sni:  "test.example.com",
@@ -456,7 +442,7 @@ func TestGatewayListenerMatchesHost(t *testing.T) {
 			name: "wildcard match host-specific listener with SNI!=Host but too short",
 			conf: GatewayConfig{
 				PerHostListeners: map[string]*Listener{
-					"*.example.com": {Hostname: "*.example.com"},
+					"*.example.com": {Certificate: &tls.Certificate{}},
 				},
 			},
 			sni:  "test.example.com",
@@ -467,7 +453,7 @@ func TestGatewayListenerMatchesHost(t *testing.T) {
 			name: "wildcard match host-specific listener with SNI!=Host but suffix wrong",
 			conf: GatewayConfig{
 				PerHostListeners: map[string]*Listener{
-					"*.example.com": {Hostname: "*.example.com"},
+					"*.example.com": {Certificate: &tls.Certificate{}},
 				},
 			},
 			sni:  "test.example.com",
@@ -478,7 +464,7 @@ func TestGatewayListenerMatchesHost(t *testing.T) {
 			name: "wildcard match host-specific listener with SNI!=Host requires same separators",
 			conf: GatewayConfig{
 				PerHostListeners: map[string]*Listener{
-					"*.example.com": {Hostname: "*.example.com"},
+					"*.example.com": {Certificate: &tls.Certificate{}},
 				},
 			},
 			sni:  "test.example.com",
@@ -488,7 +474,7 @@ func TestGatewayListenerMatchesHost(t *testing.T) {
 		{
 			name: "fallback match matches non-empty input with SNI==Host",
 			conf: GatewayConfig{
-				Fallback: &Listener{Hostname: ""},
+				Fallback: &Listener{Certificate: &tls.Certificate{}},
 			},
 			sni:  "example.com",
 			host: "example.com",
@@ -497,7 +483,7 @@ func TestGatewayListenerMatchesHost(t *testing.T) {
 		{
 			name: "fallback match matches non-empty input with SNI!=Host",
 			conf: GatewayConfig{
-				Fallback: &Listener{Hostname: ""},
+				Fallback: &Listener{Certificate: &tls.Certificate{}},
 			},
 			sni:  "example.com",
 			host: "foo.example.com",
@@ -506,7 +492,7 @@ func TestGatewayListenerMatchesHost(t *testing.T) {
 		{
 			name: "fallback match does not matches empty input with SNI!=Host",
 			conf: GatewayConfig{
-				Fallback: &Listener{Hostname: ""},
+				Fallback: &Listener{Certificate: &tls.Certificate{}},
 			},
 			sni:  "example.com",
 			host: "",
