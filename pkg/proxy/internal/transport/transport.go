@@ -126,10 +126,11 @@ func (t *Transport) UpsertTLSPool(ctx context.Context, pool tls.Configs, version
 	return nil
 }
 
-// transportForRequest determines the correct [http3.Transport] to use for the
-// given request. Where necessary, if the backend target uses a custom TLS
+// transportForRequest determines the correct [CloseableTransport] to use for
+// the given request. Where necessary, if the backend target uses a custom TLS
 // config and does not currently have an entry in the transport cache, we
-// create a new one and insert it.
+// create a new one and insert it. Where the backend target has an invalid TLS
+// config, we return a [tlsMisconfiguredTransport].
 func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 	var host, port string
 	if !strings.ContainsRune(req.URL.Host, ':') {
@@ -186,6 +187,13 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 		return hostTr.Default
 	case tls.ConfigSourcePort:
 		tr := &http3.Transport{TLSClientConfig: clientTls}
+		hostTr.Ports[port] = portResolution{
+			Transport: tr,
+			Source:    source,
+		}
+		return tr
+	case tls.ConfigSourceInvalid:
+		tr := &tlsMisconfiguredTransport{}
 		hostTr.Ports[port] = portResolution{
 			Transport: tr,
 			Source:    source,

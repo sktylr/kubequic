@@ -25,9 +25,10 @@ func TestTransport_transportForRequest(t *testing.T) {
 
 	t.Run("transport selection", func(t *testing.T) {
 		type wantCache struct {
-			host       string
-			hasDefault bool
-			ports      []string
+			host              string
+			hasDefault        bool
+			ports             []string
+			wantMisconfigured bool
 		}
 		tests := []struct {
 			name     string
@@ -128,6 +129,20 @@ func TestTransport_transportForRequest(t *testing.T) {
 					ports:      []string{"8443"},
 				},
 			},
+			{
+				name: "invalid tls config creates misconfigured transport",
+				url:  "https://invalid.example:443",
+				tlsHosts: tls.Configs{
+					"invalid.example": {
+						Default: tls.Config{Invalid: true},
+					},
+				},
+				want: wantCache{
+					host:              "invalid.example",
+					ports:             []string{"443"},
+					wantMisconfigured: true,
+				},
+			},
 		}
 
 		for _, tc := range tests {
@@ -163,8 +178,14 @@ func TestTransport_transportForRequest(t *testing.T) {
 					t.Fatalf("expected default transport for host %q", tc.want.host)
 				}
 				for _, port := range tc.want.ports {
-					if hostTr.Ports == nil || hostTr.Ports[port].Transport == nil {
+					tr, ok := hostTr.Ports[port]
+					if !ok || tr.Transport == nil {
 						t.Fatalf("expected port transport for %s:%s", tc.want.host, port)
+					}
+					if tc.want.wantMisconfigured {
+						if _, ok := tr.Transport.(*tlsMisconfiguredTransport); !ok {
+							t.Fatalf("expected tls misconfigured for %s:%s, got %T", tc.want.host, port, tr.Transport)
+						}
 					}
 				}
 			})
@@ -186,6 +207,28 @@ func TestTransport_transportForRequest(t *testing.T) {
 		}
 		if len(tr.transports) != 1 {
 			t.Fatalf("expected 1 cached transport, got %d", len(tr.transports))
+		}
+	})
+
+	t.Run("invalid tls transport is cached and reused", func(t *testing.T) {
+		tr := NewTransport(baseTLS)
+		tr.tls = buildPool(baseTLS, tls.Configs{
+			"invalid.example": {Default: tls.Config{Invalid: true}},
+		})
+		req, _ := http.NewRequest("GET", "https://invalid.example:443", nil)
+
+		first := tr.transportForRequest(req)
+		second := tr.transportForRequest(req)
+
+		if first != second {
+			t.Fatalf("expected invalid transport to be reused")
+		}
+		if _, ok := first.(*tlsMisconfiguredTransport); !ok {
+			t.Fatalf("expected tlsMisconfiguredTransport, got %T", first)
+		}
+		hostTr := tr.transports["invalid.example"]
+		if hostTr.Ports["443"].Transport != first {
+			t.Fatalf("expected cached transport to match returned transport")
 		}
 	})
 
