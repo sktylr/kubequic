@@ -118,6 +118,9 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 }
 
 func (r *EventReceiver) backendTLSToConfig(conf client.BackendTLS, certs []client.BackendTLSCertificate) (tls.Config, error) {
+	if conf.Invalid {
+		return tls.Config{Invalid: true}, nil
+	}
 	tlsConf := tls.Config{
 		ServerName:      conf.ServerName,
 		SubjectAltNames: sets.NewSimpleSetOf(conf.SubjectAltNames...),
@@ -157,7 +160,8 @@ func isBackendTLSSet(conf client.BackendTLS) bool {
 	return conf.Certificates != nil ||
 		conf.ServerName != "" ||
 		conf.SubjectAltNames != nil ||
-		conf.UseSystemCertificates
+		conf.UseSystemCertificates ||
+		conf.Invalid
 }
 
 // certificateForGateway finds the first eligible certificate for the given
