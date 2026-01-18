@@ -46,6 +46,9 @@ type BackendTLS struct {
 	UseSystemCertificates bool     `json:"use_system_certificates"`
 	ServerName            string   `json:"server_name"`
 	SubjectAltNames       []string `json:"subject_alt_names"`
+	// Invalid should be used to indicate to the data plane that the control
+	// plane has deemed the TLS config to be invalid in some way.
+	Invalid bool `json:"invalid"`
 }
 
 type ServiceTLS struct {

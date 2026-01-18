@@ -340,6 +340,65 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "client config marks as invalid on default",
+			req: client.UpsertTLSPoolRequest{
+				Services: []client.ServiceTLS{
+					{
+						Name:      "svc",
+						Namespace: "default",
+						Default:   client.BackendTLS{Invalid: true},
+					},
+				},
+				Certificates: []client.BackendTLSCertificate{},
+			},
+			validateHosts: func(t *testing.T, hosts tls.Configs) {
+				hostConf, exists := hosts["svc.default"]
+				if !exists {
+					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
+				}
+				if len(hostConf.Ports) != 0 {
+					t.Errorf("Ports = %+v, wanted empty map", hostConf.Ports)
+				}
+				if !hostConf.Default.Invalid {
+					t.Fatalf("expected invalid default config")
+				}
+				if hostConf.Default.CAPool != nil {
+					t.Fatal("did not system cert pool on default when invalid")
+				}
+			},
+		},
+		{
+			name: "client config marks as invalid on ports",
+			req: client.UpsertTLSPoolRequest{
+				Services: []client.ServiceTLS{
+					{
+						Name:      "svc",
+						Namespace: "default",
+						Ports: map[uint16]client.BackendTLS{
+							443: {Invalid: true},
+						},
+					},
+				},
+				Certificates: []client.BackendTLSCertificate{},
+			},
+			validateHosts: func(t *testing.T, hosts tls.Configs) {
+				hostConf, exists := hosts["svc.default"]
+				if !exists {
+					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
+				}
+				conf, exists := hostConf.Ports[443]
+				if !exists {
+					t.Fatalf(`expected port 443 to be present in %+v`, hostConf.Ports)
+				}
+				if !conf.Invalid {
+					t.Fatalf("expected invalid default config")
+				}
+				if conf.CAPool != nil {
+					t.Fatal("did not expect system cert pool on invalid port-specific")
+				}
+			},
+		},
 	}
 
 	for _, tc := range tests {
