@@ -56,3 +56,12 @@ $ make kubequic-port-forward
 # Contact the gateway, verifying its certificate using the CA
 $ curl --http3-only https://localhost:8443/hello --cacert certs/ca.crt
 ```
+
+#### Rotations
+
+The example cluster supports a naive CA certificate rotation mechanism.
+Before a CA cert is renewed, we copy it and attach both versions - new and old - to the backend-service's TLS policy.
+This allows for a period of time where the backend-service's cert has been renewed but it has not yet been picked up by service runtime.
+This is common during demonstrations, since the kubelet typically takes ~1 minute to check a secret's status to understand whether it has changed when mounted to a container.
+As a result, there is a period of ~1 minute where the backend-service has not picked up the new cert.
+`make rotate-tls` will renew the CA certificate and renew all certs against it, as well as pushing the updated certs to the K8s cluster.
