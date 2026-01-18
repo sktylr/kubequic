@@ -48,6 +48,9 @@ func (p *Pool) ConfigForHostAndPort(host, port string) (*tls.Config, ConfigSourc
 	if source == ConfigSourceBase {
 		return p.base.Clone(), source
 	}
+	if config.Invalid {
+		return p.base.Clone(), ConfigSourceInvalid
+	}
 
 	custom := p.base.Clone()
 	custom.ServerName = config.ServerName

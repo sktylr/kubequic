@@ -15,6 +15,10 @@ const (
 	ConfigSourceHostDefault
 	// The config is for a specific port on a specific host.
 	ConfigSourcePort
+	// The config provided by the control plane is invalid in some way -
+	// typically this means that one or more provided certificates are invalid
+	// or otherwise unsuitable.
+	ConfigSourceInvalid
 )
 
 // ConfigSource indicates where the config came from.
@@ -28,6 +32,10 @@ type Config struct {
 	ServerName      string
 	SubjectAltNames sets.Set[string]
 	CAPool          *x509.CertPool
+	// Invalid should be used to indicate that the given config is invalid.
+	// This is typically used whenever a certificate received from the control
+	// plane is invalid.
+	Invalid bool
 }
 
 // HostConfig defines the TLS config for a single host. The host may have
@@ -77,6 +85,8 @@ func (s ConfigSource) String() string {
 		return "config source: host default"
 	case ConfigSourcePort:
 		return "config source: port"
+	case ConfigSourceInvalid:
+		return "config source: invalid"
 	default:
 		return "config source: unknown"
 	}
@@ -88,7 +98,8 @@ func (s ConfigSource) String() string {
 func (c Config) equal(other Config) bool {
 	return c.ServerName == other.ServerName &&
 		sets.Equal(c.SubjectAltNames, other.SubjectAltNames) &&
-		c.CAPool.Equal(other.CAPool)
+		c.CAPool.Equal(other.CAPool) &&
+		c.Invalid == other.Invalid
 }
 
 // toInternalConfig converts the per-host and per-port configs into ones
