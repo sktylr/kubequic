@@ -1314,11 +1314,12 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 						Namespace: "default",
 						Default: client.BackendTLS{
 							ServerName:   "svc.default",
-							Certificates: []uint{0, 1},
+							Certificates: []uint{0},
+							Invalid:      true,
 						},
 					},
 				},
-				Certificates: []client.BackendTLSCertificate{testdata.CACertificateBase64, {}},
+				Certificates: []client.BackendTLSCertificate{testdata.CACertificateBase64},
 			},
 		},
 		{
