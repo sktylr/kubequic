@@ -76,6 +76,30 @@ func TestConfigForHostAndPort(t *testing.T) {
 			port:       "443",
 			wantSource: ConfigSourceBase,
 		},
+		{
+			name: "should return invalid source when default config is invalid and no port specific exists",
+			hosts: Configs{
+				"example.com": {
+					Default: Config{Invalid: true},
+				},
+			},
+			host:       "example.com",
+			port:       "443",
+			wantSource: ConfigSourceInvalid,
+		},
+		{
+			name: "should return invalid source when port specific is invalid",
+			hosts: Configs{
+				"example.com": {
+					Ports: map[uint16]Config{
+						443: {Invalid: true},
+					},
+				},
+			},
+			host:       "example.com",
+			port:       "443",
+			wantSource: ConfigSourceInvalid,
+		},
 	}
 
 	for _, tc := range tests {
