@@ -389,8 +389,9 @@ func policyToRequest(policy BackendTLSPolicy, ctx *requestBuildingContext) clien
 		backend.Certificates = make([]uint, 0, policy.CACertificates.Size())
 		policy.CACertificates.ForEach(func(certRef CACertificateRef) {
 			cert, exists := ctx.Clone.certs.Get(certRef)
-			if !exists {
-				// TODO: we will want to mark this as invalid in the future
+			if !exists || len(cert.raw) == 0 {
+				// TODO: could log this
+				backend.Invalid = true
 				return
 			}
 			index, ok := ctx.CertsToIndex[certRef]
