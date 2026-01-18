@@ -2,3 +2,4 @@
 !backend-service.key
 !ca.key
 !gw.key
+!old-ca.key

@@ -1,6 +1,8 @@
 .PHONY: ca backend-service gw refresh clean
 
 ca:
+	mv ca.key old-ca.key
+	mv ca.crt old-ca.crt
 	openssl req -x509 -nodes -days 365 \
 		-newkey rsa:2048 \
 		-keyout ca.key \

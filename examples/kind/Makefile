@@ -12,6 +12,10 @@ apply-crd:
 	kubectl apply -k "github.com/kubernetes-sigs/gateway-api/config/crd"
 
 ca:
+	kubectl create secret generic rotated-ca-cert \
+		--from-file=ca.crt=certs/old-ca.crt \
+		-n default \
+		--dry-run=client -o yaml | kubectl apply -f -
 	kubectl create secret generic ca-cert \
 		--from-file=certs/ca.crt \
 		-n default \
