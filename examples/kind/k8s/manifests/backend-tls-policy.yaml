@@ -15,6 +15,9 @@ spec:
       - name: ca-cert
         kind: Secret
         group: ""
+      - name: rotated-ca-cert
+        kind: Secret
+        group: ""
     subjectAltNames:
       - type: Hostname
         hostname: backend-service
