@@ -61,7 +61,9 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 		for port, conf := range svcConf.Ports {
 			tlsConf, err := r.backendTLSToConfig(conf, req.Certificates)
 			if err != nil {
-				return err
+				// TODO: could log this properly
+				fmt.Println(err)
+				tlsConf.Invalid = true
 			}
 			hc.Ports[port] = tlsConf
 		}
@@ -69,7 +71,9 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 		if isBackendTLSSet(svcConf.Default) {
 			tlsConf, err := r.backendTLSToConfig(svcConf.Default, req.Certificates)
 			if err != nil {
-				return err
+				// TODO: could log this properly
+				fmt.Println(err)
+				tlsConf.Invalid = true
 			}
 			hc.Default = tlsConf
 		}

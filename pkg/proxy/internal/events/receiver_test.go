@@ -44,7 +44,6 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 	tests := []struct {
 		name          string
 		req           client.UpsertTLSPoolRequest
-		wantErr       error
 		validateHosts func(t *testing.T, hosts tls.Configs)
 	}{
 		{
@@ -125,6 +124,8 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 			req: client.UpsertTLSPoolRequest{
 				Services: []client.ServiceTLS{
 					{
+						Name:      "svc",
+						Namespace: "default",
 						Default: client.BackendTLS{
 							Certificates: []uint{0},
 						},
@@ -132,13 +133,29 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 				},
 				Certificates: []client.BackendTLSCertificate{[]byte("not base64")},
 			},
-			wantErr: ErrInvalidCertificate,
+			validateHosts: func(t *testing.T, hosts tls.Configs) {
+				hostConf, exists := hosts["svc.default"]
+				if !exists {
+					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
+				}
+				if len(hostConf.Ports) != 0 {
+					t.Errorf("Ports = %+v, wanted empty map", hostConf.Ports)
+				}
+				if !hostConf.Default.Invalid {
+					t.Fatalf("expected invalid default config")
+				}
+				if hostConf.Default.CAPool != nil {
+					t.Fatal("did not system cert pool on default when invalid")
+				}
+			},
 		},
 		{
 			name: "invalid custom certificate in ports",
 			req: client.UpsertTLSPoolRequest{
 				Services: []client.ServiceTLS{
 					{
+						Name:      "svc",
+						Namespace: "default",
 						Ports: map[uint16]client.BackendTLS{
 							443: {
 								Certificates: []uint{0},
@@ -148,13 +165,30 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 				},
 				Certificates: []client.BackendTLSCertificate{[]byte("not base64")},
 			},
-			wantErr: ErrInvalidCertificate,
+			validateHosts: func(t *testing.T, hosts tls.Configs) {
+				hostConf, exists := hosts["svc.default"]
+				if !exists {
+					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
+				}
+				conf, exists := hostConf.Ports[443]
+				if !exists {
+					t.Fatalf(`expected port 443 to be present in %+v`, hostConf.Ports)
+				}
+				if !conf.Invalid {
+					t.Fatalf("expected invalid default config")
+				}
+				if conf.CAPool != nil {
+					t.Fatal("did not expect system cert pool on invalid port-specific")
+				}
+			},
 		},
 		{
 			name: "certificate index out of bounds on default",
 			req: client.UpsertTLSPoolRequest{
 				Services: []client.ServiceTLS{
 					{
+						Name:      "svc",
+						Namespace: "default",
 						Default: client.BackendTLS{
 							Certificates: []uint{0},
 						},
@@ -162,13 +196,29 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 				},
 				Certificates: []client.BackendTLSCertificate{},
 			},
-			wantErr: ErrCertificateIndexOutOfBounds,
+			validateHosts: func(t *testing.T, hosts tls.Configs) {
+				hostConf, exists := hosts["svc.default"]
+				if !exists {
+					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
+				}
+				if len(hostConf.Ports) != 0 {
+					t.Errorf("Ports = %+v, wanted empty map", hostConf.Ports)
+				}
+				if !hostConf.Default.Invalid {
+					t.Fatalf("expected invalid default config")
+				}
+				if hostConf.Default.CAPool != nil {
+					t.Fatal("did not system cert pool on default when invalid")
+				}
+			},
 		},
 		{
 			name: "certificate index out of bounds on ports",
 			req: client.UpsertTLSPoolRequest{
 				Services: []client.ServiceTLS{
 					{
+						Name:      "svc",
+						Namespace: "default",
 						Ports: map[uint16]client.BackendTLS{
 							443: {
 								Certificates: []uint{0},
@@ -178,7 +228,22 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 				},
 				Certificates: []client.BackendTLSCertificate{},
 			},
-			wantErr: ErrCertificateIndexOutOfBounds,
+			validateHosts: func(t *testing.T, hosts tls.Configs) {
+				hostConf, exists := hosts["svc.default"]
+				if !exists {
+					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
+				}
+				conf, exists := hostConf.Ports[443]
+				if !exists {
+					t.Fatalf(`expected port 443 to be present in %+v`, hostConf.Ports)
+				}
+				if !conf.Invalid {
+					t.Fatalf("expected invalid default config")
+				}
+				if conf.CAPool != nil {
+					t.Fatal("did not expect system cert pool on invalid port-specific")
+				}
+			},
 		},
 		{
 			name: "custom certificate success only default",
@@ -210,7 +275,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 			},
 		},
 		{
-			name: "multiple configs on same host",
+			name: "multiple configs on same host, 1 invalid",
 			req: client.UpsertTLSPoolRequest{
 				Services: []client.ServiceTLS{
 					{
@@ -221,6 +286,10 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 							ServerName:   "svc.default",
 						},
 						Ports: map[uint16]client.BackendTLS{
+							80: {
+								Certificates: []uint{3},
+								ServerName:   "invalid.com",
+							},
 							443: {
 								Certificates: []uint{0},
 								ServerName:   "443.svc.default",
@@ -266,6 +335,9 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 				if hostConf.Default.ServerName != "svc.default" {
 					t.Fatalf(`Default.ServerName = %+s, wanted "svc.default"`, hostConf.Default.ServerName)
 				}
+				if c, ok := hostConf.Ports[80]; !ok || !c.Invalid {
+					t.Fatalf("expected config on port 80 to be invalid: %+v", c)
+				}
 			},
 		},
 	}
@@ -277,30 +349,19 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 
 			err := r.UpsertTLSPool(t.Context(), tc.req)
 
-			if tc.wantErr != nil {
-				if err == nil {
-					t.Fatalf("expected error")
-				}
-				if !errors.Is(err, tc.wantErr) {
-					t.Fatalf("wrong error: %v", err)
-				}
-				if mock.called {
-					t.Fatal("receiver should not have been called")
-				}
-			} else {
-				if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-				if !mock.called {
-					t.Fatal("receiver was not called")
-				}
-				if tc.validateHosts != nil {
-					tc.validateHosts(t, mock.hosts)
-				}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !mock.called {
+				t.Fatal("receiver was not called")
+			}
+			if tc.validateHosts != nil {
+				tc.validateHosts(t, mock.hosts)
 			}
 		})
 	}
 }
+
 func TestEventReceiverUpsertGateway(t *testing.T) {
 	tests := []struct {
 		name     string
