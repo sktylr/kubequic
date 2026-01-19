@@ -53,6 +53,7 @@ func (r *configMapReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	err := ctrl.NewControllerManagedBy(mgr).
 		For(&corev1.ConfigMap{}).
 		Watches(&gwv1.BackendTLSPolicy{}, handler.EnqueueRequestsFromMapFunc(r.certificateRefsForBackendPolicy)).
+		Watches(&gwv1.Gateway{}, handler.EnqueueRequestsFromMapFunc(r.certificateRefsForGateway)).
 		Complete(r)
 	if err != nil {
 		return errors.Join(ErrConfigMapReconcilerSetupFailed, err)
@@ -182,6 +183,49 @@ func (r *configMapReconciler) certificateRefsForBackendPolicy(_ context.Context,
 		}
 		l.Info("Adding CACertificate to BackendTLSPolicy fan-out query", "req", req)
 		reqs = append(reqs, req)
+	}
+
+	return reqs
+}
+
+// certificateRefsForGateway finds the references for all certificates stored
+// in [corev1.ConfigMap]s that are under valid listeners for the given
+// [corev1.Gateway].
+func (r *configMapReconciler) certificateRefsForGateway(_ context.Context, o client.Object) []ctrl.Request {
+	l := r.log.WithValues("namespace", o.GetNamespace(), "name", o.GetName())
+	gw, ok := o.(*gwv1.Gateway)
+	if !ok {
+		l.Error(fmt.Errorf("%w, type=%T", errObjectIsNotGateway, o), "Object has unexpected type")
+		return []ctrl.Request{}
+	}
+
+	reqs := make([]ctrl.Request, 0, len(gw.Spec.Listeners))
+	for _, ln := range gw.Spec.Listeners {
+		if ln.Protocol != gwv1.HTTPSProtocolType || ln.TLS == nil || *ln.TLS.Mode != gwv1.TLSModeTerminate {
+			continue
+		}
+		for _, ref := range ln.TLS.CertificateRefs {
+			if ref.Kind == nil ||
+				*ref.Kind != "ConfigMap" ||
+				(ref.Group != nil && *ref.Group != "" && *ref.Group != "core") {
+				continue
+			}
+			var ns string
+			if ref.Namespace != nil {
+				ns = string(*ref.Namespace)
+			}
+			if ns == "" {
+				ns = gw.Namespace
+			}
+			req := ctrl.Request{
+				NamespacedName: types.NamespacedName{
+					Name:      string(ref.Name),
+					Namespace: ns,
+				},
+			}
+			l.Info("Adding Certificate to Gateway fan-out query", "req", req)
+			reqs = append(reqs, req)
+		}
 	}
 
 	return reqs

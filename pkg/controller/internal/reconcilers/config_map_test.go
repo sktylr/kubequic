@@ -317,3 +317,128 @@ func TestConfigMapReconciler_certificateRefsForBackendPolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigMapReconciler_certificateRefsForGateway(t *testing.T) {
+	tests := []struct {
+		name string
+		pol  client.Object
+		want []ctrl.Request
+	}{
+		{
+			name: "no requests enqueued when object is not Gateway",
+			pol:  &corev1.Secret{},
+			want: []ctrl.Request{},
+		},
+		{
+			name: "enqueues any refs for secrets on listeners supporting edge-terminating HTTPS",
+			pol: &gwv1.Gateway{
+				ObjectMeta: v1.ObjectMeta{
+					Name:      "gw1",
+					Namespace: "namespace",
+				},
+				Spec: gwv1.GatewaySpec{
+					Listeners: []gwv1.Listener{
+						{
+							Name:     "non-http is ignored",
+							Protocol: gwv1.HTTPProtocolType,
+							TLS: &gwv1.ListenerTLSConfig{
+								Mode: ptr(gwv1.TLSModeTerminate),
+								CertificateRefs: []gwv1.SecretObjectReference{
+									{
+										Name:  "ignore-me",
+										Kind:  ptr(gwv1.Kind("ConfigMap")),
+										Group: ptr(gwv1.Group("core")),
+									},
+								},
+							},
+						},
+						{
+							Name:     "https but passthrough so ignored",
+							Protocol: gwv1.HTTPSProtocolType,
+							TLS: &gwv1.ListenerTLSConfig{
+								Mode: ptr(gwv1.TLSModePassthrough),
+								CertificateRefs: []gwv1.SecretObjectReference{
+									{
+										Name:  "ignore-me-2",
+										Kind:  ptr(gwv1.Kind("ConfigMap")),
+										Group: ptr(gwv1.Group("core")),
+									},
+								},
+							},
+						},
+						{
+							Name:     "https but no TLS config so ignored",
+							Protocol: gwv1.HTTPSProtocolType,
+							TLS:      nil,
+						},
+						{
+							Name:     "terminating https is accepted",
+							Protocol: gwv1.HTTPSProtocolType,
+							TLS: &gwv1.ListenerTLSConfig{
+								Mode: ptr(gwv1.TLSModeTerminate),
+								CertificateRefs: []gwv1.SecretObjectReference{
+									{
+										Name:  "ignore-me-3",
+										Kind:  ptr(gwv1.Kind("ConfigMap")),
+										Group: ptr(gwv1.Group("non-core")),
+									},
+									{
+										Name:  "secret-1",
+										Kind:  ptr(gwv1.Kind("Secret")),
+										Group: ptr(gwv1.Group("")),
+									},
+									{
+										Name:      "cm-1",
+										Kind:      ptr(gwv1.Kind("ConfigMap")),
+										Group:     ptr(gwv1.Group("")),
+										Namespace: ptr(gwv1.Namespace("ns")),
+									},
+									{
+										Name:      "cm-2",
+										Kind:      ptr(gwv1.Kind("ConfigMap")),
+										Group:     ptr(gwv1.Group("core")),
+										Namespace: ptr(gwv1.Namespace("")),
+									},
+									{
+										Name: "cm-3",
+										Kind: ptr(gwv1.Kind("ConfigMap")),
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			want: []ctrl.Request{
+				{
+					NamespacedName: types.NamespacedName{
+						Name:      "cm-1",
+						Namespace: "ns",
+					},
+				},
+				{
+					NamespacedName: types.NamespacedName{
+						Name:      "cm-2",
+						Namespace: "namespace",
+					},
+				},
+				{
+					NamespacedName: types.NamespacedName{
+						Name:      "cm-3",
+						Namespace: "namespace",
+					},
+				},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &configMapReconciler{}
+			reqs := r.certificateRefsForGateway(t.Context(), tc.pol)
+			if !slices.Equal(reqs, tc.want) {
+				t.Errorf("requests = %+v, wanted %+v", reqs, tc.want)
+			}
+		})
+	}
+}
