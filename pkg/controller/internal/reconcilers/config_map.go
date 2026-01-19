@@ -199,6 +199,11 @@ func (r *configMapReconciler) certificateRefsForGateway(_ context.Context, o cli
 		return []ctrl.Request{}
 	}
 
+	gwcRef := tls.GatewayClassRef(gw.Spec.GatewayClassName)
+	if r.frontendTLS.GetGatewayClassStatus(gwcRef) == tls.GatewayClassStatusUnmanaged {
+		return []ctrl.Request{}
+	}
+
 	reqs := make([]ctrl.Request, 0, len(gw.Spec.Listeners))
 	for _, ln := range gw.Spec.Listeners {
 		if ln.Protocol != gwv1.HTTPSProtocolType || ln.TLS == nil || *ln.TLS.Mode != gwv1.TLSModeTerminate {

@@ -318,14 +318,43 @@ func TestSecretReconciler_certificateRefsForBackendPolicy(t *testing.T) {
 
 func TestSecretReconciler_certificateRefsForGateway(t *testing.T) {
 	tests := []struct {
-		name string
-		pol  client.Object
-		want []ctrl.Request
+		name   string
+		pol    client.Object
+		status tls.GatewayClassStatus
+		want   []ctrl.Request
 	}{
 		{
 			name: "no requests enqueued when object is not Gateway",
 			pol:  &corev1.Secret{},
 			want: []ctrl.Request{},
+		},
+		{
+			name: "no requests enqueued when object is owned by unmanaged gatewayclass",
+			pol: &gwv1.Gateway{
+				ObjectMeta: v1.ObjectMeta{
+					Name:      "gw1",
+					Namespace: "namespace",
+				},
+				Spec: gwv1.GatewaySpec{
+					GatewayClassName: "parent-class",
+					Listeners: []gwv1.Listener{
+						{
+							Name:     "listener is valid but parent class is unmanaged",
+							Protocol: gwv1.HTTPSProtocolType,
+							TLS: &gwv1.ListenerTLSConfig{
+								Mode: ptr(gwv1.TLSModeTerminate),
+								CertificateRefs: []gwv1.SecretObjectReference{
+									{
+										Name: "secret-1",
+										Kind: ptr(gwv1.Kind("Secret")),
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			status: tls.GatewayClassStatusUnmanaged,
 		},
 		{
 			name: "enqueues any refs for secrets on listeners supporting edge-terminating HTTPS",
@@ -407,6 +436,7 @@ func TestSecretReconciler_certificateRefsForGateway(t *testing.T) {
 					},
 				},
 			},
+			status: tls.GatewayClassStatusManaged,
 			want: []ctrl.Request{
 				{
 					NamespacedName: types.NamespacedName{
@@ -432,7 +462,9 @@ func TestSecretReconciler_certificateRefsForGateway(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			r := &secretReconciler{}
+			frontendMgr := testutil.NewFakeFrontendTLSManager().(*testutil.FakeFrontendTLSManager)
+			frontendMgr.GetGatewayClassStatusResponses = append(frontendMgr.GetGatewayClassStatusResponses, tc.status)
+			r := &secretReconciler{frontendTLS: frontendMgr}
 			reqs := r.certificateRefsForGateway(t.Context(), tc.pol)
 			if !slices.Equal(reqs, tc.want) {
 				t.Errorf("requests = %+v, wanted %+v", reqs, tc.want)
