@@ -11,7 +11,9 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
@@ -215,6 +217,100 @@ func TestSecretReconcilerReconcile(t *testing.T) {
 				if !slices.Equal(frontendTLS.DeleteCertificateArgs, tc.wantFrontendDeleteCalls) {
 					t.Fatalf(`frontend delete calls = %+v, wanted %+v`, frontendTLS.DeleteCertificateArgs, tc.wantFrontendDeleteCalls)
 				}
+			}
+		})
+	}
+}
+
+func TestSecretReconciler_certificateRefsForBackendPolicy(t *testing.T) {
+	system := gwv1.WellKnownCACertificatesSystem
+	tests := []struct {
+		name string
+		pol  client.Object
+		want []ctrl.Request
+	}{
+		{
+			name: "no requests enqueued when object is not BackendTLSPolicy",
+			pol:  &corev1.Secret{},
+			want: []ctrl.Request{},
+		},
+		{
+			name: "using system certs does not enqueue requests",
+			pol: &gwv1.BackendTLSPolicy{
+				Spec: gwv1.BackendTLSPolicySpec{
+					Validation: gwv1.BackendTLSPolicyValidation{
+						WellKnownCACertificates: &system,
+						// Even if we attach CA certificate refs we should not
+						// enqueue anything.
+						CACertificateRefs: []gwv1.LocalObjectReference{
+							{
+								Name:  "secret-1",
+								Kind:  "Secret",
+								Group: "core",
+							},
+						},
+					},
+				},
+			},
+			want: []ctrl.Request{},
+		},
+		{
+			name: "using CA certs enqueues any refs for secrets",
+			pol: &gwv1.BackendTLSPolicy{
+				ObjectMeta: v1.ObjectMeta{
+					Name:      "pol1",
+					Namespace: "namespace",
+				},
+				Spec: gwv1.BackendTLSPolicySpec{
+					Validation: gwv1.BackendTLSPolicyValidation{
+						CACertificateRefs: []gwv1.LocalObjectReference{
+							{
+								Name:  "secret-1",
+								Kind:  "Secret",
+								Group: "core",
+							},
+							{
+								Name:  "cm-1",
+								Kind:  "ConfigMap",
+								Group: "core",
+							},
+							{
+								Name:  "secret-2",
+								Kind:  "Secret",
+								Group: "",
+							},
+							{
+								Name:  "secret-3",
+								Kind:  "Secret",
+								Group: "non-core",
+							},
+						},
+					},
+				},
+			},
+			want: []ctrl.Request{
+				{
+					NamespacedName: types.NamespacedName{
+						Name:      "secret-1",
+						Namespace: "namespace",
+					},
+				},
+				{
+					NamespacedName: types.NamespacedName{
+						Name:      "secret-2",
+						Namespace: "namespace",
+					},
+				},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &secretReconciler{}
+			reqs := r.certificateRefsForBackendPolicy(t.Context(), tc.pol)
+			if !slices.Equal(reqs, tc.want) {
+				t.Errorf("requests = %+v, wanted %+v", reqs, tc.want)
 			}
 		})
 	}
