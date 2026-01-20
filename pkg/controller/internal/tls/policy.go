@@ -7,12 +7,6 @@ import (
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
-// CACertificateRef stores metadata about the source of a CA certificate
-type CACertificateRef = targetRef
-
-// CertificateRef stores metadata about the source of leaf certificate.
-type CertificateRef = targetRef
-
 // BackendTLSPolicyName stores the name and namespace for a given
 // [BackendTLSPolicy].
 type BackendTLSPolicyName namespacedName
@@ -41,7 +35,7 @@ type BackendTLSPolicy struct {
 	// The CA(s) that can be used to trust the identity of the service. When
 	// empty, we assume that the service should use the system CA to verify its
 	// identity, since TLS will be needed in any case.
-	CACertificates sets.Set[CACertificateRef]
+	CACertificates sets.Set[CertificateRef]
 	// Determines whether the TLS policy should be based on the system CA
 	// certificates, or should start from an empty slate.
 	UseSystemCertificates bool
@@ -54,18 +48,6 @@ type BackendTLSPolicy struct {
 	// server name within the certificate presented by the backend. At most 5
 	// are permitted.
 	SubjectAltNames sets.Set[string]
-}
-
-// A CACertificate stores a raw base64-encoded PEM-encoded CA certificate.
-type CACertificate struct {
-	raw []byte
-}
-
-// Certificates stores the (cert, private key) pair needed for a leaf
-// certificate. Both properties are PEM-encoded then encoded in base64.
-type Certificate struct {
-	cert []byte
-	key  []byte
 }
 
 type service struct {
