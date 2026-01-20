@@ -69,6 +69,9 @@ type CertificateManager interface {
 	// LeafCertificates takes a snapshot of the current certificate state and
 	// copies all leaf certificates into an immutable map.
 	LeafCertificates() *maps.ReadonlyMap[CertificateRef, LeafCertificate]
+	// CACertificates takes a snapshot of the current certificate state and
+	// copies all CA certificates into an immutable map.
+	CACertificates() *maps.ReadonlyMap[CertificateRef, CACertificate]
 }
 
 type certificateManager struct {
@@ -121,6 +124,18 @@ func (m *certificateManager) LeafCertificates() *maps.ReadonlyMap[CertificateRef
 			return
 		}
 		out[ref] = LeafCertificate{Cert: c.Cert, Key: c.Key}
+	})
+	return maps.NewReadonlyMap(out)
+}
+
+func (m *certificateManager) CACertificates() *maps.ReadonlyMap[CertificateRef, CACertificate] {
+	clone := m.s.ReadonlyClone()
+	out := make(map[CertificateRef]CACertificate, clone.Certs.Size())
+	clone.Certs.ForEach(func(ref CertificateRef, c certificate) {
+		if !c.IsCA {
+			return
+		}
+		out[ref] = CACertificate{Cert: c.Cert}
 	})
 	return maps.NewReadonlyMap(out)
 }

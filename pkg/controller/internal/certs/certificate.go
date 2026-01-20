@@ -23,6 +23,12 @@ type LeafCertificate struct {
 	Key  []byte
 }
 
+// CACertificate represents a single certificate used to issue or verify leaf
+// certificates.
+type CACertificate struct {
+	Cert []byte
+}
+
 type certificate struct {
 	Cert []byte
 	Key  []byte
