@@ -3,11 +3,15 @@ package reconcilers
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
+	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
@@ -62,8 +66,40 @@ func (r *serviceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 }
 
 func (r *serviceReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	if err := ctrl.NewControllerManagedBy(mgr).For(&corev1.Service{}).Complete(r); err != nil {
+	err := ctrl.NewControllerManagedBy(mgr).
+		For(&corev1.Service{}).
+		Watches(&gwv1.BackendTLSPolicy{}, handler.EnqueueRequestsFromMapFunc(r.servicesForBackendPolicy)).
+		Complete(r)
+	if err != nil {
 		return errors.Join(ErrServiceReconcilerSetupFailed, err)
 	}
 	return nil
+}
+
+// servicesForBackendPolicy finds the services referenced in a
+// [gwv1.BackendTLSPolicy] and returns a list of requests for the services to
+// be enqueued onto the [serviceReconciler].
+func (r *serviceReconciler) servicesForBackendPolicy(_ context.Context, o client.Object) []ctrl.Request {
+	l := r.log.WithValues("namespace", o.GetNamespace(), "name", o.GetName())
+	pol, ok := o.(*gwv1.BackendTLSPolicy)
+	if !ok {
+		l.Error(fmt.Errorf("%w: type=%T", errObjectIsNotBackendTLSPolicy, o), "Object has unexpected type")
+		return []ctrl.Request{}
+	}
+
+	reqs := make([]ctrl.Request, 0, len(pol.Spec.TargetRefs))
+	for _, ref := range pol.Spec.TargetRefs {
+		if ref.Kind != "Service" || (ref.Group != "" && ref.Group != "core") {
+			continue
+		}
+		req := ctrl.Request{
+			NamespacedName: types.NamespacedName{
+				Name:      string(ref.Name),
+				Namespace: pol.Namespace,
+			},
+		}
+		reqs = append(reqs, req)
+	}
+
+	return reqs
 }
