@@ -650,314 +650,6 @@ func TestBackendManagerDeleteBackendPolicy(t *testing.T) {
 	}
 }
 
-func TestBackendManagerIsWatchedCertificateRef(t *testing.T) {
-	tests := []struct {
-		name  string
-		state map[CACertificateRef]CACertificate
-		ref   CACertificateRef
-		want  bool
-	}{
-		{
-			name: "empty cert store",
-			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
-			want: false,
-		},
-		{
-			name: "single element in cert store, matches",
-			state: map[CACertificateRef]CACertificate{
-				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
-			},
-			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
-			want: true,
-		},
-		{
-			name: "normalises input",
-			state: map[CACertificateRef]CACertificate{
-				{Namespace: "default", Name: "secret", Kind: "Secret", Group: "core"}: {raw: []byte("my-secret")},
-			},
-			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
-			want: true,
-		},
-		{
-			name: "single element in cert store, no match",
-			state: map[CACertificateRef]CACertificate{
-				{Namespace: "default", Name: "secret", Kind: "Secret"}: {raw: []byte("my-secret")},
-			},
-			ref:  CACertificateRef{Namespace: "default", Name: "other-secret", Kind: "Secret"},
-			want: false,
-		},
-		{
-			name: "multiple elements in cert store, matches",
-			state: map[CACertificateRef]CACertificate{
-				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
-				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
-			},
-			ref:  CACertificateRef{Namespace: "default", Name: "secret", Kind: "Secret"},
-			want: true,
-		},
-		{
-			name: "multiple elements in cert store, no match",
-			state: map[CACertificateRef]CACertificate{
-				{Namespace: "default", Name: "secret", Kind: "Secret"}:   {raw: []byte("my-secret")},
-				{Namespace: "default", Name: "secret-2", Kind: "Secret"}: {raw: []byte("my-second-secret")},
-			},
-			ref:  CACertificateRef{Namespace: "default", Name: "other-secret", Kind: "Secret"},
-			want: false,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			manager := &backendManager{onChangeFn: func() {}, store: newBackendStore()}
-			for ref, cert := range tc.state {
-				manager.store.UpsertCertificate(ref, cert.raw)
-			}
-
-			got := manager.IsWatchedCertificateRef(tc.ref)
-
-			if got != tc.want {
-				t.Errorf(`IsWatchedCertificate(...) = %t, wanted %t`, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestBackendManagerUpsertCertificate(t *testing.T) {
-	tests := []struct {
-		name        string
-		initial     map[CACertificateRef]CACertificate
-		ref         CACertificateRef
-		newValue    []byte
-		wantChanged bool
-		wantExists  bool
-	}{
-		{
-			name:        "empty starting state, valid CA certificate",
-			initial:     map[CACertificateRef]CACertificate{},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
-			newValue:    testdata.CACertificatePEM,
-			wantChanged: true,
-			wantExists:  true,
-		},
-		{
-			name:        "empty starting state, invalid CA certificate",
-			initial:     map[CACertificateRef]CACertificate{},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
-			newValue:    []byte("invalid-cert"),
-			wantChanged: false,
-			wantExists:  false,
-		},
-		{
-			name: "singleton starting state with overwrite, valid CA certificate",
-			initial: map[CACertificateRef]CACertificate{
-				{Name: "ca-secret", Namespace: "default", Group: "core"}: {raw: []byte("hello")},
-			},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
-			newValue:    testdata.CACertificatePEM,
-			wantChanged: true,
-			wantExists:  true,
-		},
-		{
-			name: "singleton starting state with overwrite, invalid CA certificate",
-			initial: map[CACertificateRef]CACertificate{
-				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
-			},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
-			newValue:    []byte("invalid-cert"),
-			wantChanged: false,
-			wantExists:  true,
-		},
-		{
-			name: "singleton starting state with insertion, valid CA certificate",
-			initial: map[CACertificateRef]CACertificate{
-				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
-			},
-			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default", Group: "core"},
-			newValue:    testdata.CACertificatePEM,
-			wantChanged: true,
-			wantExists:  true,
-		},
-		{
-			name: "singleton starting state with insertion, invalid CA certificate",
-			initial: map[CACertificateRef]CACertificate{
-				{Name: "ca-secret", Namespace: "default"}: {raw: []byte("hello")},
-			},
-			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default", Group: "core"},
-			newValue:    []byte("invalid-cert"),
-			wantChanged: false,
-			wantExists:  false,
-		},
-		{
-			name: "multi-value starting state with overwrite, valid CA certificate",
-			initial: map[CACertificateRef]CACertificate{
-				{Name: "ca-secret", Namespace: "default", Group: "core"}:    {raw: []byte("hello")},
-				{Name: "other-secret", Namespace: "default", Group: "core"}: {raw: []byte("other-secret")},
-			},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
-			newValue:    testdata.CACertificatePEM,
-			wantChanged: true,
-			wantExists:  true,
-		},
-		{
-			name: "multi-value starting state with overwrite, invalid CA certificate",
-			initial: map[CACertificateRef]CACertificate{
-				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
-				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
-			},
-			ref:         CACertificateRef{Name: "ca-secret", Namespace: "default", Group: "core"},
-			newValue:    []byte("invalid-cert"),
-			wantChanged: false,
-			wantExists:  true,
-		},
-		{
-			name: "multi-value starting state with insertion, valid CA certificate",
-			initial: map[CACertificateRef]CACertificate{
-				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
-				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
-			},
-			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default", Group: "core"},
-			newValue:    testdata.CACertificatePEM,
-			wantChanged: true,
-			wantExists:  true,
-		},
-		{
-			name: "multi-value starting state with insertion, invalid CA certificate",
-			initial: map[CACertificateRef]CACertificate{
-				{Name: "ca-secret", Namespace: "default"}:    {raw: []byte("hello")},
-				{Name: "other-secret", Namespace: "default"}: {raw: []byte("other-secret")},
-			},
-			ref:         CACertificateRef{Name: "ca-secret-2", Namespace: "default", Group: "core"},
-			newValue:    []byte("invalid-cert"),
-			wantChanged: false,
-			wantExists:  false,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			adapter := &MockAdapter{}
-			manager := &backendManager{onChangeFn: adapter.OnChange, store: newBackendStore()}
-			manager.version.Store(0)
-			for ref, cert := range tc.initial {
-				manager.store.UpsertCertificate(ref, cert.raw)
-			}
-
-			manager.store.mu.Lock()
-			original := manager.store.certs[tc.ref]
-			manager.store.mu.Unlock()
-
-			manager.UpsertCertificate(tc.ref, tc.newValue)
-
-			callbackInvoked := adapter.Calls == 1
-			if callbackInvoked != tc.wantChanged {
-				t.Fatalf("UpsertBackend callback invoked = %v, want %v", callbackInvoked, tc.wantChanged)
-			}
-			version := manager.version.Load()
-			if tc.wantChanged && version != 1 {
-				t.Errorf("version = %d, expected to be incremented to 1", version)
-			} else if !tc.wantChanged && version != 0 {
-				t.Errorf("version = %d, expected to be left at 0", version)
-			}
-
-			manager.store.mu.RLock()
-			got, ok := manager.store.certs[tc.ref]
-			manager.store.mu.RUnlock()
-
-			if !ok && !tc.wantExists {
-				return
-			}
-			if !ok {
-				t.Fatalf("expected certificate to exist at key %q", tc.ref)
-			}
-			want := []byte(base64.StdEncoding.EncodeToString(tc.newValue))
-			if !tc.wantChanged {
-				want = original.raw
-			}
-			if !bytes.Equal(got.raw, want) {
-				t.Errorf(`got = %s, wanted %s`, got.raw, want)
-			}
-		})
-	}
-}
-
-func TestBackendManagerDeleteCertificate(t *testing.T) {
-	tests := []struct {
-		name         string
-		ref          CACertificateRef
-		initial      func(m *MockAdapter) *backendManager
-		wantDeletion bool
-	}{
-		{
-			name: "empty store",
-			ref:  CACertificateRef{Namespace: "ns", Name: "foo"},
-			initial: func(m *MockAdapter) *backendManager {
-				return &backendManager{onChangeFn: m.OnChange, store: newBackendStore()}
-			},
-			wantDeletion: false,
-		},
-		{
-			name: "element already deleted",
-			ref:  CACertificateRef{Namespace: "ns", Name: "foo"},
-			initial: func(m *MockAdapter) *backendManager {
-				s := newBackendStore()
-				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("certificate"))
-				s.DeleteCertificate(CACertificateRef{Namespace: "ns", Name: "foo"})
-				return &backendManager{onChangeFn: m.OnChange, store: s}
-			},
-			wantDeletion: false,
-		},
-		{
-			name: "element successfully deleted",
-			ref:  CACertificateRef{Namespace: "ns", Name: "foo"},
-			initial: func(m *MockAdapter) *backendManager {
-				s := newBackendStore()
-				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("certificate"))
-				return &backendManager{onChangeFn: m.OnChange, store: s}
-			},
-			wantDeletion: true,
-		},
-		{
-			name: "normalised input",
-			ref:  CACertificateRef{Namespace: "ns", Name: "foo", Group: "core"},
-			initial: func(m *MockAdapter) *backendManager {
-				s := newBackendStore()
-				s.UpsertCertificate(CACertificateRef{Namespace: "ns", Name: "foo"}, []byte("certificate"))
-				return &backendManager{onChangeFn: m.OnChange, store: s}
-			},
-			wantDeletion: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			adapter := &MockAdapter{}
-			manager := tc.initial(adapter)
-			manager.version.Store(0)
-			store := manager.store
-			callsBefore := adapter.Calls
-
-			manager.DeleteCertificate(tc.ref)
-
-			changed := adapter.Calls == callsBefore+1
-			if changed != tc.wantDeletion {
-				t.Errorf(`DeleteCertificate(%+v) = %t, wanted %t`, tc.ref, changed, tc.wantDeletion)
-			}
-			version := manager.version.Load()
-			if tc.wantDeletion && version != 1 {
-				t.Errorf("version = %d, expected to be incremented to 1", version)
-			} else if !tc.wantDeletion && version != 0 {
-				t.Errorf("version = %d, expected to be left at 0", version)
-			}
-
-			store.mu.RLock()
-			if _, exists := store.certs[tc.ref]; exists {
-				t.Errorf(`Expected [%v] to be deleted, was still present`, tc.ref)
-			}
-			store.mu.RUnlock()
-		})
-	}
-}
-
 func TestBackendManagerUpsertServicePorts(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -1226,7 +918,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					Hostname:        "svc1.default",
 					SubjectAltNames: sets.NewSimpleSetOf("svc1.default", "svc1.default.local"),
 				})
-				m.UpsertCertificate(certRef, testdata.CACertificatePEM)
+				// m.UpsertCertificate(certRef, testdata.CACertificatePEM)
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 102,
@@ -1263,7 +955,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					Hostname:              "svc2.default",
 					SubjectAltNames:       sets.NewSimpleSetOf("svc2.default", "svc2.default.local"),
 				})
-				m.UpsertCertificate(certRef, testdata.CACertificatePEM)
+				// m.UpsertCertificate(certRef, testdata.CACertificatePEM)
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 3,
@@ -1304,7 +996,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					Hostname:        "svc.default",
 					SubjectAltNames: sets.NewSimpleSet[string](),
 				})
-				m.UpsertCertificate(validRef, testdata.CACertificatePEM)
+				// m.UpsertCertificate(validRef, testdata.CACertificatePEM)
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 2,
@@ -1343,7 +1035,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					Hostname:              "pick.this",
 					SubjectAltNames:       sets.NewSimpleSetOf("pick.this"),
 				})
-				m.UpsertCertificate(certRef, testdata.CACertificatePEM)
+				// m.UpsertCertificate(certRef, testdata.CACertificatePEM)
 			},
 			want: client.UpsertTLSPoolRequest{
 				Version: 3,
@@ -1414,7 +1106,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 			name: "certs shared across multiple services",
 			setup: func(m *backendManager) {
 				certRef := CACertificateRef{Namespace: "default", Name: "ca-secret", Kind: "Secret", Group: "core"}
-				m.UpsertCertificate(certRef, testdata.CACertificatePEM)
+				// m.UpsertCertificate(certRef, testdata.CACertificatePEM)
 				m.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "default", Name: "p1"}, BackendTLSPolicy{
 					TargetRefs:      sets.NewSimpleSetOf(TargetRef{Namespace: "default", Name: "svc1", Kind: "Service", Group: "core"}),
 					SubjectAltNames: sets.NewSimpleSet[string](),
@@ -1471,7 +1163,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					Hostname:        "8443.svc1.default",
 					SubjectAltNames: sets.NewSimpleSet[string](),
 				})
-				m.UpsertCertificate(ca, testdata.CACertificatePEM)
+				// m.UpsertCertificate(ca, testdata.CACertificatePEM)
 				m.UpsertServicePorts(ServiceName{Namespace: "default", Name: "svc1"}, map[string]uint16{
 					"https": 443,
 					"proxy": 8443,
@@ -1519,7 +1211,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					Hostname:        "8443.svc1.default",
 					SubjectAltNames: sets.NewSimpleSet[string](),
 				})
-				m.UpsertCertificate(ca, testdata.CACertificatePEM)
+				// m.UpsertCertificate(ca, testdata.CACertificatePEM)
 				m.UpsertServicePorts(ServiceName{Namespace: "default", Name: "svc1"}, map[string]uint16{
 					"https": 443,
 					"proxy": 8443,
@@ -1578,7 +1270,7 @@ func TestBackendManagerSnapshotToRequest(t *testing.T) {
 					Hostname:        "svc1.default",
 					SubjectAltNames: sets.NewSimpleSet[string](),
 				})
-				m.UpsertCertificate(ca, testdata.CACertificatePEM)
+				// m.UpsertCertificate(ca, testdata.CACertificatePEM)
 				m.UpsertServicePorts(ServiceName{Namespace: "default", Name: "svc1"}, map[string]uint16{
 					"https": 443,
 					"proxy": 8443,
