@@ -1,12 +1,21 @@
 package certs
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/sktylr/kubequic/internal/maps"
+)
 
 // certificateStore tracks certificate information, including both leaf and CA
 // certificates.
 type certificateStore struct {
 	mu    sync.RWMutex
 	certs map[CertificateRef]certificate
+}
+
+// readonlyCertificateStore is an immutable snapshot of [certificateStore].
+type readonlyCertificateStore struct {
+	Certs *maps.ReadonlyMap[CertificateRef, certificate]
 }
 
 func newCertificateStore() *certificateStore {
@@ -76,4 +85,11 @@ func (s *certificateStore) EnsureCertificate(ref CertificateRef, isCA bool) {
 	}
 
 	s.certs[ref] = certificate{IsCA: isCA}
+}
+
+// ReadonlyClone takes an immutable snapshot of the store's current state.
+func (s *certificateStore) ReadonlyClone() readonlyCertificateStore {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return readonlyCertificateStore{Certs: maps.NewReadonlyMap(s.certs)}
 }
