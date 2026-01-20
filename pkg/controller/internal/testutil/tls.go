@@ -8,16 +8,12 @@ import (
 )
 
 type FakeBackendTLSManager struct {
-	UpsertBackendCalls            []UpsertBackendPolicyArgs
-	DeleteBackendCalls            []DeleteBackendPolicyArgs
-	IsWatchedCertificateCalls     []tls.CACertificateRef
-	IsWatchedCertificateResponses []bool
-	UpsertCertificateCalls        []UpsertCACertificateArgs
-	DeleteCertificateCalls        []tls.CACertificateRef
-	UpsertServicePortsCalls       []UpsertServicePortsArgs
-	DeleteServiceCalls            []DeleteServiceArgs
-	IsWatchedServiceResponses     []bool
-	SnapshotToRequestResponses    []client.UpsertTLSPoolRequest
+	UpsertBackendCalls         []UpsertBackendPolicyArgs
+	DeleteBackendCalls         []DeleteBackendPolicyArgs
+	UpsertServicePortsCalls    []UpsertServicePortsArgs
+	DeleteServiceCalls         []DeleteServiceArgs
+	IsWatchedServiceResponses  []bool
+	SnapshotToRequestResponses []client.UpsertTLSPoolRequest
 }
 
 type FakeFrontendTLSManager struct {
@@ -42,11 +38,6 @@ type UpsertBackendPolicyArgs struct {
 }
 
 type DeleteBackendPolicyArgs = tls.BackendTLSPolicyName
-
-type UpsertCACertificateArgs struct {
-	Ref tls.CACertificateRef
-	Raw []byte
-}
 
 type DeleteServiceArgs = tls.ServiceName
 
@@ -77,16 +68,12 @@ type UpsertGatewayClassArgs struct {
 // be used with caution in parallel tests.
 func NewFakeBackendTLSManager() tls.BackendManager {
 	return &FakeBackendTLSManager{
-		UpsertBackendCalls:            make([]UpsertBackendPolicyArgs, 0),
-		DeleteBackendCalls:            make([]DeleteBackendPolicyArgs, 0),
-		IsWatchedCertificateCalls:     make([]tls.CACertificateRef, 0),
-		IsWatchedCertificateResponses: make([]bool, 0),
-		UpsertCertificateCalls:        make([]UpsertCACertificateArgs, 0),
-		DeleteCertificateCalls:        make([]tls.CACertificateRef, 0),
-		UpsertServicePortsCalls:       make([]UpsertServicePortsArgs, 0),
-		DeleteServiceCalls:            make([]DeleteServiceArgs, 0),
-		IsWatchedServiceResponses:     make([]bool, 0),
-		SnapshotToRequestResponses:    make([]client.UpsertTLSPoolRequest, 0),
+		UpsertBackendCalls:         make([]UpsertBackendPolicyArgs, 0),
+		DeleteBackendCalls:         make([]DeleteBackendPolicyArgs, 0),
+		UpsertServicePortsCalls:    make([]UpsertServicePortsArgs, 0),
+		DeleteServiceCalls:         make([]DeleteServiceArgs, 0),
+		IsWatchedServiceResponses:  make([]bool, 0),
+		SnapshotToRequestResponses: make([]client.UpsertTLSPoolRequest, 0),
 	}
 }
 
@@ -123,29 +110,6 @@ func (m *FakeBackendTLSManager) UpsertBackendPolicy(name tls.BackendTLSPolicyNam
 
 func (m *FakeBackendTLSManager) DeleteBackendPolicy(name tls.BackendTLSPolicyName) {
 	m.DeleteBackendCalls = append(m.DeleteBackendCalls, name)
-}
-
-func (m *FakeBackendTLSManager) IsWatchedCertificateRef(ref tls.CACertificateRef) bool {
-	m.IsWatchedCertificateCalls = append(m.IsWatchedCertificateCalls, ref)
-	if len(m.IsWatchedCertificateResponses) == 0 {
-		return false
-	}
-
-	next := m.IsWatchedCertificateResponses[0]
-	m.IsWatchedCertificateResponses = m.IsWatchedCertificateResponses[1:]
-	return next
-}
-
-func (m *FakeBackendTLSManager) UpsertCertificate(ref tls.CACertificateRef, raw []byte) {
-	args := UpsertCACertificateArgs{
-		Ref: ref,
-		Raw: raw,
-	}
-	m.UpsertCertificateCalls = append(m.UpsertCertificateCalls, args)
-}
-
-func (m *FakeBackendTLSManager) DeleteCertificate(ref tls.CACertificateRef) {
-	m.DeleteCertificateCalls = append(m.DeleteCertificateCalls, ref)
 }
 
 func (m *FakeBackendTLSManager) UpsertServicePorts(name tls.ServiceName, ports map[string]uint16) {

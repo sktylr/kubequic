@@ -39,18 +39,6 @@ type BackendManager interface {
 	// DeleteBackendPolicy atomically deletes a backend's entry in the store,
 	// invoking necessary callbacks if the object existed within the store.
 	DeleteBackendPolicy(name BackendTLSPolicyName)
-	// IsWatchedCertificateRef indicates whether the given certificate ref is
-	// being tracked by the manager.
-	IsWatchedCertificateRef(ref CACertificateRef) bool
-	// UpsertCertificate atomically inserts or replaces the certificate under
-	// the given ref. If an insert or update takes place, the necessary
-	// callbacks are invoked and the version number is increased atomically.
-	// The raw value is expected to be PEM encoded and will be verified before
-	// being inserted.
-	UpsertCertificate(ref CACertificateRef, raw []byte)
-	// DeleteCertificate atomically deletes a certificate entry from the store,
-	// invoking necessary callbacks if the object existed within the store.
-	DeleteCertificate(ref CACertificateRef)
 	// UpsertServicePorts atomically replaces the existing section-name<>port
 	// relationship to the provided one. Policies attached to the sections
 	// remain unchanged.
@@ -110,29 +98,6 @@ func (m *backendManager) UpsertBackendPolicy(name BackendTLSPolicyName, tls Back
 func (m *backendManager) DeleteBackendPolicy(name BackendTLSPolicyName) {
 	_, didDelete := m.store.DeleteBackendPolicy(name)
 	if !didDelete {
-		return
-	}
-	m.onChange()
-}
-
-func (m *backendManager) IsWatchedCertificateRef(ref CACertificateRef) bool {
-	return m.store.IsWatchedCertificateRef(ref)
-}
-
-func (m *backendManager) UpsertCertificate(ref CACertificateRef, raw []byte) {
-	if err := ValidateCACertificate(raw); err != nil {
-		m.log.Error(err, "Failed to upsert certificate", "ref", ref)
-		return
-	}
-	b64 := make([]byte, base64.StdEncoding.EncodedLen(len(raw)))
-	base64.StdEncoding.Encode(b64, raw)
-	if m.store.UpsertCertificate(ref, b64) {
-		m.onChange()
-	}
-}
-
-func (m *backendManager) DeleteCertificate(ref CACertificateRef) {
-	if _, deleted := m.store.DeleteCertificate(ref); !deleted {
 		return
 	}
 	m.onChange()
@@ -257,7 +222,7 @@ func (m *backendManager) fetchMissingCertificates(name BackendTLSPolicyName, tls
 		return
 	}
 	tls.CACertificates.ForEach(func(certRef CACertificateRef) {
-		if m.IsWatchedCertificateRef(certRef) {
+		if m.store.IsWatchedCertificateRef(certRef) {
 			return
 		}
 		m.log.Info("Attempting to fetch certificate for TLS policy", "cert", certRef, "name", name)
