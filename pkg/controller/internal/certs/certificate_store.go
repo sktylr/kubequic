@@ -61,3 +61,19 @@ func (s *certificateStore) GetCertificate(ref CertificateRef) (certificate, bool
 	cert, exists := s.certs[ref]
 	return cert, exists
 }
+
+// EnsureCertificate ensures a certificate exists in the store under the given
+// ref, storing an empty certificate with the given [certificate.IsCA] property
+// if not.
+func (s *certificateStore) EnsureCertificate(ref CertificateRef, isCA bool) {
+	ref.Normalise()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, exists := s.certs[ref]; exists {
+		return
+	}
+
+	s.certs[ref] = certificate{IsCA: isCA}
+}

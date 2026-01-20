@@ -230,3 +230,54 @@ func TestCertificateStoreGetCertificate(t *testing.T) {
 		})
 	}
 }
+
+func TestCertificateStoreEnsureCertificate(t *testing.T) {
+	ref := CertificateRef{Namespace: "ns", Name: "name", Kind: "Secret"}
+	tests := []struct {
+		name  string
+		setup func(s *certificateStore)
+		isCA  bool
+		want  certificate
+	}{
+		{
+			name:  "empty store always inserts",
+			setup: func(s *certificateStore) {},
+			isCA:  true,
+			want:  certificate{IsCA: true},
+		},
+		{
+			name: "element present never modifies",
+			setup: func(s *certificateStore) {
+				s.UpsertCertificate(ref, certificate{IsCA: true, Cert: []byte("cert")})
+			},
+			isCA: false,
+			want: certificate{IsCA: true, Cert: []byte("cert")},
+		},
+		{
+			name: "element present but deleted re-inserts modifies",
+			setup: func(s *certificateStore) {
+				s.UpsertCertificate(ref, certificate{IsCA: true, Cert: []byte("cert")})
+				s.DeleteCertificate(ref)
+			},
+			isCA: true,
+			want: certificate{IsCA: true},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newCertificateStore()
+			tc.setup(s)
+
+			s.EnsureCertificate(ref, tc.isCA)
+
+			cert, ok := s.GetCertificate(ref)
+			if !ok {
+				t.Fatal("certificate should always exist after EnsureCertificate(...)")
+			}
+			if !cert.Equal(tc.want) {
+				t.Errorf("cert = %+v, wanted %+v", cert, tc.want)
+			}
+		})
+	}
+}
