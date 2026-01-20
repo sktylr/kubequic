@@ -799,32 +799,17 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 			name:  "empty store",
 			setup: func(s *frontendStore) {},
 			mutate: func(s *frontendStore) {
-				// TODO:
-				// s.UpsertCertificate(CertificateRef{Namespace: "default", Name: "cert"}, []byte("cert"), []byte("key"))
-			},
-			want: readonlyFrontendStore{
-				classes:  maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
-				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{}),
-			},
-		},
-		{
-			name: "certificate mutation after clone does not affect clone",
-			setup: func(s *frontendStore) {
-				// s.UpsertCertificate(
-				// 	CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"},
-				// 	[]byte("cert1"),
-				// 	[]byte("key1"),
-				// )
-				// TODO:
-			},
-			mutate: func(s *frontendStore) {
-				// TODO:
-				// s.UpsertCertificate(
-				// 	CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"},
-				// 	[]byte("cert1-new"),
-				// 	[]byte("key1-new"),
-				// )
-				// s.DeleteCertificate(CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"})
+				s.UpsertGateway(
+					GatewayRef{Namespace: "default", Name: "gw"},
+					Gateway{
+						Class: GatewayClassRef("class1"),
+						Listeners: map[ListenerRef]Listener{
+							{Hostname: "*.example.com", Port: 443}: {
+								Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "default", Name: "cert"}),
+							},
+						},
+					},
+				)
 			},
 			want: readonlyFrontendStore{
 				classes:  maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
@@ -871,12 +856,6 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 		{
 			name: "mixed mutations do not affect clone",
 			setup: func(s *frontendStore) {
-				// s.UpsertCertificate(
-				// 	CertificateRef{Namespace: "default", Name: "cert", Kind: "ConfigMap"},
-				// 	[]byte("cert"),
-				// 	[]byte("key"),
-				// )
-				// TODO:
 				s.UpsertGateway(
 					GatewayRef{Namespace: "default", Name: "gw"},
 					Gateway{},
@@ -888,8 +867,6 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 				)
 			},
 			mutate: func(s *frontendStore) {
-				// s.DeleteCertificate(CertificateRef{Namespace: "default", Name: "cert", Kind: "ConfigMap"})
-				// TODO:
 				s.DeleteGateway(GatewayRef{Namespace: "default", Name: "gw"})
 				s.DeleteGatewayClass(GatewayClassRef("class"))
 			},
@@ -914,21 +891,10 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 			clone := store.ReadonlyClone()
 			tc.mutate(store)
 
-			// TODO: clear up certificate stuff
-			// if clone.certs.Size() != tc.want.certs.Size() ||
-			// 	clone.classes.Size() != tc.want.classes.Size() ||
-			// 	clone.gateways.Size() != tc.want.gateways.Size() {
-			// 	t.Fatalf("clone = %+v, wanted %+v", clone, tc.want)
-			// }
-			// tc.want.certs.ForEach(func(cr CertificateRef, c Certificate) {
-			// 	other, exists := clone.certs.Get(cr)
-			// 	if !exists {
-			// 		t.Fatalf("expected key %+v to be present", cr)
-			// 	}
-			// 	if !bytes.Equal(other.cert, c.cert) || !bytes.Equal(other.key, c.key) {
-			// 		t.Errorf("cert = %+v, wanted %+v", other, c)
-			// 	}
-			// })
+			if clone.classes.Size() != tc.want.classes.Size() ||
+				clone.gateways.Size() != tc.want.gateways.Size() {
+				t.Fatalf("clone = %+v, wanted %+v", clone, tc.want)
+			}
 			tc.want.classes.ForEach(func(ref GatewayClassRef, gwc gatewayClass) {
 				other, exists := clone.classes.Get(ref)
 				if !exists {
