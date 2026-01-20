@@ -17,10 +17,6 @@ type FakeBackendTLSManager struct {
 }
 
 type FakeFrontendTLSManager struct {
-	UpsertCertificateArgs          []UpsertLeafCertificateArgs
-	DeleteCertificateArgs          []tls.CertificateRef
-	IsWatchedCertificateArgs       []tls.CertificateRef
-	IsWatchedCertificateResponses  []bool
 	UpsertGatewayArgs              []UpsertGatewayArgs
 	DeleteGatewayArgs              []tls.GatewayRef
 	IsWatchedGatewayArgs           []tls.GatewayRef
@@ -84,10 +80,6 @@ func NewFakeBackendTLSManager() tls.BackendManager {
 // with caution in parallel tests.
 func NewFakeFrontendTLSManager() tls.FrontendManager {
 	return &FakeFrontendTLSManager{
-		UpsertCertificateArgs:          make([]UpsertLeafCertificateArgs, 0),
-		DeleteCertificateArgs:          make([]tls.CertificateRef, 0),
-		IsWatchedCertificateArgs:       make([]tls.CertificateRef, 0),
-		IsWatchedCertificateResponses:  make([]bool, 0),
 		UpsertGatewayArgs:              make([]UpsertGatewayArgs, 0),
 		DeleteGatewayArgs:              make([]tls.GatewayRef, 0),
 		IsWatchedGatewayArgs:           make([]tls.GatewayRef, 0),
@@ -141,29 +133,6 @@ func (m *FakeBackendTLSManager) SnapshotToRequest() client.UpsertTLSPoolRequest 
 
 	next := m.SnapshotToRequestResponses[0]
 	m.SnapshotToRequestResponses = m.SnapshotToRequestResponses[1:]
-	return next
-}
-
-func (m *FakeFrontendTLSManager) UpsertCertificate(ref tls.CertificateRef, cert []byte, key []byte) {
-	m.UpsertCertificateArgs = append(m.UpsertCertificateArgs, UpsertLeafCertificateArgs{
-		Ref:  ref,
-		Cert: cert,
-		Key:  key,
-	})
-}
-
-func (m *FakeFrontendTLSManager) DeleteCertificate(ref tls.CertificateRef) {
-	m.DeleteCertificateArgs = append(m.DeleteCertificateArgs, ref)
-}
-
-func (m *FakeFrontendTLSManager) IsWatchedCertificateRef(ref tls.CertificateRef) bool {
-	m.IsWatchedCertificateArgs = append(m.IsWatchedCertificateArgs, ref)
-	if len(m.IsWatchedCertificateResponses) == 0 {
-		return false
-	}
-
-	next := m.IsWatchedCertificateResponses[0]
-	m.IsWatchedCertificateResponses = m.IsWatchedCertificateResponses[1:]
 	return next
 }
 

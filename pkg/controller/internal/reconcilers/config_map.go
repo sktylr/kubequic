@@ -13,7 +13,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
-	"github.com/sktylr/kubequic/pkg/controller/internal/certs"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
@@ -22,14 +21,14 @@ var ErrConfigMapReconcilerSetupFailed = errors.New("reconciler/configmaps: faile
 type configMapReconciler struct {
 	c           client.Client
 	log         logr.Logger
-	certMgr     certs.CertificateManager
+	certMgr     tls.CertificateManager
 	frontendTLS tls.FrontendManager
 }
 
 // newConfigMapReconciler returns a reconciler that watches for changes to
 // [corev1.ConfigMap] objects that may contain CA or leaf certificate objects.
 // It is similar in functionality to the [secretReconciler].
-func newConfigMapReconciler(client client.Client, log logr.Logger, certMgr certs.CertificateManager, frontendTLS tls.FrontendManager) *configMapReconciler {
+func newConfigMapReconciler(client client.Client, log logr.Logger, certMgr tls.CertificateManager, frontendTLS tls.FrontendManager) *configMapReconciler {
 	return &configMapReconciler{c: client, log: log, certMgr: certMgr, frontendTLS: frontendTLS}
 }
 
@@ -37,7 +36,7 @@ func (r *configMapReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	l := r.log.WithValues("configmap", req.NamespacedName)
 	l.Info("Reconciling ConfigMap object...")
 
-	ref := certs.CertificateRef{
+	ref := tls.CertificateRef{
 		Namespace: req.Namespace,
 		Name:      req.Name,
 		// TODO: should see if we can define types for this

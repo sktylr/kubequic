@@ -18,7 +18,6 @@ import (
 
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/config"
-	"github.com/sktylr/kubequic/pkg/controller/internal/certs"
 	"github.com/sktylr/kubequic/pkg/controller/internal/reconcilers"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
@@ -64,7 +63,7 @@ func (c *Controller) Configure() error {
 	}
 
 	c.log = ctrl.Log.WithName("controllers")
-	certMgr := certs.NewCertificateManager(mgr.GetClient(), c.log.WithName("certificatemanager"))
+	certMgr := tls.NewCertificateManager(mgr.GetClient(), c.log.WithName("certificatemanager"))
 	c.backendTLS = tls.NewBackendTLSManager(mgr.GetClient(), c.log.WithName("backendtlsmanager"), c.onBackendTLSChange)
 	c.frontendTLS = tls.NewFrontendManager(mgr.GetClient(), c.log.WithName("frontendtlsmanager"), c.onFrontendTLSChange)
 	if err = reconcilers.ConfigureReconcilers(mgr, c.log, certMgr, c.backendTLS, c.frontendTLS); err != nil {

@@ -51,7 +51,7 @@ func (r *backendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	tlsRef := tls.BackendTLSPolicy{
 		CreatedAt:             tlsPol.CreationTimestamp.Time,
 		TargetRefs:            sets.NewSimpleSet[tls.TargetRef](),
-		CACertificates:        sets.NewSimpleSet[tls.CACertificateRef](),
+		CACertificates:        sets.NewSimpleSet[tls.CertificateRef](),
 		UseSystemCertificates: usingSystem,
 		SubjectAltNames:       sets.NewSimpleSet[string](),
 		Hostname:              string(tlsPol.Spec.Validation.Hostname),
@@ -77,7 +77,7 @@ func (r *backendTLSPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Req
 
 	if !usingSystem {
 		for _, caCertRef := range tlsPol.Spec.Validation.CACertificateRefs {
-			tlsRef.CACertificates.Add(tls.CACertificateRef{
+			tlsRef.CACertificates.Add(tls.CertificateRef{
 				Namespace: tlsPol.Namespace,
 				Name:      string(caCertRef.Name),
 				Kind:      string(caCertRef.Kind),

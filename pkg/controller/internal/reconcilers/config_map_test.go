@@ -18,60 +18,59 @@ import (
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/internal/testdata"
-	"github.com/sktylr/kubequic/pkg/controller/internal/certs"
 	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 func TestConfigMapReconcilerReconcile(t *testing.T) {
 	om := v1.ObjectMeta{Namespace: "ns", Name: "cm-1"}
-	ref := certs.CertificateRef{Namespace: om.Namespace, Name: om.Name, Kind: "ConfigMap", Group: "core"}
+	ref := tls.CertificateRef{Namespace: om.Namespace, Name: om.Name, Kind: "ConfigMap", Group: "core"}
 	tests := []struct {
 		name            string
-		setup           func(m certs.CertificateManager)
+		setup           func(m tls.CertificateManager)
 		cm              *corev1.ConfigMap
-		wantLeaves      map[certs.CertificateRef]certs.LeafCertificate
-		wantAuthorities map[certs.CertificateRef]certs.CACertificate
+		wantLeaves      map[tls.CertificateRef]tls.LeafCertificate
+		wantAuthorities map[tls.CertificateRef]tls.CACertificate
 	}{
 		{
 			name:            "skips when not watched",
-			setup:           func(m certs.CertificateManager) {},
-			wantLeaves:      map[certs.CertificateRef]certs.LeafCertificate{},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+			setup:           func(m tls.CertificateManager) {},
+			wantLeaves:      map[tls.CertificateRef]tls.LeafCertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{},
 		},
 		{
 			name: "deletes leaf certificate when not found",
-			setup: func(m certs.CertificateManager) {
+			setup: func(m tls.CertificateManager) {
 				m.EnsureLeafCertificate(ref)
 			},
-			wantLeaves:      map[certs.CertificateRef]certs.LeafCertificate{},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+			wantLeaves:      map[tls.CertificateRef]tls.LeafCertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{},
 		},
 		{
 			name: "deletes CA certificate when not found",
-			setup: func(m certs.CertificateManager) {
+			setup: func(m tls.CertificateManager) {
 				m.EnsureCACertificate(ref)
 			},
-			wantLeaves:      map[certs.CertificateRef]certs.LeafCertificate{},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+			wantLeaves:      map[tls.CertificateRef]tls.LeafCertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{},
 		},
 		{
 			name: "does not modify state if `ca.crt` is missing for CA certificate",
-			setup: func(m certs.CertificateManager) {
+			setup: func(m tls.CertificateManager) {
 				m.EnsureCACertificate(ref)
 			},
 			cm: &corev1.ConfigMap{
 				ObjectMeta: om,
 				Data:       map[string]string{},
 			},
-			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{
+			wantLeaves: map[tls.CertificateRef]tls.LeafCertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{
 				ref: {},
 			},
 		},
 		{
 			name: "does not modify state if `ca.crt` is malformed for CA certificate",
-			setup: func(m certs.CertificateManager) {
+			setup: func(m tls.CertificateManager) {
 				m.EnsureCACertificate(ref)
 			},
 			cm: &corev1.ConfigMap{
@@ -80,14 +79,14 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 					"ca.crt": "this should not be accepted",
 				},
 			},
-			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{
+			wantLeaves: map[tls.CertificateRef]tls.LeafCertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{
 				ref: {},
 			},
 		},
 		{
 			name: "does not modify state if `ca.crt` is a leaf for CA certificate",
-			setup: func(m certs.CertificateManager) {
+			setup: func(m tls.CertificateManager) {
 				m.EnsureCACertificate(ref)
 			},
 			cm: &corev1.ConfigMap{
@@ -96,14 +95,14 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 					"ca.crt": string(testdata.LeafCertificatePEM),
 				},
 			},
-			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{
+			wantLeaves: map[tls.CertificateRef]tls.LeafCertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{
 				ref: {},
 			},
 		},
 		{
 			name: "successful CA certificate reconciliation",
-			setup: func(m certs.CertificateManager) {
+			setup: func(m tls.CertificateManager) {
 				m.EnsureCACertificate(ref)
 			},
 			cm: &corev1.ConfigMap{
@@ -112,14 +111,14 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 					"ca.crt": string(testdata.CACertificatePEM),
 				},
 			},
-			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{
+			wantLeaves: map[tls.CertificateRef]tls.LeafCertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{
 				ref: {Cert: testdata.CACertificateBase64},
 			},
 		},
 		{
 			name: "does not modify state if `tls.crt` is missing for leaf certificate",
-			setup: func(m certs.CertificateManager) {
+			setup: func(m tls.CertificateManager) {
 				m.EnsureLeafCertificate(ref)
 			},
 			cm: &corev1.ConfigMap{
@@ -128,14 +127,14 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 					"tls.key": string(testdata.LeafPrivateKeyPEM),
 				},
 			},
-			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{
+			wantLeaves: map[tls.CertificateRef]tls.LeafCertificate{
 				ref: {},
 			},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{},
 		},
 		{
 			name: "does not modify state if `tls.key` is missing for leaf certificate",
-			setup: func(m certs.CertificateManager) {
+			setup: func(m tls.CertificateManager) {
 				m.EnsureLeafCertificate(ref)
 			},
 			cm: &corev1.ConfigMap{
@@ -144,14 +143,14 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 					"tls.crt": string(testdata.LeafCertificatePEM),
 				},
 			},
-			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{
+			wantLeaves: map[tls.CertificateRef]tls.LeafCertificate{
 				ref: {},
 			},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{},
 		},
 		{
 			name: "does not modify state if `tls.crt` is malformed for leaf certificate",
-			setup: func(m certs.CertificateManager) {
+			setup: func(m tls.CertificateManager) {
 				m.EnsureLeafCertificate(ref)
 			},
 			cm: &corev1.ConfigMap{
@@ -161,14 +160,14 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 					"tls.key": string(testdata.LeafPrivateKeyPEM),
 				},
 			},
-			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{
+			wantLeaves: map[tls.CertificateRef]tls.LeafCertificate{
 				ref: {},
 			},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{},
 		},
 		{
 			name: "does not modify state if `tls.crt` is a CA for leaf certificate",
-			setup: func(m certs.CertificateManager) {
+			setup: func(m tls.CertificateManager) {
 				m.EnsureLeafCertificate(ref)
 			},
 			cm: &corev1.ConfigMap{
@@ -178,14 +177,14 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 					"tls.key": string(testdata.LeafPrivateKeyPEM),
 				},
 			},
-			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{
+			wantLeaves: map[tls.CertificateRef]tls.LeafCertificate{
 				ref: {},
 			},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{},
 		},
 		{
 			name: "successful leaf certificate reconciliation",
-			setup: func(m certs.CertificateManager) {
+			setup: func(m tls.CertificateManager) {
 				m.EnsureLeafCertificate(ref)
 			},
 			cm: &corev1.ConfigMap{
@@ -195,10 +194,10 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 					"tls.key": string(testdata.LeafPrivateKeyPEM),
 				},
 			},
-			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{
+			wantLeaves: map[tls.CertificateRef]tls.LeafCertificate{
 				ref: {Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64},
 			},
-			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+			wantAuthorities: map[tls.CertificateRef]tls.CACertificate{},
 		},
 	}
 
@@ -211,7 +210,7 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 				builder.WithObjects(tc.cm)
 			}
 			cl := builder.Build()
-			certMgr := certs.NewCertificateManager(cl, logr.Discard())
+			certMgr := tls.NewCertificateManager(cl, logr.Discard())
 			tc.setup(certMgr)
 			r := newConfigMapReconciler(cl, logr.Discard(), certMgr, testutil.NewFakeFrontendTLSManager())
 
@@ -219,7 +218,7 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 			_, err := r.Reconcile(t.Context(), req)
 
 			if err != nil {
-				is := errors.Is(err, certs.ErrCertificateKeyMissing)
+				is := errors.Is(err, tls.ErrCertificateKeyMissing)
 				fmt.Println(is)
 				t.Fatalf("reconcile failed: %v", err)
 			}

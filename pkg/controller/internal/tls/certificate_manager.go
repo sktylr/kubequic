@@ -1,4 +1,4 @@
-package certs
+package tls
 
 import (
 	"context"
@@ -13,7 +13,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/sktylr/kubequic/internal/maps"
-	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 const (
@@ -202,7 +201,7 @@ func (m *certificateManager) ReconcileCertificate(ctx context.Context, ref Certi
 // meaningful (i.e. the content changed in some way), we invoke the callback
 // listeners registered to the manager.
 func (m *certificateManager) upsertCACertificate(ref CertificateRef, raw []byte) {
-	if err := tls.ValidateCACertificate(raw); err != nil {
+	if err := ValidateCACertificate(raw); err != nil {
 		m.log.Error(err, "Failed to upsert CA certificate", "ref", ref)
 		return
 	}
@@ -223,7 +222,7 @@ func (m *certificateManager) upsertCACertificate(ref CertificateRef, raw []byte)
 // upsertion was meaningful (i.e. the content changed in some way), we invoke
 // the callback listeners registered to the manager.
 func (m *certificateManager) upsertLeafCertificate(ref CertificateRef, certRaw, keyRaw []byte) {
-	if err := tls.ValidateLeafCertificatePair(certRaw, keyRaw); err != nil {
+	if err := ValidateLeafCertificatePair(certRaw, keyRaw); err != nil {
 		m.log.Error(err, "Failed to upsert leaf certificate", "ref", ref)
 		return
 	}

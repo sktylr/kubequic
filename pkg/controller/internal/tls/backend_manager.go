@@ -57,7 +57,7 @@ type BackendManager interface {
 }
 
 // A BackendManager tracks the state of TLS within the cluster, including
-// tracking CA certs and their association with the signing of service certs.
+// tracking CA certs and their association with the signing of service tls.
 type backendManager struct {
 	log        logr.Logger
 	client     kclient.Client
@@ -69,9 +69,10 @@ type backendManager struct {
 // requestBuildingContext stores contextual information about the request
 // building process in [backendManager.SnapshotToRequest].
 type requestBuildingContext struct {
-	CertsToIndex map[CACertificateRef]uint
+	CertsToIndex map[CertificateRef]uint
 	Certs        []client.BackendTLSCertificate
 	Clone        *readonlyBackendTLSStore
+	CertLookup   *maps.ReadonlyMap[CertificateRef, CACertificate]
 }
 
 // NewBackendTLSManager instantiates a new [BackendManager].
@@ -132,11 +133,13 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 	// number will be equal and it will therefore be refused.
 	version := m.version.Load()
 	clone := m.store.ReadonlyClone()
+	certs := maps.NewReadonlyMap(map[CertificateRef]CACertificate{})
 
 	ctx := &requestBuildingContext{
-		CertsToIndex: make(map[CACertificateRef]uint, clone.certs.Size()),
-		Certs:        make([]client.BackendTLSCertificate, 0, clone.certs.Size()),
+		CertsToIndex: make(map[CertificateRef]uint, certs.Size()),
+		Certs:        make([]client.BackendTLSCertificate, 0, certs.Size()),
 		Clone:        &clone,
+		CertLookup:   certs,
 	}
 	services := make([]client.ServiceTLS, 0, clone.services.Size())
 	// TODO: this is currently massively dependent on the request shape and for now we only have at most 1 section per service anyway, so this only looks at the base policies.
@@ -214,17 +217,18 @@ func (m *backendManager) onChange() {
 
 // fetchMissingCertificates makes a best effort attempt to fetch certificates
 // that are referenced by the given [BackendTLSPolicy] that are not currently
-// tracked by the TLS store. Where the [CACertificateRef] is invalid, or the
+// tracked by the TLS store. Where the [CertificateRef] is invalid, or the
 // certificate is malformed or stored incorrectly, we will silently fail to
 // abide by Kubernetes' eventual consistency model.
 func (m *backendManager) fetchMissingCertificates(name BackendTLSPolicyName, tls BackendTLSPolicy) {
 	if tls.UseSystemCertificates {
 		return
 	}
-	tls.CACertificates.ForEach(func(certRef CACertificateRef) {
-		if m.store.IsWatchedCertificateRef(certRef) {
-			return
-		}
+	tls.CACertificates.ForEach(func(certRef CertificateRef) {
+		// if m.store.IsWatchedCertificateRef(certRef) {
+		// 	return
+		// }
+		// TODO: patch this
 		m.log.Info("Attempting to fetch certificate for TLS policy", "cert", certRef, "name", name)
 
 		// Regardless of whether the certificate ref points to a valid
@@ -250,14 +254,14 @@ func (m *backendManager) fetchMissingCertificates(name BackendTLSPolicyName, tls
 		}
 
 		// TODO: think about this more - should we check the certificate is not watched again?
-		m.store.UpsertCertificate(certRef, toStore)
+		// m.store.UpsertCertificate(certRef, toStore)
 	})
 }
 
 // fetchMissingCertificate attempts to fetch a certificate and return its byte
 // content (base64 PEM-encoded). If the certificate cannot be fetched, an error
 // will be returned indicating the reason for failure.
-func (m *backendManager) fetchMissingCertificate(certRef CACertificateRef) ([]byte, error) {
+func (m *backendManager) fetchMissingCertificate(certRef CertificateRef) ([]byte, error) {
 	nsName := types.NamespacedName{Namespace: certRef.Namespace, Name: certRef.Name}
 	switch certRef.Kind {
 	case "Secret":
@@ -352,9 +356,9 @@ func policyToRequest(policy BackendTLSPolicy, ctx *requestBuildingContext) clien
 		backend.UseSystemCertificates = true
 	} else {
 		backend.Certificates = make([]uint, 0, policy.CACertificates.Size())
-		policy.CACertificates.ForEach(func(certRef CACertificateRef) {
-			cert, exists := ctx.Clone.certs.Get(certRef)
-			if !exists || len(cert.raw) == 0 {
+		policy.CACertificates.ForEach(func(certRef CertificateRef) {
+			cert, exists := ctx.CertLookup.Get(certRef)
+			if !exists || len(cert.Cert) == 0 {
 				// TODO: could log this
 				backend.Invalid = true
 				return
@@ -363,7 +367,7 @@ func policyToRequest(policy BackendTLSPolicy, ctx *requestBuildingContext) clien
 			if !ok {
 				index = uint(len(ctx.Certs))
 				ctx.CertsToIndex[certRef] = index
-				ctx.Certs = append(ctx.Certs, cert.raw)
+				ctx.Certs = append(ctx.Certs, cert.Cert)
 			}
 			backend.Certificates = append(backend.Certificates, index)
 		})
