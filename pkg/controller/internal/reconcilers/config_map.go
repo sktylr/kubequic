@@ -13,40 +13,50 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
+	"github.com/sktylr/kubequic/pkg/controller/internal/certs"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
-var (
-	ErrConfigMapReconcilerSetupFailed = errors.New("reconciler/configmaps: failed to setup reconciler")
-	errConfigMapCACertKeyMissing      = errors.New(`reconciler/configmaps: expected key "ca.crt" is missing`)
-	errConfigMapTLSCertKeyMissing     = errors.New(`reconciler/configmaps: expected key "tls.crt" is missing`)
-	errConfigMapTLSKeyKeyMissing      = errors.New(`reconciler/configmaps: expected key "tls.key" is missing`)
-)
+var ErrConfigMapReconcilerSetupFailed = errors.New("reconciler/configmaps: failed to setup reconciler")
 
 type configMapReconciler struct {
 	c           client.Client
 	log         logr.Logger
-	backendTLS  tls.BackendManager
+	certMgr     certs.CertificateManager
 	frontendTLS tls.FrontendManager
 }
 
 // newConfigMapReconciler returns a reconciler that watches for changes to
-// [corev1.ConfigMap] objects that may contain CA certificate objects. It is
-// similar in functionality to the [secretReconciler].
-func newConfigMapReconciler(client client.Client, log logr.Logger, backendTLS tls.BackendManager, frontendTLS tls.FrontendManager) *configMapReconciler {
-	return &configMapReconciler{c: client, log: log, backendTLS: backendTLS, frontendTLS: frontendTLS}
+// [corev1.ConfigMap] objects that may contain CA or leaf certificate objects.
+// It is similar in functionality to the [secretReconciler].
+func newConfigMapReconciler(client client.Client, log logr.Logger, certMgr certs.CertificateManager, frontendTLS tls.FrontendManager) *configMapReconciler {
+	return &configMapReconciler{c: client, log: log, certMgr: certMgr, frontendTLS: frontendTLS}
 }
 
 func (r *configMapReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	l := r.log.WithValues("configmap", req.NamespacedName)
 	l.Info("Reconciling ConfigMap object...")
 
-	if err := r.reconcileBackendCertificate(ctx, l, req.NamespacedName); err != nil {
+	ref := certs.CertificateRef{
+		Namespace: req.Namespace,
+		Name:      req.Name,
+		// TODO: should see if we can define types for this
+		Kind: "ConfigMap",
+	}
+	if !r.certMgr.IsWatchedCertificate(ref) {
+		l.Info("Skipping as Secret is not watched")
+		return ctrl.Result{}, nil
+	}
+
+	if err := r.certMgr.ReconcileCertificate(ctx, ref); err != nil {
+		if !isCertificateErrorTransient(err) {
+			l.Error(err, "Encountered non-transient error while reconcile Secret")
+			return ctrl.Result{}, nil
+		}
 		return ctrl.Result{}, err
 	}
-	err := r.reconcileFrontendCertificate(ctx, l, req.NamespacedName)
 
-	return ctrl.Result{}, err
+	return ctrl.Result{}, nil
 }
 
 func (r *configMapReconciler) SetupWithManager(mgr ctrl.Manager) error {
@@ -58,94 +68,6 @@ func (r *configMapReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err != nil {
 		return errors.Join(ErrConfigMapReconcilerSetupFailed, err)
 	}
-	return nil
-}
-
-// reconcileBackendCertificate attempts to reconcile the given certificate as a
-// backend certificate, exiting early if the certificate is not watched by the
-// backend manager.
-func (r *configMapReconciler) reconcileBackendCertificate(ctx context.Context, l logr.Logger, nn types.NamespacedName) error {
-	ref := tls.CACertificateRef{
-		Namespace: nn.Namespace,
-		Name:      nn.Name,
-		// TODO: should see if we can define types for this
-		Kind: "ConfigMap",
-	}
-	if !r.backendTLS.IsWatchedCertificateRef(ref) {
-		l.Info("Skipping as ConfigMap is not watched for backend")
-		return nil
-	}
-
-	var cm corev1.ConfigMap
-	if err := r.c.Get(ctx, nn, &cm); err != nil {
-		if err = client.IgnoreNotFound(err); err != nil {
-			l.Error(err, "Unable to fetch ConfigMap")
-			return err
-		}
-		l.Info("Deleting ConfigMap")
-		r.backendTLS.DeleteCertificate(ref)
-		return nil
-	}
-
-	cert, exists := cm.Data["ca.crt"]
-	if !exists {
-		l.Error(errConfigMapCACertKeyMissing, "Unable to extract CA cert from ConfigMap")
-		// Although this is an error state, we return no error since this is
-		// not a state the system can recover from naturally. It will require
-		// manual intervention to store the data under the "ca.crt" key, which
-		// itself would trigger another reconciliation.
-		return nil
-	}
-
-	r.backendTLS.UpsertCertificate(ref, []byte(cert))
-	l.Info("Pushed certificate to CA store")
-
-	return nil
-}
-
-// reconcileFrontendCertificate attempts to reconcile the given certificate as
-// a frontend certificate.
-func (r *configMapReconciler) reconcileFrontendCertificate(ctx context.Context, l logr.Logger, nn types.NamespacedName) error {
-	ref := tls.CertificateRef{
-		Namespace: nn.Namespace,
-		Name:      nn.Name,
-		// TODO: should see if we can define types for this
-		Kind: "ConfigMap",
-	}
-	if !r.frontendTLS.IsWatchedCertificateRef(ref) {
-		l.Info("Skipping as ConfigMap is not watched for frontend")
-		return nil
-	}
-
-	var cm corev1.ConfigMap
-	if err := r.c.Get(ctx, nn, &cm); err != nil {
-		if err = client.IgnoreNotFound(err); err != nil {
-			l.Error(err, "Unable to fetch ConfigMap")
-			return err
-		}
-		l.Info("Deleting ConfigMap")
-		r.frontendTLS.DeleteCertificate(ref)
-		return nil
-	}
-
-	cert, exists := cm.Data["tls.crt"]
-	if !exists {
-		l.Error(errConfigMapTLSCertKeyMissing, "Unable to extract TLS cert from ConfigMap")
-		// Although this is an error state, we return no error since this is
-		// not a state the system can recover from naturally. It will require
-		// manual intervention to store the data under the "ca.crt" key, which
-		// itself would trigger another reconciliation.
-		return nil
-	}
-	key, exists := cm.Data["tls.key"]
-	if !exists {
-		l.Error(errConfigMapTLSKeyKeyMissing, "Unable to extract private key from ConfigMap")
-		return nil
-	}
-
-	r.frontendTLS.UpsertCertificate(ref, []byte(cert), []byte(key))
-	l.Info("Pushed certificate to CA store")
-
 	return nil
 }
 

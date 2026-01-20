@@ -2,6 +2,8 @@ package reconcilers
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -15,163 +17,188 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
+	"github.com/sktylr/kubequic/internal/testdata"
+	"github.com/sktylr/kubequic/pkg/controller/internal/certs"
 	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 func TestConfigMapReconcilerReconcile(t *testing.T) {
+	om := v1.ObjectMeta{Namespace: "ns", Name: "cm-1"}
+	ref := certs.CertificateRef{Namespace: om.Namespace, Name: om.Name, Kind: "ConfigMap", Group: "core"}
 	tests := []struct {
-		name                    string
-		cm                      *corev1.ConfigMap
-		isBackendWatched        []bool
-		wantBackendUpsertCalls  []testutil.UpsertCACertificateArgs
-		wantBackendDeleteCalls  []tls.CACertificateRef
-		isFrontendWatched       []bool
-		wantFrontendUpsertCalls []testutil.UpsertLeafCertificateArgs
-		wantFrontendDeleteCalls []tls.CertificateRef
+		name            string
+		setup           func(m certs.CertificateManager)
+		cm              *corev1.ConfigMap
+		wantLeaves      map[certs.CertificateRef]certs.LeafCertificate
+		wantAuthorities map[certs.CertificateRef]certs.CACertificate
 	}{
-
 		{
-			name:             "backend: configmap not watched",
-			isBackendWatched: []bool{false},
+			name:            "skips when not watched",
+			setup:           func(m certs.CertificateManager) {},
+			wantLeaves:      map[certs.CertificateRef]certs.LeafCertificate{},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
 		},
 		{
-			name:                   "backend: configmap not found",
-			isBackendWatched:       []bool{true},
-			wantBackendDeleteCalls: []tls.CACertificateRef{{Namespace: "default", Name: "foo", Kind: "ConfigMap"}},
+			name: "deletes leaf certificate when not found",
+			setup: func(m certs.CertificateManager) {
+				m.EnsureLeafCertificate(ref)
+			},
+			wantLeaves:      map[certs.CertificateRef]certs.LeafCertificate{},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
 		},
 		{
-			name: "backend: secret missing `ca.crt`",
+			name: "deletes CA certificate when not found",
+			setup: func(m certs.CertificateManager) {
+				m.EnsureCACertificate(ref)
+			},
+			wantLeaves:      map[certs.CertificateRef]certs.LeafCertificate{},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+		},
+		{
+			name: "does not modify state if `ca.crt` is missing for CA certificate",
+			setup: func(m certs.CertificateManager) {
+				m.EnsureCACertificate(ref)
+			},
 			cm: &corev1.ConfigMap{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      "foo",
-					Namespace: "default",
-				},
-				Data: map[string]string{
-					"bad-key": "value",
-				},
+				ObjectMeta: om,
+				Data:       map[string]string{},
 			},
-			isBackendWatched: []bool{true},
+			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{
+				ref: {},
+			},
 		},
 		{
-			name: "backend: valid reconciliation",
+			name: "does not modify state if `ca.crt` is malformed for CA certificate",
+			setup: func(m certs.CertificateManager) {
+				m.EnsureCACertificate(ref)
+			},
 			cm: &corev1.ConfigMap{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      "foo",
-					Namespace: "default",
-				},
+				ObjectMeta: om,
 				Data: map[string]string{
-					"ca.crt": "secret certificate",
+					"ca.crt": "this should not be accepted",
 				},
 			},
-			isBackendWatched: []bool{true},
-			wantBackendUpsertCalls: []testutil.UpsertCACertificateArgs{
-				{
-					Ref: tls.CACertificateRef{
-						Name:      "foo",
-						Namespace: "default",
-						Kind:      "ConfigMap",
-					},
-					Raw: []byte("secret certificate"),
-				},
+			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{
+				ref: {},
 			},
 		},
-
 		{
-			name:              "frontend: configmap not watched",
-			isFrontendWatched: []bool{false},
-		},
-		{
-			name:                    "frontend: configmap not found",
-			isFrontendWatched:       []bool{true},
-			wantFrontendDeleteCalls: []tls.CertificateRef{{Namespace: "default", Name: "foo", Kind: "ConfigMap"}},
-		},
-		{
-			name: "frontend: secret missing `tls.crt`",
+			name: "does not modify state if `ca.crt` is a leaf for CA certificate",
+			setup: func(m certs.CertificateManager) {
+				m.EnsureCACertificate(ref)
+			},
 			cm: &corev1.ConfigMap{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      "foo",
-					Namespace: "default",
-				},
+				ObjectMeta: om,
 				Data: map[string]string{
-					"bad-key": "value",
+					"ca.crt": string(testdata.LeafCertificatePEM),
 				},
 			},
-			isFrontendWatched: []bool{true},
+			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{
+				ref: {},
+			},
 		},
 		{
-			name: "frontend: secret missing `tls.key`",
+			name: "successful CA certificate reconciliation",
+			setup: func(m certs.CertificateManager) {
+				m.EnsureCACertificate(ref)
+			},
 			cm: &corev1.ConfigMap{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      "foo",
-					Namespace: "default",
-				},
+				ObjectMeta: om,
 				Data: map[string]string{
-					"tls.crt": "secret certificate",
+					"ca.crt": string(testdata.CACertificatePEM),
 				},
 			},
-			isFrontendWatched: []bool{true},
+			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{
+				ref: {Cert: testdata.CACertificateBase64},
+			},
 		},
 		{
-			name: "frontend: valid reconciliation",
+			name: "does not modify state if `tls.crt` is missing for leaf certificate",
+			setup: func(m certs.CertificateManager) {
+				m.EnsureLeafCertificate(ref)
+			},
 			cm: &corev1.ConfigMap{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      "foo",
-					Namespace: "default",
-				},
+				ObjectMeta: om,
 				Data: map[string]string{
-					"tls.crt": "secret certificate",
-					"tls.key": "secret key",
+					"tls.key": string(testdata.LeafPrivateKeyPEM),
 				},
 			},
-			isFrontendWatched: []bool{true},
-			wantFrontendUpsertCalls: []testutil.UpsertLeafCertificateArgs{
-				{
-					Ref: tls.CACertificateRef{
-						Name:      "foo",
-						Namespace: "default",
-						Kind:      "ConfigMap",
-					},
-					Cert: []byte("secret certificate"),
-					Key:  []byte("secret key"),
-				},
+			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{
+				ref: {},
 			},
-		},
-		// The following tests confirm that an action or failure on one side
-		// (i.e. backend vs frontend) does not result in the other side not
-		// being able to operate.
-		{
-			name:                    "deletion propagated to both TLS managers",
-			isFrontendWatched:       []bool{true},
-			isBackendWatched:        []bool{true},
-			wantFrontendDeleteCalls: []tls.CertificateRef{{Namespace: "default", Name: "foo", Kind: "ConfigMap"}},
-			wantBackendDeleteCalls:  []tls.CACertificateRef{{Namespace: "default", Name: "foo", Kind: "ConfigMap"}},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
 		},
 		{
-			name: "missing backend key does not impact frontend reconciliation",
+			name: "does not modify state if `tls.key` is missing for leaf certificate",
+			setup: func(m certs.CertificateManager) {
+				m.EnsureLeafCertificate(ref)
+			},
 			cm: &corev1.ConfigMap{
-				ObjectMeta: v1.ObjectMeta{
-					Name:      "foo",
-					Namespace: "default",
-				},
+				ObjectMeta: om,
 				Data: map[string]string{
-					"tls.crt": "secret certificate",
-					"tls.key": "secret key",
+					"tls.crt": string(testdata.LeafCertificatePEM),
 				},
 			},
-			isFrontendWatched: []bool{true},
-			wantFrontendUpsertCalls: []testutil.UpsertLeafCertificateArgs{
-				{
-					Ref: tls.CACertificateRef{
-						Name:      "foo",
-						Namespace: "default",
-						Kind:      "ConfigMap",
-					},
-					Cert: []byte("secret certificate"),
-					Key:  []byte("secret key"),
+			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{
+				ref: {},
+			},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+		},
+		{
+			name: "does not modify state if `tls.crt` is malformed for leaf certificate",
+			setup: func(m certs.CertificateManager) {
+				m.EnsureLeafCertificate(ref)
+			},
+			cm: &corev1.ConfigMap{
+				ObjectMeta: om,
+				Data: map[string]string{
+					"tls.crt": "this is malformed",
+					"tls.key": string(testdata.LeafPrivateKeyPEM),
 				},
 			},
-			isBackendWatched: []bool{true},
+			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{
+				ref: {},
+			},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+		},
+		{
+			name: "does not modify state if `tls.crt` is a CA for leaf certificate",
+			setup: func(m certs.CertificateManager) {
+				m.EnsureLeafCertificate(ref)
+			},
+			cm: &corev1.ConfigMap{
+				ObjectMeta: om,
+				Data: map[string]string{
+					"tls.crt": string(testdata.CACertificatePEM),
+					"tls.key": string(testdata.LeafPrivateKeyPEM),
+				},
+			},
+			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{
+				ref: {},
+			},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
+		},
+		{
+			name: "successful leaf certificate reconciliation",
+			setup: func(m certs.CertificateManager) {
+				m.EnsureLeafCertificate(ref)
+			},
+			cm: &corev1.ConfigMap{
+				ObjectMeta: om,
+				Data: map[string]string{
+					"tls.crt": string(testdata.LeafCertificatePEM),
+					"tls.key": string(testdata.LeafPrivateKeyPEM),
+				},
+			},
+			wantLeaves: map[certs.CertificateRef]certs.LeafCertificate{
+				ref: {Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64},
+			},
+			wantAuthorities: map[certs.CertificateRef]certs.CACertificate{},
 		},
 	}
 
@@ -179,45 +206,47 @@ func TestConfigMapReconcilerReconcile(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			scheme := runtime.NewScheme()
 			corev1.AddToScheme(scheme)
-			backendTLS := testutil.NewFakeBackendTLSManager().(*testutil.FakeBackendTLSManager)
-			backendTLS.IsWatchedCertificateResponses = tc.isBackendWatched
-			frontendTLS := testutil.NewFakeFrontendTLSManager().(*testutil.FakeFrontendTLSManager)
-			frontendTLS.IsWatchedCertificateResponses = tc.isFrontendWatched
 			builder := fake.NewClientBuilder().WithScheme(scheme)
 			if tc.cm != nil {
 				builder.WithObjects(tc.cm)
 			}
 			cl := builder.Build()
-			r := newConfigMapReconciler(cl, logr.Discard(), backendTLS, frontendTLS)
+			certMgr := certs.NewCertificateManager(cl, logr.Discard())
+			tc.setup(certMgr)
+			r := newConfigMapReconciler(cl, logr.Discard(), certMgr, testutil.NewFakeFrontendTLSManager())
 
-			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: "foo", Namespace: "default"}}
+			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: om.Name, Namespace: om.Namespace}}
 			_, err := r.Reconcile(t.Context(), req)
 
 			if err != nil {
+				is := errors.Is(err, certs.ErrCertificateKeyMissing)
+				fmt.Println(is)
 				t.Fatalf("reconcile failed: %v", err)
 			}
-			if tc.wantBackendUpsertCalls != nil {
-				if !slices.EqualFunc(backendTLS.UpsertCertificateCalls, tc.wantBackendUpsertCalls, func(a, b testutil.UpsertCACertificateArgs) bool {
-					return a.Ref == b.Ref && bytes.Equal(a.Raw, b.Raw)
-				}) {
-					t.Fatalf(`backend upsert calls = %+v, wanted %+v`, backendTLS.UpsertCertificateCalls, tc.wantBackendUpsertCalls)
+			leaves := certMgr.LeafCertificates()
+			if uint(len(tc.wantLeaves)) != leaves.Size() {
+				t.Errorf("leaves have size %d, wanted %d", leaves.Size(), len(tc.wantLeaves))
+			}
+			for ref, want := range tc.wantLeaves {
+				got, ok := leaves.Get(ref)
+				if !ok {
+					t.Fatalf("wanted ref %+v to be present in leaves", ref)
+				}
+				if !bytes.Equal(got.Cert, want.Cert) || !bytes.Equal(got.Key, want.Key) {
+					t.Errorf("cert = %+v, wanted %+v", got, want)
 				}
 			}
-			if tc.wantBackendDeleteCalls != nil {
-				if !slices.Equal(backendTLS.DeleteCertificateCalls, tc.wantBackendDeleteCalls) {
-					t.Fatalf(`backend delete calls = %+v, wanted %+v`, backendTLS.DeleteCertificateCalls, tc.wantBackendDeleteCalls)
-				}
+			authorities := certMgr.CACertificates()
+			if uint(len(tc.wantAuthorities)) != authorities.Size() {
+				t.Errorf("CA certs have size %d, wanted %d", authorities.Size(), len(tc.wantAuthorities))
 			}
-			if tc.wantFrontendUpsertCalls != nil {
-				if !slices.EqualFunc(frontendTLS.UpsertCertificateArgs, tc.wantFrontendUpsertCalls, func(a, b testutil.UpsertLeafCertificateArgs) bool {
-					return a.Ref == b.Ref && bytes.Equal(a.Cert, b.Cert) && bytes.Equal(a.Key, b.Key)
-				}) {
-					t.Fatalf(`frontend upsert calls = %+v, wanted %+v`, frontendTLS.UpsertCertificateArgs, tc.wantFrontendUpsertCalls)
+			for ref, want := range tc.wantAuthorities {
+				got, ok := authorities.Get(ref)
+				if !ok {
+					t.Fatalf("wanted ref %+v to be present in authorities", ref)
 				}
-			}
-			if tc.wantFrontendDeleteCalls != nil {
-				if !slices.Equal(frontendTLS.DeleteCertificateArgs, tc.wantFrontendDeleteCalls) {
-					t.Fatalf(`frontend delete calls = %+v, wanted %+v`, frontendTLS.DeleteCertificateArgs, tc.wantFrontendDeleteCalls)
+				if !bytes.Equal(got.Cert, want.Cert) {
+					t.Errorf("cert = %+v, wanted %+v", got, want)
 				}
 			}
 		})
