@@ -347,3 +347,75 @@ func TestCertificateManagerReconcileCertificate(t *testing.T) {
 		})
 	}
 }
+
+func TestCertificateManagerEnsureCertificate(t *testing.T) {
+	ref := CertificateRef{Namespace: "ns", Name: "name", Kind: "Secret", Group: "core"}
+	tests := []struct {
+		name  string
+		setup func(m *certificateManager)
+		m     func(m CertificateManager, ref CertificateRef)
+		want  certificate
+	}{
+		{
+			name:  "empty store ensure leaf cert inserts empty leaf cert",
+			setup: func(m *certificateManager) {},
+			m:     CertificateManager.EnsureLeafCertificate,
+			want:  certificate{IsCA: false},
+		},
+		{
+			name:  "empty store ensure CA cert inserts empty CA cert",
+			setup: func(m *certificateManager) {},
+			m:     CertificateManager.EnsureCACertificate,
+			want:  certificate{IsCA: true},
+		},
+		{
+			name: "element present never modifies for leaf cert",
+			setup: func(m *certificateManager) {
+				m.s.UpsertCertificate(ref, certificate{IsCA: false, Key: []byte("key"), Cert: []byte("cert")})
+			},
+			m:    CertificateManager.EnsureLeafCertificate,
+			want: certificate{IsCA: false, Key: []byte("key"), Cert: []byte("cert")},
+		},
+		{
+			name: "element present never modifies for CA cert",
+			setup: func(m *certificateManager) {
+				m.s.UpsertCertificate(ref, certificate{IsCA: true, Cert: []byte("cert")})
+			},
+			m:    CertificateManager.EnsureCACertificate,
+			want: certificate{IsCA: true, Cert: []byte("cert")},
+		},
+		{
+			name: "CA element present does not switch to leaf",
+			setup: func(m *certificateManager) {
+				m.s.UpsertCertificate(ref, certificate{IsCA: true, Key: []byte("key")})
+			},
+			m:    CertificateManager.EnsureLeafCertificate,
+			want: certificate{IsCA: true, Key: []byte("key")},
+		},
+		{
+			name: "leaf element present does not switch to CA",
+			setup: func(m *certificateManager) {
+				m.s.UpsertCertificate(ref, certificate{IsCA: false, Key: []byte("key"), Cert: []byte("cert")})
+			},
+			m:    CertificateManager.EnsureCACertificate,
+			want: certificate{IsCA: false, Key: []byte("key"), Cert: []byte("cert")},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := &certificateManager{s: newCertificateStore()}
+			tc.setup(mgr)
+
+			tc.m(mgr, ref)
+
+			cert, ok := mgr.s.GetCertificate(ref)
+			if !ok {
+				t.Fatalf("certificate should always exist after EnsureCertificate(...)")
+			}
+			if !cert.Equal(tc.want) {
+				t.Errorf("cert = %+v, wanted %+v", cert, tc.want)
+			}
+		})
+	}
+}

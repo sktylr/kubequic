@@ -54,6 +54,16 @@ type CertificateManager interface {
 	// listeners will be invoked if this is successful and the certificate has
 	// meaningfully changed.
 	ReconcileCertificate(ctx context.Context, ref CertificateRef) error
+	// EnsureLeafCertificate ensures a certificate is present under the given
+	// ref. If one does not exist, an empty leaf certificate is inserted. Note
+	// that if a CA certificate exists under the ref, we do not swap it to a
+	// leaf certificate.
+	EnsureLeafCertificate(ref CertificateRef)
+	// EnsureCACertificate ensures a certificate is present under the given
+	// ref. If one does not exist, an empty CA certificate is inserted. Note
+	// that if a leaf certificate exists under the ref, we do not swap it to a
+	// CA certificate.
+	EnsureCACertificate(ref CertificateRef)
 }
 
 type certificateManager struct {
@@ -88,6 +98,14 @@ func (m *certificateManager) RegisterListener(ln OnCertificateChangeFunc) {
 	defer m.mu.Unlock()
 
 	m.listeners = append(m.listeners, ln)
+}
+
+func (m *certificateManager) EnsureLeafCertificate(ref CertificateRef) {
+	m.s.EnsureCertificate(ref /* isCA = */, false)
+}
+
+func (m *certificateManager) EnsureCACertificate(ref CertificateRef) {
+	m.s.EnsureCertificate(ref /* isCA = */, true)
 }
 
 func (m *certificateManager) ReconcileCertificate(ctx context.Context, ref CertificateRef) error {
