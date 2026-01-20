@@ -2,7 +2,6 @@ package tls
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"sync/atomic"
 	"time"
@@ -19,11 +18,8 @@ import (
 )
 
 var (
-	errUnsupportedCertificateKind = errors.New(`controller/tls: unsupported certificate "Kind"`)
-	errUnsupportedTargetRefKind   = errors.New(`controller/tls: unsupported target ref "Kind"`)
-	errMissingCACertKey           = errors.New(`controller/tls: missing required key "ca.crt"`)
-	errFailedToFetchCertificate   = errors.New("controller/tls: failed to fetch certificate")
-	errUnassignedPort             = errors.New("controller/tls: section has unassigned port")
+	errUnsupportedTargetRefKind = errors.New(`controller/tls: unsupported target ref "Kind"`)
+	errUnassignedPort           = errors.New("controller/tls: section has unassigned port")
 )
 
 // OnBackendChangeFunc is invoked any time the [BackendManager] processes a
@@ -62,6 +58,7 @@ type backendManager struct {
 	log        logr.Logger
 	client     kclient.Client
 	store      *backendStore
+	certMgr    CertificateManager
 	version    atomic.Uint64
 	onChangeFn OnBackendChangeFunc
 }
@@ -71,13 +68,15 @@ type backendManager struct {
 type requestBuildingContext struct {
 	CertsToIndex map[CertificateRef]uint
 	Certs        []client.BackendTLSCertificate
-	Clone        *readonlyBackendTLSStore
 	CertLookup   *maps.ReadonlyMap[CertificateRef, CACertificate]
 }
 
 // NewBackendTLSManager instantiates a new [BackendManager].
-func NewBackendTLSManager(c kclient.Client, log logr.Logger, onChangeFn OnBackendChangeFunc) BackendManager {
-	m := &backendManager{client: c, log: log, store: newBackendStore(), onChangeFn: onChangeFn}
+func NewBackendTLSManager(certMgr CertificateManager, c kclient.Client, log logr.Logger, onChangeFn OnBackendChangeFunc) BackendManager {
+	m := &backendManager{certMgr: certMgr, client: c, log: log, store: newBackendStore(), onChangeFn: onChangeFn}
+	m.certMgr.RegisterListener(func(cce CertificateChangeEvent) {
+		m.onChange()
+	})
 	// We initialise the version with the current unix timestamp to avoid the
 	// version going backwards in case of process restarts. There is a slim
 	// chance due to clock skew that this could actually go backwards however
@@ -133,16 +132,14 @@ func (m *backendManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 	// number will be equal and it will therefore be refused.
 	version := m.version.Load()
 	clone := m.store.ReadonlyClone()
-	certs := maps.NewReadonlyMap(map[CertificateRef]CACertificate{})
+	certs := m.certMgr.CACertificates()
 
 	ctx := &requestBuildingContext{
 		CertsToIndex: make(map[CertificateRef]uint, certs.Size()),
 		Certs:        make([]client.BackendTLSCertificate, 0, certs.Size()),
-		Clone:        &clone,
 		CertLookup:   certs,
 	}
 	services := make([]client.ServiceTLS, 0, clone.services.Size())
-	// TODO: this is currently massively dependent on the request shape and for now we only have at most 1 section per service anyway, so this only looks at the base policies.
 	clone.services.ForEach(func(ref targetRef, service service) {
 		policy := m.findHighestPriorityPolicy(service.BasePolicies, clone.policies)
 		srvTLS := client.ServiceTLS{
@@ -225,76 +222,27 @@ func (m *backendManager) fetchMissingCertificates(name BackendTLSPolicyName, tls
 		return
 	}
 	tls.CACertificates.ForEach(func(certRef CertificateRef) {
-		// if m.store.IsWatchedCertificateRef(certRef) {
-		// 	return
-		// }
-		// TODO: patch this
-		m.log.Info("Attempting to fetch certificate for TLS policy", "cert", certRef, "name", name)
-
-		// Regardless of whether the certificate ref points to a valid
-		// certificate, we want to make sure we store the ref. This means that
-		// if we fail to fetch it now, we will respond to any changes made to
-		// the object via our reconcilers later since it has been inserted into
-		// the store. The only exception to this is when the ref has an invalid
-		// kind.
-		raw, err := m.fetchMissingCertificate(certRef)
-		if errors.Is(err, errUnsupportedCertificateKind) {
+		if !certRef.IsValid() {
 			return
 		}
-		if err == nil {
-			err = ValidateCACertificate(raw)
-		}
-		var toStore []byte
-		if err != nil {
-			m.log.Error(err, "Failed to pre-fetch certificate", "ref", certRef)
-			toStore = nil
-		} else {
-			toStore = make([]byte, base64.StdEncoding.EncodedLen(len(raw)))
-			base64.StdEncoding.Encode(toStore, raw)
-		}
 
-		// TODO: think about this more - should we check the certificate is not watched again?
-		// m.store.UpsertCertificate(certRef, toStore)
+		watched := m.certMgr.IsWatchedCertificate(certRef)
+		m.certMgr.EnsureCACertificate(certRef)
+
+		if !watched {
+			// TODO: in the future we will want to avoid this entirely by using fan-out queries fully
+			//	They currently don't cater for the situation where the fan-out executes before the reconciliation,
+			//	hence why we have this. However, if we start writing back events to K8s, then another fan-out will
+			//	trigger.
+			m.log.Info("Attempting to fetch certificate for policy", "cert", certRef, "policy", name)
+			// TODO: should do something about context
+			if err := m.certMgr.ReconcileCertificate(context.Background(), certRef); err != nil {
+				m.log.Error(err, "Encountered error while pre-fetching certificate", "cert", certRef, "policy", name)
+			}
+			// TODO: this is quite hacky but is needed currently. Once we move to entirely fan-out etc. based stuff then this won't be needed at all.
+			m.certMgr.EnsureCACertificate(certRef)
+		}
 	})
-}
-
-// fetchMissingCertificate attempts to fetch a certificate and return its byte
-// content (base64 PEM-encoded). If the certificate cannot be fetched, an error
-// will be returned indicating the reason for failure.
-func (m *backendManager) fetchMissingCertificate(certRef CertificateRef) ([]byte, error) {
-	nsName := types.NamespacedName{Namespace: certRef.Namespace, Name: certRef.Name}
-	switch certRef.Kind {
-	case "Secret":
-		var secret corev1.Secret
-		// TODO: could be good to thread the context through here
-		if err := m.client.Get(context.Background(), nsName, &secret); err != nil {
-			m.log.Error(err, "Failed to fetch secret", "secret", nsName)
-			return nil, errors.Join(err, errFailedToFetchCertificate)
-		}
-
-		cert, exists := secret.Data["ca.crt"]
-		if !exists {
-			m.log.Info(`Secret does not contain "ca.crt" key`)
-			return nil, errMissingCACertKey
-		}
-		return cert, nil
-	case "ConfigMap":
-		var cm corev1.ConfigMap
-		if err := m.client.Get(context.Background(), nsName, &cm); err != nil {
-			m.log.Error(err, "Failed to fetch configmap", "configmap", nsName)
-			return nil, errors.Join(err, errFailedToFetchCertificate)
-		}
-
-		cert, exists := cm.Data["ca.crt"]
-		if !exists {
-			m.log.Info(`ConfigMap does not contain "ca.crt" key`)
-			return nil, errMissingCACertKey
-		}
-		return []byte(cert), nil
-	default:
-		m.log.Info("Certificate has unsupported kind", "cert", certRef)
-		return nil, errUnsupportedCertificateKind
-	}
 }
 
 // fetchMissingServices makes a best-effort attempt to retrieve port
