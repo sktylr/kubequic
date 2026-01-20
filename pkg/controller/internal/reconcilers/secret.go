@@ -13,7 +13,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
-	"github.com/sktylr/kubequic/pkg/controller/internal/certs"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
@@ -26,7 +25,7 @@ var (
 type secretReconciler struct {
 	c           client.Client
 	log         logr.Logger
-	certMgr     certs.CertificateManager
+	certMgr     tls.CertificateManager
 	frontendTLS tls.FrontendManager
 }
 
@@ -36,7 +35,7 @@ type secretReconciler struct {
 // relevant content depending on whether the Secret represents a leaf or CA
 // certificate. We then reconcile the changes internally, potentially issuing
 // an updated config to the data plane.
-func newSecretReconciler(client client.Client, log logr.Logger, certMgr certs.CertificateManager, frontendTLS tls.FrontendManager) *secretReconciler {
+func newSecretReconciler(client client.Client, log logr.Logger, certMgr tls.CertificateManager, frontendTLS tls.FrontendManager) *secretReconciler {
 	return &secretReconciler{c: client, log: log, certMgr: certMgr, frontendTLS: frontendTLS}
 }
 
@@ -44,7 +43,7 @@ func (r *secretReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 	l := r.log.WithValues("secret", req.NamespacedName)
 	l.Info("Reconciling Secret object...")
 
-	ref := certs.CertificateRef{
+	ref := tls.CertificateRef{
 		Namespace: req.Namespace,
 		Name:      req.Name,
 		// TODO: should see if we can define types for this
@@ -165,12 +164,12 @@ func (r *secretReconciler) certificateRefsForGateway(_ context.Context, o client
 }
 
 // isCertificateErrorTransient indicates whether the given error returned from
-// [certs.CertificateManager.ReconcileCertificate] is deemed to be recoverable
+// [tls.CertificateManager.ReconcileCertificate] is deemed to be recoverable
 // with time (i.e. it is transient). Some errors, such as malformed input, can
 // only be recovered if the Kubernetes object itself updates, which would
 // trigger a new reconciliation event.
 func isCertificateErrorTransient(err error) bool {
-	return !errors.Is(err, certs.ErrCertificateDeleted) &&
-		!errors.Is(err, certs.ErrCertificateKeyMissing) &&
-		!errors.Is(err, certs.ErrUnrecognisedCertificateKind)
+	return !errors.Is(err, tls.ErrCertificateDeleted) &&
+		!errors.Is(err, tls.ErrCertificateKeyMissing) &&
+		!errors.Is(err, tls.ErrUnrecognisedCertificateKind)
 }

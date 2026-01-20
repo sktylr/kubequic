@@ -5,7 +5,6 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	"github.com/sktylr/kubequic/pkg/controller/internal/certs"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
@@ -21,7 +20,7 @@ type reconciler interface {
 func ConfigureReconcilers(
 	mgr ctrl.Manager,
 	l logr.Logger,
-	certMgr certs.CertificateManager,
+	certMgr tls.CertificateManager,
 	backendTLS tls.BackendManager,
 	frontendTLS tls.FrontendManager,
 ) error {
