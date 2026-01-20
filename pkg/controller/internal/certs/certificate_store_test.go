@@ -281,3 +281,58 @@ func TestCertificateStoreEnsureCertificate(t *testing.T) {
 		})
 	}
 }
+
+func TestCertificateStoreReadonlyClone(t *testing.T) {
+	tests := []struct {
+		name   string
+		setup  func(s *certificateStore)
+		mutate func(s *certificateStore)
+		assert func(t *testing.T, clone readonlyCertificateStore)
+	}{
+		{
+			name:  "empty store remains empty after mutation",
+			setup: func(s *certificateStore) {},
+			mutate: func(s *certificateStore) {
+				s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "name"}, certificate{IsCA: true})
+			},
+			assert: func(t *testing.T, clone readonlyCertificateStore) {
+				if clone.Certs.Size() != 0 {
+					t.Errorf("expected empty certs, got %+v", clone.Certs)
+				}
+			},
+		},
+		{
+			name: "single certificate snapshot is immutable",
+			setup: func(s *certificateStore) {
+				s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "name"}, certificate{IsCA: false, Key: []byte("key"), Cert: []byte("cert")})
+			},
+			mutate: func(s *certificateStore) {
+				s.DeleteCertificate(CertificateRef{Namespace: "ns", Name: "name"})
+				s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "name-2"}, certificate{IsCA: false, Key: []byte("key"), Cert: []byte("cert")})
+			},
+			assert: func(t *testing.T, clone readonlyCertificateStore) {
+				if clone.Certs.Size() != 1 {
+					t.Errorf("clone has %d certs, wanted 1", clone.Certs.Size())
+				}
+				cert, ok := clone.Certs.Get(CertificateRef{Namespace: "ns", Name: "name", Group: "core"})
+				if !ok {
+					t.Error("expected original cert to exist")
+				}
+				want := certificate{IsCA: false, Cert: []byte("cert"), Key: []byte("key")}
+				if !cert.Equal(want) {
+					t.Errorf("cert = %+v, wanted %+v", cert, want)
+				}
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newCertificateStore()
+			tc.setup(s)
+			clone := s.ReadonlyClone()
+			tc.mutate(s)
+			tc.assert(t, clone)
+		})
+	}
+}
