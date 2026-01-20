@@ -8,10 +8,12 @@ import (
 	"sync"
 
 	"github.com/go-logr/logr"
-	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/sktylr/kubequic/internal/maps"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 const (
@@ -64,6 +66,9 @@ type CertificateManager interface {
 	// that if a leaf certificate exists under the ref, we do not swap it to a
 	// CA certificate.
 	EnsureCACertificate(ref CertificateRef)
+	// LeafCertificates takes a snapshot of the current certificate state and
+	// copies all leaf certificates into an immutable map.
+	LeafCertificates() *maps.ReadonlyMap[CertificateRef, LeafCertificate]
 }
 
 type certificateManager struct {
@@ -106,6 +111,18 @@ func (m *certificateManager) EnsureLeafCertificate(ref CertificateRef) {
 
 func (m *certificateManager) EnsureCACertificate(ref CertificateRef) {
 	m.s.EnsureCertificate(ref /* isCA = */, true)
+}
+
+func (m *certificateManager) LeafCertificates() *maps.ReadonlyMap[CertificateRef, LeafCertificate] {
+	clone := m.s.ReadonlyClone()
+	out := make(map[CertificateRef]LeafCertificate, clone.Certs.Size())
+	clone.Certs.ForEach(func(ref CertificateRef, c certificate) {
+		if c.IsCA {
+			return
+		}
+		out[ref] = LeafCertificate{Cert: c.Cert, Key: c.Key}
+	})
+	return maps.NewReadonlyMap(out)
 }
 
 func (m *certificateManager) ReconcileCertificate(ctx context.Context, ref CertificateRef) error {

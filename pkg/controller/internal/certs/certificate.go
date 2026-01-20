@@ -16,6 +16,13 @@ type CertificateRef struct {
 	Group     string
 }
 
+// LeafCertificate represents a (certificate, key) pair used as a leaf
+// certificate.
+type LeafCertificate struct {
+	Cert []byte
+	Key  []byte
+}
+
 type certificate struct {
 	Cert []byte
 	Key  []byte
