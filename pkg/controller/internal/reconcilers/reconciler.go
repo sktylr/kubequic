@@ -29,7 +29,7 @@ func ConfigureReconcilers(
 	reconcilers := []reconciler{
 		newBackendTLSPolicyReconciler(client, l.WithName("BackendTLSPolicy"), backendTLS),
 		newSecretReconciler(client, l.WithName("Secret"), certMgr, frontendTLS),
-		newConfigMapReconciler(client, l.WithName("ConfigMap"), backendTLS, frontendTLS),
+		newConfigMapReconciler(client, l.WithName("ConfigMap"), certMgr, frontendTLS),
 		newServiceReconciler(client, l.WithName("Service"), backendTLS),
 		newGatewayClassReconciler(client, l.WithName("GatewayClass"), frontendTLS),
 		newGatewayReconciler(client, l.WithName("Gateway"), frontendTLS),
