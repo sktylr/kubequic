@@ -1,7 +1,6 @@
 package tls
 
 import (
-	"bytes"
 	stdmaps "maps"
 	"sync"
 	"time"
@@ -26,7 +25,6 @@ const (
 // connection.
 type frontendStore struct {
 	mu       sync.RWMutex
-	certs    map[CertificateRef]Certificate
 	gateways map[GatewayRef]Gateway
 	classes  map[GatewayClassRef]gatewayClass
 }
@@ -34,7 +32,6 @@ type frontendStore struct {
 // readonlyFrontendStore is a structural clone of [frontendStore] whose
 // components are immutable.
 type readonlyFrontendStore struct {
-	certs    *maps.ReadonlyMap[CertificateRef, Certificate]
 	gateways *maps.ReadonlyMap[GatewayRef, Gateway]
 	classes  *maps.ReadonlyMap[GatewayClassRef, gatewayClass]
 }
@@ -107,65 +104,9 @@ type Listener struct {
 
 func newFrontendStore() *frontendStore {
 	return &frontendStore{
-		certs:    make(map[CertificateRef]Certificate),
 		gateways: make(map[GatewayRef]Gateway),
 		classes:  make(map[GatewayClassRef]gatewayClass),
 	}
-}
-
-// UpsertCertificate atomically replaces the (cert, key) pair under the given
-// ref with the values provided. It returns a boolean indicating whether the
-// contents were changed.
-func (s *frontendStore) UpsertCertificate(ref CertificateRef, certRaw, keyRaw []byte) bool {
-	ref.normalise()
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	changed := true
-	cert, exists := s.certs[ref]
-	if !exists {
-		cert = Certificate{cert: certRaw, key: keyRaw}
-	} else {
-		certChanged := !bytes.Equal(cert.cert, certRaw)
-		keyChanged := !bytes.Equal(cert.key, keyRaw)
-		if certChanged {
-			cert.cert = certRaw
-		}
-		if keyChanged {
-			cert.key = keyRaw
-		}
-		changed = certChanged || keyChanged
-	}
-
-	s.certs[ref] = cert
-	return changed
-}
-
-// IsWatchedCertificateRef indicates whether the given ref is stored within the
-// store.
-func (s *frontendStore) IsWatchedCertificateRef(ref CertificateRef) bool {
-	ref.normalise()
-
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	_, exists := s.certs[ref]
-	return exists
-}
-
-// DeleteCertificate atomically deletes the certificate under the given ref,
-// returning the original certificate before the deletion took place. A boolean
-// value is also returned indicating whether the deletion took place.
-func (s *frontendStore) DeleteCertificate(ref CertificateRef) (Certificate, bool) {
-	ref.normalise()
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	cert, exists := s.certs[ref]
-	delete(s.certs, ref)
-	return cert, exists
 }
 
 // UpsertGateway atomically inserts or updates a [Gateway] object in the store.
@@ -175,7 +116,7 @@ func (s *frontendStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 	for lnRef, ln := range gw.Listeners {
 		certs := sets.NewSimpleSet[CertificateRef]()
 		ln.Certificates.ForEach(func(cr CertificateRef) {
-			cr.normalise()
+			cr.Normalise()
 			certs.Add(cr)
 		})
 		ln.Certificates = certs
@@ -302,7 +243,6 @@ func (s *frontendStore) ReadonlyClone() readonlyFrontendStore {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return readonlyFrontendStore{
-		certs: maps.NewReadonlyMap(s.certs),
 		gateways: maps.NewReadonlyMapFunc(s.gateways, func(m map[GatewayRef]Gateway) map[GatewayRef]Gateway {
 			out := make(map[GatewayRef]Gateway, len(m))
 			for ref, gw := range m {

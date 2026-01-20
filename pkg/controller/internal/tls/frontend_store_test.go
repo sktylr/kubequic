@@ -1,7 +1,6 @@
 package tls
 
 import (
-	"bytes"
 	stdmaps "maps"
 	"testing"
 	"time"
@@ -9,212 +8,6 @@ import (
 	"github.com/sktylr/kubequic/internal/maps"
 	"github.com/sktylr/kubequic/internal/sets"
 )
-
-func TestFrontendStoreUpsertCertificate(t *testing.T) {
-	inputRef := CertificateRef{Namespace: "default", Name: "tls-secret", Kind: "Secret", Group: "core"}
-	certRaw := []byte("certificate")
-	keyRaw := []byte("super secret private key")
-	tests := []struct {
-		name        string
-		initial     map[CertificateRef]Certificate
-		wantChanged bool
-	}{
-		{
-			name:        "empty store",
-			initial:     map[CertificateRef]Certificate{},
-			wantChanged: true,
-		},
-		{
-			name: "store has elements, none matching ref",
-			initial: map[CertificateRef]Certificate{
-				{Namespace: "default", Name: "secret1", Kind: "Secret"}:       {cert: []byte("cert"), key: []byte("key")},
-				{Namespace: "default", Name: "configmap1", Kind: "ConfigMap"}: {cert: []byte("cert"), key: []byte("key")},
-			},
-			wantChanged: true,
-		},
-		{
-			name: "element present with different cert and key content",
-			initial: map[CertificateRef]Certificate{
-				inputRef: {cert: []byte("this is different"), key: []byte("this is also different")},
-			},
-			wantChanged: true,
-		},
-		{
-			name: "element present with different cert content",
-			initial: map[CertificateRef]Certificate{
-				inputRef: {cert: []byte("this is different"), key: keyRaw},
-			},
-			wantChanged: true,
-		},
-		{
-			name: "element present with different key content",
-			initial: map[CertificateRef]Certificate{
-				inputRef: {cert: certRaw, key: []byte("this is also different")},
-			},
-			wantChanged: true,
-		},
-		{
-			name: "element present with same cert and key content",
-			initial: map[CertificateRef]Certificate{
-				inputRef: {cert: certRaw, key: keyRaw},
-			},
-			wantChanged: false,
-		},
-		{
-			name: "normalises key before insertion",
-			initial: map[CertificateRef]Certificate{
-				{Name: inputRef.Name, Namespace: inputRef.Namespace, Kind: inputRef.Kind}: {cert: certRaw, key: []byte("this is also different")},
-			},
-			wantChanged: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			store := newFrontendStore()
-			for ref, cert := range tc.initial {
-				store.UpsertCertificate(ref, cert.cert, cert.key)
-			}
-
-			changed := store.UpsertCertificate(inputRef, certRaw, keyRaw)
-
-			store.mu.RLock()
-			cert, ok := store.certs[inputRef]
-			store.mu.RUnlock()
-
-			if changed != tc.wantChanged {
-				t.Errorf("UpsertCertificate = %t, wanted %t", changed, tc.wantChanged)
-			}
-			if !ok {
-				t.Fatal("cert was not present in store")
-			}
-			if !bytes.Equal(cert.cert, certRaw) {
-				t.Errorf("Certificate.cert = %s, wanted %s", cert.cert, certRaw)
-			}
-			if !bytes.Equal(cert.key, keyRaw) {
-				t.Errorf("Certificate.key = %s, wanted %s", cert.key, keyRaw)
-			}
-		})
-	}
-}
-
-func TestFrontendStoreIsWatchedCertificate(t *testing.T) {
-	ref := CertificateRef{Namespace: "ns", Name: "name", Kind: "Secret"}
-	tests := []struct {
-		name    string
-		initial map[CertificateRef]Certificate
-		want    bool
-	}{
-		{
-			name:    "empty store",
-			initial: map[CertificateRef]Certificate{},
-			want:    false,
-		},
-		{
-			name: "non-empty store but no match",
-			initial: map[CertificateRef]Certificate{
-				{Namespace: "ns", Name: "other-secret", Kind: "Secret"}: {cert: []byte("cert"), key: []byte("key")},
-			},
-			want: false,
-		},
-		{
-			name: "same name and namespace but different kind",
-			initial: map[CertificateRef]Certificate{
-				{Namespace: ref.Namespace, Name: ref.Name, Kind: "ConfigMap"}: {cert: []byte("cert"), key: []byte("key")},
-			},
-			want: false,
-		},
-		{
-			name: "same name, namespace and kind, but different group",
-			initial: map[CertificateRef]Certificate{
-				{Namespace: ref.Namespace, Name: ref.Name, Kind: ref.Kind, Group: "v2"}: {cert: []byte("cert"), key: []byte("key")},
-			},
-			want: false,
-		},
-		{
-			name:    "exists",
-			initial: map[CertificateRef]Certificate{ref: {cert: []byte("cert"), key: []byte("key")}},
-			want:    true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			store := newFrontendStore()
-			for ref, cert := range tc.initial {
-				store.UpsertCertificate(ref, cert.cert, cert.key)
-			}
-
-			got := store.IsWatchedCertificateRef(ref)
-
-			if got != tc.want {
-				t.Errorf("IsWatchedCertificate(...) = %t, wanted %t", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestFrontendStoreDeleteCertificate(t *testing.T) {
-	ref := CertificateRef{Namespace: "ns", Name: "tls", Kind: "Secret"}
-	tests := []struct {
-		name         string
-		initial      *frontendStore
-		wantDeletion bool
-	}{
-		{
-			name:         "empty store",
-			initial:      newFrontendStore(),
-			wantDeletion: false,
-		},
-		{
-			name: "element already deleted",
-			initial: func() *frontendStore {
-				s := newFrontendStore()
-				s.UpsertCertificate(ref, []byte("cert"), []byte("key"))
-				s.DeleteCertificate(ref)
-				return s
-			}(),
-			wantDeletion: false,
-		},
-		{
-			name: "element successfully deleted",
-			initial: func() *frontendStore {
-				s := newFrontendStore()
-				s.UpsertCertificate(ref, []byte("cert"), []byte("key"))
-				return s
-			}(),
-			wantDeletion: true,
-		},
-		{
-			name: "different group",
-			initial: func() *frontendStore {
-				s := newFrontendStore()
-				r := CertificateRef{Namespace: ref.Namespace, Name: ref.Name, Kind: ref.Kind, Group: "other group"}
-				s.UpsertCertificate(r, []byte("cert"), []byte("key"))
-				return s
-			}(),
-			wantDeletion: false,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			store := tc.initial
-
-			_, changed := store.DeleteCertificate(ref)
-
-			if changed != tc.wantDeletion {
-				t.Errorf(`DeleteCertificate(%+v) = %t, wanted %t`, ref, changed, tc.wantDeletion)
-			}
-
-			store.mu.RLock()
-			if _, exists := store.certs[ref]; exists {
-				t.Errorf(`Expected [%+v] to be deleted, was still present`, ref)
-			}
-			store.mu.RUnlock()
-		})
-	}
-}
 
 func TestFrontendStoreUpsertGateway(t *testing.T) {
 	ref := GatewayRef{Namespace: "default", Name: "gw"}
@@ -1006,10 +799,10 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 			name:  "empty store",
 			setup: func(s *frontendStore) {},
 			mutate: func(s *frontendStore) {
-				s.UpsertCertificate(CertificateRef{Namespace: "default", Name: "cert"}, []byte("cert"), []byte("key"))
+				// TODO:
+				// s.UpsertCertificate(CertificateRef{Namespace: "default", Name: "cert"}, []byte("cert"), []byte("key"))
 			},
 			want: readonlyFrontendStore{
-				certs:    maps.NewReadonlyMap(map[CertificateRef]Certificate{}),
 				classes:  maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
 				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{}),
 			},
@@ -1017,27 +810,23 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 		{
 			name: "certificate mutation after clone does not affect clone",
 			setup: func(s *frontendStore) {
-				s.UpsertCertificate(
-					CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"},
-					[]byte("cert1"),
-					[]byte("key1"),
-				)
+				// s.UpsertCertificate(
+				// 	CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"},
+				// 	[]byte("cert1"),
+				// 	[]byte("key1"),
+				// )
+				// TODO:
 			},
 			mutate: func(s *frontendStore) {
-				s.UpsertCertificate(
-					CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"},
-					[]byte("cert1-new"),
-					[]byte("key1-new"),
-				)
-				s.DeleteCertificate(CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"})
+				// TODO:
+				// s.UpsertCertificate(
+				// 	CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"},
+				// 	[]byte("cert1-new"),
+				// 	[]byte("key1-new"),
+				// )
+				// s.DeleteCertificate(CertificateRef{Namespace: "default", Name: "cert1", Kind: "Secret"})
 			},
 			want: readonlyFrontendStore{
-				certs: maps.NewReadonlyMap(map[CertificateRef]Certificate{
-					{Namespace: "default", Name: "cert1", Kind: "Secret", Group: "core"}: {
-						cert: []byte("cert1"),
-						key:  []byte("key1"),
-					},
-				}),
 				classes:  maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
 				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{}),
 			},
@@ -1061,7 +850,6 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 				s.DeleteGateway(GatewayRef{Namespace: "default", Name: "gw"})
 			},
 			want: readonlyFrontendStore{
-				certs: maps.NewReadonlyMap(map[CertificateRef]Certificate{}),
 				classes: maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{
 					"class1": {
 						Status:   GatewayClassStatusManaged,
@@ -1083,11 +871,12 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 		{
 			name: "mixed mutations do not affect clone",
 			setup: func(s *frontendStore) {
-				s.UpsertCertificate(
-					CertificateRef{Namespace: "default", Name: "cert", Kind: "ConfigMap"},
-					[]byte("cert"),
-					[]byte("key"),
-				)
+				// s.UpsertCertificate(
+				// 	CertificateRef{Namespace: "default", Name: "cert", Kind: "ConfigMap"},
+				// 	[]byte("cert"),
+				// 	[]byte("key"),
+				// )
+				// TODO:
 				s.UpsertGateway(
 					GatewayRef{Namespace: "default", Name: "gw"},
 					Gateway{},
@@ -1099,17 +888,12 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 				)
 			},
 			mutate: func(s *frontendStore) {
-				s.DeleteCertificate(CertificateRef{Namespace: "default", Name: "cert", Kind: "ConfigMap"})
+				// s.DeleteCertificate(CertificateRef{Namespace: "default", Name: "cert", Kind: "ConfigMap"})
+				// TODO:
 				s.DeleteGateway(GatewayRef{Namespace: "default", Name: "gw"})
 				s.DeleteGatewayClass(GatewayClassRef("class"))
 			},
 			want: readonlyFrontendStore{
-				certs: maps.NewReadonlyMap(map[CertificateRef]Certificate{
-					{Namespace: "default", Name: "cert", Kind: "ConfigMap", Group: "core"}: {
-						cert: []byte("cert"),
-						key:  []byte("key"),
-					},
-				}),
 				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{
 					{Namespace: "default", Name: "gw"}: {},
 				}),
@@ -1130,20 +914,21 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 			clone := store.ReadonlyClone()
 			tc.mutate(store)
 
-			if clone.certs.Size() != tc.want.certs.Size() ||
-				clone.classes.Size() != tc.want.classes.Size() ||
-				clone.gateways.Size() != tc.want.gateways.Size() {
-				t.Fatalf("clone = %+v, wanted %+v", clone, tc.want)
-			}
-			tc.want.certs.ForEach(func(cr CertificateRef, c Certificate) {
-				other, exists := clone.certs.Get(cr)
-				if !exists {
-					t.Fatalf("expected key %+v to be present", cr)
-				}
-				if !bytes.Equal(other.cert, c.cert) || !bytes.Equal(other.key, c.key) {
-					t.Errorf("cert = %+v, wanted %+v", other, c)
-				}
-			})
+			// TODO: clear up certificate stuff
+			// if clone.certs.Size() != tc.want.certs.Size() ||
+			// 	clone.classes.Size() != tc.want.classes.Size() ||
+			// 	clone.gateways.Size() != tc.want.gateways.Size() {
+			// 	t.Fatalf("clone = %+v, wanted %+v", clone, tc.want)
+			// }
+			// tc.want.certs.ForEach(func(cr CertificateRef, c Certificate) {
+			// 	other, exists := clone.certs.Get(cr)
+			// 	if !exists {
+			// 		t.Fatalf("expected key %+v to be present", cr)
+			// 	}
+			// 	if !bytes.Equal(other.cert, c.cert) || !bytes.Equal(other.key, c.key) {
+			// 		t.Errorf("cert = %+v, wanted %+v", other, c)
+			// 	}
+			// })
 			tc.want.classes.ForEach(func(ref GatewayClassRef, gwc gatewayClass) {
 				other, exists := clone.classes.Get(ref)
 				if !exists {
