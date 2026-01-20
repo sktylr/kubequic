@@ -234,9 +234,9 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 					Class:     gwc,
 				})
-				// m.UpsertCertificate(secretRef, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-				// m.UpsertCertificate(cmRef, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-				// TODO:
+				cs := m.certMgr.(*certificateManager).s
+				cs.UpsertCertificate(secretRef, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
+				cs.UpsertCertificate(cmRef, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			gw: Gateway{
 				CreatedAt: time.Date(2026, time.January, 10, 2, 3, 4, 5, time.UTC),
@@ -273,30 +273,29 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 			corev1.AddToScheme(scheme)
 			cl := tc.client(fake.NewClientBuilder().WithScheme(scheme))
 			adapter := &MockAdapter{}
-			manager := NewFrontendManager(cl, logr.Discard(), adapter.OnChange).(*frontendManager)
+			manager := NewFrontendManager(NewCertificateManager(cl, logr.Discard()), logr.Discard(), adapter.OnChange).(*frontendManager)
 			tc.setup(manager)
 			adapter.Calls = 0
 			manager.version.Store(0)
 
 			manager.UpsertGateway(ref, tc.gw)
 
-			callback := adapter.Calls == 1
+			callback := adapter.Calls > 0
 			if callback != tc.wantCallback {
 				t.Fatalf("UpsertGateway(...) callback invoked = %t, wanted %t", callback, tc.wantCallback)
 			}
 			version := manager.version.Load()
-			if tc.wantCallback && version != 1 {
-				t.Errorf("version = %d, expected to be incremented to 1", version)
+			if tc.wantCallback && version != uint64(adapter.Calls) {
+				t.Errorf("version = %d, expected to be incremented to %d", version, adapter.Calls)
 			} else if !tc.wantCallback && version != 0 {
 				t.Errorf("version = %d, expected to be left at 0", version)
 			}
 
 			manager.s.mu.RLock()
 			gw, ok := manager.s.gateways[ref]
-			// certs := manager.s.certs
-			// TODO: figure out certs!
 			classes := manager.s.classes
 			manager.s.mu.RUnlock()
+			certs := manager.certMgr.LeafCertificates()
 
 			if !ok {
 				t.Fatal("expected gateway to exist")
@@ -304,12 +303,18 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 			if !gw.equal(tc.gw) {
 				t.Fatalf("stored gateway = %+v, wanted %+v", gw, tc.gw)
 			}
-			// if !maps.EqualFunc(certs, tc.wantCerts, func(a, b Certificate) bool {
-			// 	return bytes.Equal(a.cert, b.cert) && bytes.Equal(a.key, b.key)
-			// }) {
-			// 	t.Fatalf("certs = %+v, wanted %+v", certs, tc.wantCerts)
-			// }
-			// TODO:
+			if certs.Size() != uint(len(tc.wantCerts)) {
+				t.Fatalf("have %d leaf certs, wanted %d", certs.Size(), len(tc.wantCerts))
+			}
+			for ref, want := range tc.wantCerts {
+				got, ok := certs.Get(ref)
+				if !ok {
+					t.Fatalf("expected cert for ref %+v", ref)
+				}
+				if !bytes.Equal(got.Cert, want.Cert) || !bytes.Equal(got.Key, want.Key) {
+					t.Errorf("cert = %+v, wanted %+v", got, want)
+				}
+			}
 			if !maps.EqualFunc(classes, tc.wantClasses, func(a, b gatewayClass) bool {
 				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways)
 			}) {
@@ -764,8 +769,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "*.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-				// TODO:
+				cs := m.certMgr.(*certificateManager).s
+				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			want: client.UpsertGatewayRequest{Version: 3},
 		},
@@ -781,8 +786,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "test.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-				// TODO:
+				cs := m.certMgr.(*certificateManager).s
+				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 3,
@@ -802,6 +807,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 			name: "single gateway missing references on one listener",
 			setup: func(m *frontendManager) {
 				cr := CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
+				cs := m.certMgr.(*certificateManager).s
+				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
 					Class: GatewayClassRef("gwc"),
@@ -812,8 +819,6 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						)},
 					},
 				})
-				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-				// TODO:
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 3,
@@ -847,8 +852,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "b.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-				// TODO:
+				cs := m.certMgr.(*certificateManager).s
+				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 4,
@@ -895,8 +900,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: Hostname(""), Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-				// TODO:
+				cs := m.certMgr.(*certificateManager).s
+				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 3,
@@ -927,8 +932,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "b.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-				// TODO:
+				cs := m.certMgr.(*certificateManager).s
+				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 5,
@@ -945,7 +950,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mgr := NewFrontendManager(fake.NewFakeClient(), logr.Discard(), func() {}).(*frontendManager)
+			mgr := NewFrontendManager(NewCertificateManager(fake.NewFakeClient(), logr.Discard()), logr.Discard(), func() {}).(*frontendManager)
 			mgr.version.Store(0)
 			tc.setup(mgr)
 
