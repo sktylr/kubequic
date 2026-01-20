@@ -61,6 +61,10 @@ func (r *CertificateRef) Normalise() {
 	}
 }
 
+func (r CertificateRef) IsValid() bool {
+	return (r.Group == "" || r.Group == "core") && (r.Kind == "Secret" || r.Kind == "ConfigMap")
+}
+
 func (c certificate) Equal(other certificate) bool {
 	return c.IsCA == other.IsCA && bytes.Equal(c.Cert, other.Cert) && bytes.Equal(c.Key, other.Key)
 }
