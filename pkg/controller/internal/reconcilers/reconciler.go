@@ -5,6 +5,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
+	"github.com/sktylr/kubequic/pkg/controller/internal/certs"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
@@ -17,11 +18,17 @@ type reconciler interface {
 // ConfigureReconcilers configures the reconcilers needed by this controller,
 // returning an error if any setups fail. When an error is returned, it is the
 // first error that was caused.
-func ConfigureReconcilers(mgr ctrl.Manager, l logr.Logger, backendTLS tls.BackendManager, frontendTLS tls.FrontendManager) error {
+func ConfigureReconcilers(
+	mgr ctrl.Manager,
+	l logr.Logger,
+	certMgr certs.CertificateManager,
+	backendTLS tls.BackendManager,
+	frontendTLS tls.FrontendManager,
+) error {
 	client := mgr.GetClient()
 	reconcilers := []reconciler{
 		newBackendTLSPolicyReconciler(client, l.WithName("BackendTLSPolicy"), backendTLS),
-		newSecretReconciler(client, l.WithName("Secret"), backendTLS, frontendTLS),
+		newSecretReconciler(client, l.WithName("Secret"), certMgr, frontendTLS),
 		newConfigMapReconciler(client, l.WithName("ConfigMap"), backendTLS, frontendTLS),
 		newServiceReconciler(client, l.WithName("Service"), backendTLS),
 		newGatewayClassReconciler(client, l.WithName("GatewayClass"), frontendTLS),
