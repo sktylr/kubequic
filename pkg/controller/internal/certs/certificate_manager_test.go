@@ -478,3 +478,60 @@ func TestCertificateManagerLeafCertificates(t *testing.T) {
 		})
 	}
 }
+
+func TestCertificateManagerCACertificates(t *testing.T) {
+	tests := []struct {
+		name   string
+		setup  func(m *certificateManager)
+		mutate func(m *certificateManager)
+		want   map[CertificateRef]CACertificate
+	}{
+		{
+			name:  "empty store returns empty map even after mutation",
+			setup: func(m *certificateManager) {},
+			mutate: func(m *certificateManager) {
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "name"}, certificate{IsCA: true})
+			},
+			want: map[CertificateRef]CACertificate{},
+		},
+		{
+			name: "only stores CA certificates",
+			setup: func(m *certificateManager) {
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "leaf-1"}, certificate{IsCA: false, Cert: []byte("cert1"), Key: []byte("key1")})
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "leaf-2"}, certificate{IsCA: false, Cert: []byte("cert2"), Key: []byte("key2")})
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "leaf-3"}, certificate{IsCA: false, Cert: []byte("cert3"), Key: []byte("key3")})
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "ca-1"}, certificate{IsCA: true, Cert: []byte("cert4")})
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "ca-2"}, certificate{IsCA: true, Cert: []byte("cert5")})
+			},
+			mutate: func(m *certificateManager) {},
+			want: map[CertificateRef]CACertificate{
+				{Namespace: "ns", Name: "ca-1"}: {Cert: []byte("cert4")},
+				{Namespace: "ns", Name: "ca-2"}: {Cert: []byte("cert5")},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := &certificateManager{s: newCertificateStore()}
+			tc.setup(mgr)
+
+			certs := mgr.CACertificates()
+			tc.mutate(mgr)
+
+			if certs.Size() != uint(len(tc.want)) {
+				t.Fatalf("size = %d, wanted %d", certs.Size(), len(tc.want))
+			}
+			for ref, cert := range tc.want {
+				ref.Normalise()
+				got, ok := certs.Get(ref)
+				if !ok {
+					t.Fatalf("expected ref %+v to be present", ref)
+				}
+				if !bytes.Equal(got.Cert, cert.Cert) {
+					t.Errorf("got = %+v, wanted %+v", got, cert)
+				}
+			}
+		})
+	}
+}
