@@ -14,6 +14,7 @@ import (
 
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/config"
+	"github.com/sktylr/kubequic/internal/maps"
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
@@ -24,17 +25,6 @@ var (
 
 // FrontendManager manages the state of client-facing TLS within a cluster.
 type FrontendManager interface {
-	// UpsertCertificate atomically updates or inserts the (cert, key) pair
-	// under the given ref. It expects that the cert and key are PEM-encoded.
-	// If the insertion or update is meaningful, [OnFrontendChangeFunc] is
-	// called.
-	UpsertCertificate(ref CertificateRef, cert, key []byte)
-	// DeleteCertificate deletes the certificate under the given ref, invoking
-	// the [OnFrontendChangeFunc] if a deletion occurred.
-	DeleteCertificate(ref CertificateRef)
-	// IsWatchedCertificateRef indicates whether the provided leaf certificate
-	// ref is watched by the manager.
-	IsWatchedCertificateRef(ref CertificateRef) bool
 	// UpsertGateway atomically updates or inserts the gateway under the given
 	// ref. If an insertion or meaningful update takes place, the manager's
 	// [OnFrontendChangeFunc] callback is invoked.
@@ -86,32 +76,6 @@ func NewFrontendManager(c kclient.Client, log logr.Logger, onChange OnFrontendCh
 	return m
 }
 
-func (m *frontendManager) UpsertCertificate(ref CertificateRef, cert, key []byte) {
-	if err := ValidateLeafCertificatePair(cert, key); err != nil {
-		m.log.Error(err, "Failed to upsert certificate", "ref", ref)
-		return
-	}
-
-	certB64 := make([]byte, base64.StdEncoding.EncodedLen(len(cert)))
-	base64.StdEncoding.Encode(certB64, cert)
-	keyB64 := make([]byte, base64.StdEncoding.EncodedLen(len(key)))
-	base64.StdEncoding.Encode(keyB64, key)
-
-	if m.s.UpsertCertificate(ref, certB64, keyB64) {
-		m.onChange()
-	}
-}
-
-func (m *frontendManager) DeleteCertificate(ref CertificateRef) {
-	if _, deleted := m.s.DeleteCertificate(ref); deleted {
-		m.onChange()
-	}
-}
-
-func (m *frontendManager) IsWatchedCertificateRef(ref CertificateRef) bool {
-	return m.s.IsWatchedCertificateRef(ref)
-}
-
 func (m *frontendManager) UpsertGateway(ref GatewayRef, gw Gateway) {
 	if !m.s.UpsertGateway(ref, gw) {
 		return
@@ -123,9 +87,10 @@ func (m *frontendManager) UpsertGateway(ref GatewayRef, gw Gateway) {
 	}
 
 	certs.ForEach(func(cr CertificateRef) {
-		if m.IsWatchedCertificateRef(cr) {
-			return
-		}
+		// if m.IsWatchedCertificateRef(cr) {
+		// 	return
+		// }
+		// TODO: patch this
 
 		m.log.Info("Attempting to fetch certificate for gateway", "cert", cr, "gw", ref)
 
@@ -154,7 +119,7 @@ func (m *frontendManager) UpsertGateway(ref GatewayRef, gw Gateway) {
 		}
 
 		// TODO: think about this more - should we check the certificate is not watched again?
-		m.s.UpsertCertificate(cr, certToStore, keyToStore)
+		// m.s.UpsertCertificate(cr, certToStore, keyToStore)
 	})
 
 	m.onChange()
@@ -204,10 +169,11 @@ func (m *frontendManager) SnapshotToRequest() client.UpsertGatewayRequest {
 	// number will be equal and it will therefore be refused.
 	version := m.version.Load()
 	clone := m.s.ReadonlyClone()
+	clonedCerts := maps.NewReadonlyMap(map[CertificateRef]LeafCertificate{})
 
 	gws := make(map[string]client.GatewayTLS, clone.gateways.Size())
-	certsToIndex := make(map[CertificateRef]uint, clone.certs.Size())
-	certs := make([]client.GatewayTLSCertificate, 0, clone.certs.Size())
+	certsToIndex := make(map[CertificateRef]uint, clonedCerts.Size())
+	certs := make([]client.GatewayTLSCertificate, 0, clonedCerts.Size())
 	var fallback *client.GatewayTLS
 	clone.classes.ForEach(func(gwcRef GatewayClassRef, gwc gatewayClass) {
 		if gwc.Status != GatewayClassStatusManaged {
@@ -224,7 +190,7 @@ func (m *frontendManager) SnapshotToRequest() client.UpsertGatewayRequest {
 			for lnRef, ln := range gw.Listeners {
 				lnCerts := make([]uint, 0, ln.Certificates.Size())
 				ln.Certificates.ForEach(func(cr CertificateRef) {
-					cert, exists := clone.certs.Get(cr)
+					cert, exists := clonedCerts.Get(cr)
 					if !exists {
 						// TODO: could also be marked as invalid I think
 						return
@@ -234,8 +200,8 @@ func (m *frontendManager) SnapshotToRequest() client.UpsertGatewayRequest {
 						index = uint(len(certs))
 						certsToIndex[cr] = index
 						certs = append(certs, client.GatewayTLSCertificate{
-							Cert: cert.cert,
-							Key:  cert.key,
+							Cert: cert.Cert,
+							Key:  cert.Key,
 						})
 					}
 					lnCerts = append(lnCerts, index)
