@@ -1,6 +1,7 @@
 package certs
 
 import (
+	"bytes"
 	"errors"
 	"testing"
 
@@ -415,6 +416,64 @@ func TestCertificateManagerEnsureCertificate(t *testing.T) {
 			}
 			if !cert.Equal(tc.want) {
 				t.Errorf("cert = %+v, wanted %+v", cert, tc.want)
+			}
+		})
+	}
+}
+
+func TestCertificateManagerLeafCertificates(t *testing.T) {
+	tests := []struct {
+		name   string
+		setup  func(m *certificateManager)
+		mutate func(m *certificateManager)
+		want   map[CertificateRef]LeafCertificate
+	}{
+		{
+			name:  "empty store returns empty map even after mutation",
+			setup: func(m *certificateManager) {},
+			mutate: func(m *certificateManager) {
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "name"}, certificate{IsCA: false})
+			},
+			want: map[CertificateRef]LeafCertificate{},
+		},
+		{
+			name: "only stores leaf certificates",
+			setup: func(m *certificateManager) {
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "leaf-1"}, certificate{IsCA: false, Cert: []byte("cert1"), Key: []byte("key1")})
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "leaf-2"}, certificate{IsCA: false, Cert: []byte("cert2"), Key: []byte("key2")})
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "leaf-3"}, certificate{IsCA: false, Cert: []byte("cert3"), Key: []byte("key3")})
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "ca-1"}, certificate{IsCA: true, Cert: []byte("cert4")})
+				m.s.UpsertCertificate(CertificateRef{Namespace: "ns", Name: "ca-2"}, certificate{IsCA: true, Cert: []byte("cert5")})
+			},
+			mutate: func(m *certificateManager) {},
+			want: map[CertificateRef]LeafCertificate{
+				{Namespace: "ns", Name: "leaf-1"}: {Cert: []byte("cert1"), Key: []byte("key1")},
+				{Namespace: "ns", Name: "leaf-2"}: {Cert: []byte("cert2"), Key: []byte("key2")},
+				{Namespace: "ns", Name: "leaf-3"}: {Cert: []byte("cert3"), Key: []byte("key3")},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := &certificateManager{s: newCertificateStore()}
+			tc.setup(mgr)
+
+			leaves := mgr.LeafCertificates()
+			tc.mutate(mgr)
+
+			if leaves.Size() != uint(len(tc.want)) {
+				t.Fatalf("size = %d, wanted %d", leaves.Size(), len(tc.want))
+			}
+			for ref, cert := range tc.want {
+				ref.Normalise()
+				got, ok := leaves.Get(ref)
+				if !ok {
+					t.Fatalf("expected ref %+v to be present", ref)
+				}
+				if !bytes.Equal(got.Cert, cert.Cert) || !bytes.Equal(got.Key, cert.Key) {
+					t.Errorf("got = %+v, wanted %+v", got, cert)
+				}
 			}
 		})
 	}
