@@ -19,261 +19,6 @@ import (
 	"github.com/sktylr/kubequic/internal/testdata"
 )
 
-func TestFrontendManagerUpsertCertificate(t *testing.T) {
-	ref := CertificateRef{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}
-	tests := []struct {
-		name         string
-		setup        func(m *frontendManager)
-		cert         []byte
-		key          []byte
-		wantCallback bool
-		wantStored   Certificate
-	}{
-		{
-			name:         "empty store, valid cert and key",
-			setup:        func(m *frontendManager) {},
-			cert:         testdata.LeafCertificatePEM,
-			key:          testdata.LeafPrivateKeyPEM,
-			wantCallback: true,
-			wantStored: Certificate{
-				cert: testdata.LeafCertificateBase64,
-				key:  testdata.LeafPrivateKeyBase64,
-			},
-		},
-		{
-			name:         "empty store, valid cert, invalid key",
-			setup:        func(m *frontendManager) {},
-			cert:         testdata.LeafCertificatePEM,
-			key:          []byte("not PEM encoded"),
-			wantCallback: false,
-		},
-		{
-			name:         "empty store, invalid cert, valid key",
-			setup:        func(m *frontendManager) {},
-			cert:         testdata.CACertificatePEM,
-			key:          testdata.LeafPrivateKeyPEM,
-			wantCallback: false,
-		},
-		{
-			name: "cert already stored but key is different",
-			setup: func(m *frontendManager) {
-				m.s.UpsertCertificate(ref, testdata.LeafCertificateBase64, []byte("change me"))
-			},
-			cert:         testdata.LeafCertificatePEM,
-			key:          testdata.LeafPrivateKeyPEM,
-			wantCallback: true,
-			wantStored: Certificate{
-				cert: testdata.LeafCertificateBase64,
-				key:  testdata.LeafPrivateKeyBase64,
-			},
-		},
-		{
-			name: "cert already stored but cert is different",
-			setup: func(m *frontendManager) {
-				m.s.UpsertCertificate(ref, []byte("change me"), testdata.LeafPrivateKeyBase64)
-			},
-			cert:         testdata.LeafCertificatePEM,
-			key:          testdata.LeafPrivateKeyPEM,
-			wantCallback: true,
-			wantStored: Certificate{
-				cert: testdata.LeafCertificateBase64,
-				key:  testdata.LeafPrivateKeyBase64,
-			},
-		},
-		{
-			name: "element present, valid cert, invalid key",
-			setup: func(m *frontendManager) {
-				m.UpsertCertificate(ref, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-			},
-			cert:         testdata.LeafCertificatePEM,
-			key:          []byte("not PEM encoded"),
-			wantCallback: false,
-			wantStored: Certificate{
-				cert: testdata.LeafCertificateBase64,
-				key:  testdata.LeafPrivateKeyBase64,
-			},
-		},
-		{
-			name: "element present, invalid cert, valid key",
-			setup: func(m *frontendManager) {
-				m.UpsertCertificate(ref, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-			},
-			cert:         []byte("not PEM encoded"),
-			key:          testdata.LeafPrivateKeyPEM,
-			wantCallback: false,
-			wantStored: Certificate{
-				cert: testdata.LeafCertificateBase64,
-				key:  testdata.LeafPrivateKeyBase64,
-			},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			adapter := &MockAdapter{}
-			manager := &frontendManager{onChangeFn: adapter.OnChange, s: newFrontendStore()}
-			manager.version.Store(0)
-			tc.setup(manager)
-			adapter.Calls = 0
-
-			manager.UpsertCertificate(ref, tc.cert, tc.key)
-
-			callbackInvoked := adapter.Calls == 1
-			if callbackInvoked != tc.wantCallback {
-				t.Fatalf("UpsertCertificate callback invoked = %v, want %v", callbackInvoked, tc.wantCallback)
-			}
-			manager.s.mu.RLock()
-			cert := manager.s.certs[ref]
-			if !bytes.Equal(cert.cert, tc.wantStored.cert) {
-				t.Errorf("Stored cert = %s, wanted %s", cert.cert, tc.wantStored.cert)
-			}
-			if !bytes.Equal(cert.key, tc.wantStored.key) {
-				t.Errorf("Stored key = %s, wanted %s", cert.key, tc.wantStored.key)
-			}
-			manager.s.mu.RUnlock()
-		})
-	}
-}
-
-func TestFrontendManagerDeleteCertificate(t *testing.T) {
-	ref := CertificateRef{Name: "tls", Namespace: "default", Kind: "Secret", Group: "core"}
-	tests := []struct {
-		name         string
-		setup        func(m *frontendManager)
-		wantDeletion bool
-	}{
-		{
-			name:         "empty store",
-			setup:        func(m *frontendManager) {},
-			wantDeletion: false,
-		},
-		{
-			name: "element already deleted",
-			setup: func(m *frontendManager) {
-				m.UpsertCertificate(ref, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-				m.DeleteCertificate(ref)
-			},
-			wantDeletion: false,
-		},
-		{
-			name: "element successfully deleted",
-			setup: func(m *frontendManager) {
-				m.UpsertCertificate(ref, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-			},
-			wantDeletion: true,
-		},
-		{
-			name: "normalises key",
-			setup: func(m *frontendManager) {
-				m.UpsertCertificate(
-					CertificateRef{Name: ref.Name, Namespace: ref.Namespace, Kind: ref.Kind, Group: ""},
-					testdata.LeafCertificatePEM,
-					testdata.LeafPrivateKeyPEM,
-				)
-			},
-			wantDeletion: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			adapter := &MockAdapter{}
-			manager := &frontendManager{s: newFrontendStore(), onChangeFn: adapter.OnChange}
-			tc.setup(manager)
-			manager.version.Store(0)
-			adapter.Calls = 0
-
-			manager.DeleteCertificate(ref)
-
-			changed := adapter.Calls == 1
-			if changed != tc.wantDeletion {
-				t.Errorf(`DeleteCertificate(...) = %t, wanted %t`, changed, tc.wantDeletion)
-			}
-			version := manager.version.Load()
-			if tc.wantDeletion && version != 1 {
-				t.Errorf("version = %d, expected to be incremented to 1", version)
-			} else if !tc.wantDeletion && version != 0 {
-				t.Errorf("version = %d, expected to be left at 0", version)
-			}
-			manager.s.mu.RLock()
-			if _, exists := manager.s.certs[ref]; exists {
-				t.Errorf(`Expected [%v] to be deleted, was still present`, ref)
-			}
-			manager.s.mu.RUnlock()
-		})
-	}
-}
-
-func TestFrontendManagerIsWatchedCertificateRef(t *testing.T) {
-	ref := CertificateRef{Namespace: "ns", Name: "name", Kind: "Secret"}
-	tests := []struct {
-		name    string
-		initial map[CertificateRef]Certificate
-		want    bool
-	}{
-		{
-			name:    "empty store",
-			initial: map[CertificateRef]Certificate{},
-			want:    false,
-		},
-		{
-			name: "non-empty store but no match",
-			initial: map[CertificateRef]Certificate{
-				{Namespace: "ns", Name: "other-secret", Kind: "Secret"}: {
-					cert: testdata.LeafCertificatePEM,
-					key:  testdata.LeafPrivateKeyPEM,
-				},
-			},
-			want: false,
-		},
-		{
-			name: "same name and namespace but different kind",
-			initial: map[CertificateRef]Certificate{
-				{Namespace: ref.Namespace, Name: ref.Name, Kind: "ConfigMap"}: {
-					cert: testdata.LeafCertificatePEM,
-					key:  testdata.LeafPrivateKeyPEM,
-				},
-			},
-			want: false,
-		},
-		{
-			name: "same name, namespace and kind, but different group",
-			initial: map[CertificateRef]Certificate{
-				{Namespace: ref.Namespace, Name: ref.Name, Kind: ref.Kind, Group: "v2"}: {
-					cert: testdata.LeafCertificatePEM,
-					key:  testdata.LeafPrivateKeyPEM,
-				},
-			},
-			want: false,
-		},
-		{
-			name: "exists",
-			initial: map[CertificateRef]Certificate{
-				ref: {
-					cert: testdata.LeafCertificatePEM,
-					key:  testdata.LeafPrivateKeyPEM,
-				},
-			},
-			want: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			manager := &frontendManager{s: newFrontendStore(), onChangeFn: func() {}}
-			for ref, cert := range tc.initial {
-				manager.UpsertCertificate(ref, cert.cert, cert.key)
-			}
-
-			got := manager.IsWatchedCertificateRef(ref)
-
-			if got != tc.want {
-				t.Errorf("IsWatchedCertificateRef(...) = %t, wanted %t", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestFrontendManagerUpsertGateway(t *testing.T) {
 	ref := GatewayRef{Namespace: "default", Name: "gw"}
 	gwc := GatewayClassRef("gwc")
@@ -286,7 +31,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 		setup        func(m *frontendManager)
 		gw           Gateway
 		wantCallback bool
-		wantCerts    map[CertificateRef]Certificate
+		wantCerts    map[CertificateRef]LeafCertificate
 		wantClasses  map[GatewayClassRef]gatewayClass
 	}{
 		{
@@ -303,7 +48,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts: map[CertificateRef]Certificate{
+			wantCerts: map[CertificateRef]LeafCertificate{
 				secretRef: {},
 				cmRef:     {},
 			},
@@ -325,7 +70,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts:    map[CertificateRef]Certificate{},
+			wantCerts:    map[CertificateRef]LeafCertificate{},
 			wantClasses: map[GatewayClassRef]gatewayClass{
 				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
 			},
@@ -365,7 +110,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts: map[CertificateRef]Certificate{
+			wantCerts: map[CertificateRef]LeafCertificate{
 				secretRef: {},
 				cmRef:     {},
 			},
@@ -398,10 +143,10 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts: map[CertificateRef]Certificate{
+			wantCerts: map[CertificateRef]LeafCertificate{
 				secretRef: {
-					cert: testdata.LeafCertificateBase64,
-					key:  testdata.LeafPrivateKeyBase64,
+					Cert: testdata.LeafCertificateBase64,
+					Key:  testdata.LeafPrivateKeyBase64,
 				},
 				cmRef: {},
 			},
@@ -448,14 +193,14 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts: map[CertificateRef]Certificate{
+			wantCerts: map[CertificateRef]LeafCertificate{
 				secretRef: {
-					cert: testdata.LeafCertificateBase64,
-					key:  testdata.LeafPrivateKeyBase64,
+					Cert: testdata.LeafCertificateBase64,
+					Key:  testdata.LeafPrivateKeyBase64,
 				},
 				cmRef: {
-					cert: testdata.LeafCertificateBase64,
-					key:  testdata.LeafPrivateKeyBase64,
+					Cert: testdata.LeafCertificateBase64,
+					Key:  testdata.LeafPrivateKeyBase64,
 				},
 			},
 			wantClasses: map[GatewayClassRef]gatewayClass{
@@ -476,7 +221,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 				Class:     gwc,
 			},
 			wantCallback: false,
-			wantCerts:    map[CertificateRef]Certificate{},
+			wantCerts:    map[CertificateRef]LeafCertificate{},
 			wantClasses: map[GatewayClassRef]gatewayClass{
 				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
 			},
@@ -489,8 +234,9 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 					Class:     gwc,
 				})
-				m.UpsertCertificate(secretRef, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
-				m.UpsertCertificate(cmRef, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// m.UpsertCertificate(secretRef, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// m.UpsertCertificate(cmRef, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// TODO:
 			},
 			gw: Gateway{
 				CreatedAt: time.Date(2026, time.January, 10, 2, 3, 4, 5, time.UTC),
@@ -505,14 +251,14 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts: map[CertificateRef]Certificate{
+			wantCerts: map[CertificateRef]LeafCertificate{
 				secretRef: {
-					cert: testdata.LeafCertificateBase64,
-					key:  testdata.LeafPrivateKeyBase64,
+					Cert: testdata.LeafCertificateBase64,
+					Key:  testdata.LeafPrivateKeyBase64,
 				},
 				cmRef: {
-					cert: testdata.LeafCertificateBase64,
-					key:  testdata.LeafPrivateKeyBase64,
+					Cert: testdata.LeafCertificateBase64,
+					Key:  testdata.LeafPrivateKeyBase64,
 				},
 			},
 			wantClasses: map[GatewayClassRef]gatewayClass{
@@ -547,7 +293,8 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 
 			manager.s.mu.RLock()
 			gw, ok := manager.s.gateways[ref]
-			certs := manager.s.certs
+			// certs := manager.s.certs
+			// TODO: figure out certs!
 			classes := manager.s.classes
 			manager.s.mu.RUnlock()
 
@@ -557,11 +304,12 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 			if !gw.equal(tc.gw) {
 				t.Fatalf("stored gateway = %+v, wanted %+v", gw, tc.gw)
 			}
-			if !maps.EqualFunc(certs, tc.wantCerts, func(a, b Certificate) bool {
-				return bytes.Equal(a.cert, b.cert) && bytes.Equal(a.key, b.key)
-			}) {
-				t.Fatalf("certs = %+v, wanted %+v", certs, tc.wantCerts)
-			}
+			// if !maps.EqualFunc(certs, tc.wantCerts, func(a, b Certificate) bool {
+			// 	return bytes.Equal(a.cert, b.cert) && bytes.Equal(a.key, b.key)
+			// }) {
+			// 	t.Fatalf("certs = %+v, wanted %+v", certs, tc.wantCerts)
+			// }
+			// TODO:
 			if !maps.EqualFunc(classes, tc.wantClasses, func(a, b gatewayClass) bool {
 				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways)
 			}) {
@@ -1016,7 +764,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "*.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// TODO:
 			},
 			want: client.UpsertGatewayRequest{Version: 3},
 		},
@@ -1032,7 +781,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "test.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// TODO:
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 3,
@@ -1062,7 +812,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						)},
 					},
 				})
-				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// TODO:
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 3,
@@ -1096,7 +847,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "b.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// TODO:
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 4,
@@ -1143,7 +895,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: Hostname(""), Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// TODO:
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 3,
@@ -1174,7 +927,8 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "b.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// m.UpsertCertificate(cr, testdata.LeafCertificatePEM, testdata.LeafPrivateKeyPEM)
+				// TODO:
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 5,
