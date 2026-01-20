@@ -1,44 +1,43 @@
-package testutil
+package tls
 
 import (
 	"context"
 
 	"github.com/sktylr/kubequic/internal/maps"
-	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 type FakeCertificateManager struct {
 	IsWatchedCertificateResponses []bool
-	IsWatchedCertificateCalls     []tls.CertificateRef
+	IsWatchedCertificateCalls     []CertificateRef
 	ReconcileCertificateResponses []error
 	ReconcileCertificateCalls     []ReconcileCertificateArgs
-	EnsureLeafCertificateCalls    []tls.CertificateRef
-	EnsureCACertificateCalls      []tls.CertificateRef
-	LeafCertificatesResponses     []*maps.ReadonlyMap[tls.CertificateRef, tls.LeafCertificate]
-	CACertificatesResponses       []*maps.ReadonlyMap[tls.CertificateRef, tls.CACertificate]
+	EnsureLeafCertificateCalls    []CertificateRef
+	EnsureCACertificateCalls      []CertificateRef
+	LeafCertificatesResponses     []*maps.ReadonlyMap[CertificateRef, LeafCertificate]
+	CACertificatesResponses       []*maps.ReadonlyMap[CertificateRef, CACertificate]
 }
 
 type ReconcileCertificateArgs struct {
 	Ctx context.Context
-	Ref tls.CertificateRef
+	Ref CertificateRef
 }
 
 func NewFakeCertificateManager() *FakeCertificateManager {
 	return &FakeCertificateManager{
 		IsWatchedCertificateResponses: make([]bool, 0),
-		IsWatchedCertificateCalls:     make([]tls.CertificateRef, 0),
+		IsWatchedCertificateCalls:     make([]CertificateRef, 0),
 		ReconcileCertificateResponses: make([]error, 0),
 		ReconcileCertificateCalls:     make([]ReconcileCertificateArgs, 0),
-		EnsureLeafCertificateCalls:    make([]tls.CertificateRef, 0),
-		EnsureCACertificateCalls:      make([]tls.CertificateRef, 0),
-		LeafCertificatesResponses:     make([]*maps.ReadonlyMap[tls.CertificateRef, tls.LeafCertificate], 0),
-		CACertificatesResponses:       make([]*maps.ReadonlyMap[tls.CertificateRef, tls.CACertificate], 0),
+		EnsureLeafCertificateCalls:    make([]CertificateRef, 0),
+		EnsureCACertificateCalls:      make([]CertificateRef, 0),
+		LeafCertificatesResponses:     make([]*maps.ReadonlyMap[CertificateRef, LeafCertificate], 0),
+		CACertificatesResponses:       make([]*maps.ReadonlyMap[CertificateRef, CACertificate], 0),
 	}
 }
 
-func (m *FakeCertificateManager) RegisterListener(ln tls.OnCertificateChangeFunc) {}
+func (m *FakeCertificateManager) RegisterListener(ln OnCertificateChangeFunc) {}
 
-func (m *FakeCertificateManager) IsWatchedCertificateRef(ref tls.CertificateRef) bool {
+func (m *FakeCertificateManager) IsWatchedCertificate(ref CertificateRef) bool {
 	m.IsWatchedCertificateCalls = append(m.IsWatchedCertificateCalls, ref)
 	if len(m.IsWatchedCertificateResponses) == 0 {
 		return false
@@ -49,7 +48,7 @@ func (m *FakeCertificateManager) IsWatchedCertificateRef(ref tls.CertificateRef)
 	return next
 }
 
-func (m *FakeCertificateManager) ReconcileCertificate(ctx context.Context, ref tls.CertificateRef) error {
+func (m *FakeCertificateManager) ReconcileCertificate(ctx context.Context, ref CertificateRef) error {
 	call := ReconcileCertificateArgs{
 		Ctx: ctx,
 		Ref: ref,
@@ -64,17 +63,17 @@ func (m *FakeCertificateManager) ReconcileCertificate(ctx context.Context, ref t
 	return next
 }
 
-func (m *FakeCertificateManager) EnsureLeafCertificate(ref tls.CertificateRef) {
+func (m *FakeCertificateManager) EnsureLeafCertificate(ref CertificateRef) {
 	m.EnsureLeafCertificateCalls = append(m.EnsureLeafCertificateCalls, ref)
 }
 
-func (m *FakeCertificateManager) EnsureCACertificate(ref tls.CertificateRef) {
+func (m *FakeCertificateManager) EnsureCACertificate(ref CertificateRef) {
 	m.EnsureCACertificateCalls = append(m.EnsureCACertificateCalls, ref)
 }
 
-func (m *FakeCertificateManager) LeafCertificates() *maps.ReadonlyMap[tls.CertificateRef, tls.LeafCertificate] {
+func (m *FakeCertificateManager) LeafCertificates() *maps.ReadonlyMap[CertificateRef, LeafCertificate] {
 	if len(m.LeafCertificatesResponses) == 0 {
-		return maps.NewReadonlyMap(map[tls.CertificateRef]tls.LeafCertificate{})
+		return maps.NewReadonlyMap(map[CertificateRef]LeafCertificate{})
 	}
 
 	next := m.LeafCertificatesResponses[0]
@@ -82,9 +81,9 @@ func (m *FakeCertificateManager) LeafCertificates() *maps.ReadonlyMap[tls.Certif
 	return next
 }
 
-func (m *FakeCertificateManager) CACertificates() *maps.ReadonlyMap[tls.CertificateRef, tls.CACertificate] {
+func (m *FakeCertificateManager) CACertificates() *maps.ReadonlyMap[CertificateRef, CACertificate] {
 	if len(m.CACertificatesResponses) == 0 {
-		return maps.NewReadonlyMap(map[tls.CertificateRef]tls.CACertificate{})
+		return maps.NewReadonlyMap(map[CertificateRef]CACertificate{})
 	}
 
 	next := m.CACertificatesResponses[0]
