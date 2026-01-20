@@ -1,7 +1,6 @@
 package tls
 
 import (
-	"bytes"
 	"sync"
 
 	"github.com/sktylr/kubequic/internal/maps"
@@ -14,7 +13,6 @@ import (
 type backendStore struct {
 	mu       sync.RWMutex
 	policies map[BackendTLSPolicyName]BackendTLSPolicy
-	certs    map[CACertificateRef]CACertificate
 	services map[targetRef]service
 }
 
@@ -23,7 +21,6 @@ type backendStore struct {
 // be considered a snapshot of the store at a given point in time.
 type readonlyBackendTLSStore struct {
 	policies *maps.ReadonlyMap[BackendTLSPolicyName, BackendTLSPolicy]
-	certs    *maps.ReadonlyMap[CACertificateRef, CACertificate]
 	services *maps.ReadonlyMap[targetRef, service]
 }
 
@@ -31,7 +28,6 @@ type readonlyBackendTLSStore struct {
 func newBackendStore() *backendStore {
 	return &backendStore{
 		policies: make(map[BackendTLSPolicyName]BackendTLSPolicy),
-		certs:    make(map[CACertificateRef]CACertificate),
 		services: make(map[targetRef]service),
 	}
 }
@@ -40,10 +36,10 @@ func newBackendStore() *backendStore {
 // given namespace and name, returning true if the contents did not exist or
 // were different.
 func (s *backendStore) UpsertBackendPolicy(name BackendTLSPolicyName, tls BackendTLSPolicy) bool {
-	certs := sets.NewSimpleSet[CACertificateRef]()
+	certs := sets.NewSimpleSet[CertificateRef]()
 	if tls.CACertificates != nil && !tls.UseSystemCertificates {
-		tls.CACertificates.ForEach(func(cr CACertificateRef) {
-			cr.normalise()
+		tls.CACertificates.ForEach(func(cr CertificateRef) {
+			cr.Normalise()
 			certs.Add(cr)
 		})
 	}
@@ -83,60 +79,6 @@ func (s *backendStore) DeleteBackendPolicy(name BackendTLSPolicyName) (BackendTL
 	return pol, true
 }
 
-// IsWatchedCertificateRef indicates whether the given certificate ref is being
-// tracked by the store.
-func (s *backendStore) IsWatchedCertificateRef(ref CACertificateRef) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	ref.normalise()
-	_, exists := s.certs[ref]
-	return exists
-}
-
-// UpsertCertificate atomically creates or updates a certificate with the given
-// ref. If the certificate is created, or an existing certificate contains a
-// different value to the one provided, the return value is true, otherwise
-// false.
-func (s *backendStore) UpsertCertificate(ref CACertificateRef, raw []byte) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	ref.normalise()
-	changed := true
-	cert, exists := s.certs[ref]
-	if !exists {
-		cert = CACertificate{raw: raw}
-	} else if !bytes.Equal(cert.raw, raw) {
-		cert.raw = raw
-	} else {
-		changed = false
-	}
-
-	s.certs[ref] = cert
-	return changed
-}
-
-// DeleteCertificate atomically deletes the certificate under the given ref if
-// it exists. There is no ill-effect in calling this function multiple times
-// with the same ref. The return value is the certificate that was deleted and
-// a boolean value indicating whether it was deleted in this action or not.
-// Where the boolean value is false, the certificate return value is always a
-// zero-value certificate.
-func (s *backendStore) DeleteCertificate(ref CACertificateRef) (CACertificate, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	ref.normalise()
-	cert, exists := s.certs[ref]
-	if !exists {
-		return cert, false
-	}
-
-	delete(s.certs, ref)
-	return cert, true
-}
-
 // ReadonlyClone creates an immutable copy of the [backendStore] in its
 // current state.
 func (s *backendStore) ReadonlyClone() readonlyBackendTLSStore {
@@ -144,7 +86,6 @@ func (s *backendStore) ReadonlyClone() readonlyBackendTLSStore {
 	defer s.mu.RUnlock()
 	return readonlyBackendTLSStore{
 		policies: maps.NewReadonlyMap(s.policies),
-		certs:    maps.NewReadonlyMap(s.certs),
 		services: maps.NewReadonlyMapFunc(
 			s.services,
 			func(m map[targetRef]service) map[targetRef]service {
