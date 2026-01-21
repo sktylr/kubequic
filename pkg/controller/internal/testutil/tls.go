@@ -16,18 +16,6 @@ type FakeBackendTLSManager struct {
 	SnapshotToRequestResponses []client.UpsertTLSPoolRequest
 }
 
-type FakeFrontendTLSManager struct {
-	UpsertGatewayArgs              []UpsertGatewayArgs
-	DeleteGatewayArgs              []tls.GatewayRef
-	IsWatchedGatewayArgs           []tls.GatewayRef
-	IsWatchedGatewayResponses      []bool
-	UpsertGatewayClassArgs         []UpsertGatewayClassArgs
-	DeleteGatewayClassArgs         []tls.GatewayClassRef
-	GetGatewayClassStatusArgs      []tls.GatewayClassRef
-	GetGatewayClassStatusResponses []tls.GatewayClassStatus
-	SnapshotToRequestResponses     []client.UpsertGatewayRequest
-}
-
 type UpsertBackendPolicyArgs struct {
 	Name   tls.BackendTLSPolicyName
 	Policy tls.BackendTLSPolicy
@@ -42,22 +30,6 @@ type UpsertServicePortsArgs struct {
 	Ports map[string]uint16
 }
 
-type UpsertLeafCertificateArgs struct {
-	Ref  tls.CertificateRef
-	Cert []byte
-	Key  []byte
-}
-
-type UpsertGatewayArgs struct {
-	Ref     tls.GatewayRef
-	Gateway tls.Gateway
-}
-
-type UpsertGatewayClassArgs struct {
-	Ref          tls.GatewayClassRef
-	GatewayClass tls.GatewayClass
-}
-
 // NewFakeBackendTLSManager provides an implementation of [tls.BackendManager]
 // that can be used in unit tests. It exposes the arguments made in function
 // calls in the order they were made. It is not natively thread-safe so should
@@ -70,25 +42,6 @@ func NewFakeBackendTLSManager() tls.BackendManager {
 		DeleteServiceCalls:         make([]DeleteServiceArgs, 0),
 		IsWatchedServiceResponses:  make([]bool, 0),
 		SnapshotToRequestResponses: make([]client.UpsertTLSPoolRequest, 0),
-	}
-}
-
-// NewFakeFrontendTLSManager provides an implementation of
-// [tls.FrontendManager] that can be used in unit tests. It exposes the
-// arguments made in function calls in the order they were made. Like
-// [FakeBackendTLSManager], it is not natively thread-safe so should be used
-// with caution in parallel tests.
-func NewFakeFrontendTLSManager() tls.FrontendManager {
-	return &FakeFrontendTLSManager{
-		UpsertGatewayArgs:              make([]UpsertGatewayArgs, 0),
-		DeleteGatewayArgs:              make([]tls.GatewayRef, 0),
-		IsWatchedGatewayArgs:           make([]tls.GatewayRef, 0),
-		IsWatchedGatewayResponses:      make([]bool, 0),
-		UpsertGatewayClassArgs:         make([]UpsertGatewayClassArgs, 0),
-		DeleteGatewayClassArgs:         make([]tls.GatewayClassRef, 0),
-		GetGatewayClassStatusArgs:      make([]tls.GatewayClassRef, 0),
-		GetGatewayClassStatusResponses: make([]tls.GatewayClassStatus, 0),
-		SnapshotToRequestResponses:     make([]client.UpsertGatewayRequest, 0),
 	}
 }
 
@@ -129,60 +82,6 @@ func (m *FakeBackendTLSManager) DeleteService(name tls.ServiceName) {
 func (m *FakeBackendTLSManager) SnapshotToRequest() client.UpsertTLSPoolRequest {
 	if len(m.SnapshotToRequestResponses) == 0 {
 		return client.UpsertTLSPoolRequest{}
-	}
-
-	next := m.SnapshotToRequestResponses[0]
-	m.SnapshotToRequestResponses = m.SnapshotToRequestResponses[1:]
-	return next
-}
-
-func (m *FakeFrontendTLSManager) UpsertGateway(ref tls.GatewayRef, gw tls.Gateway) {
-	m.UpsertGatewayArgs = append(m.UpsertGatewayArgs, UpsertGatewayArgs{
-		Ref:     ref,
-		Gateway: gw,
-	})
-}
-
-func (m *FakeFrontendTLSManager) DeleteGateway(ref tls.GatewayRef) {
-	m.DeleteGatewayArgs = append(m.DeleteGatewayArgs, ref)
-}
-
-func (m *FakeFrontendTLSManager) IsWatchedGateway(ref tls.GatewayRef) bool {
-	m.IsWatchedGatewayArgs = append(m.IsWatchedGatewayArgs, ref)
-	if len(m.IsWatchedGatewayResponses) == 0 {
-		return false
-	}
-
-	next := m.IsWatchedGatewayResponses[0]
-	m.IsWatchedGatewayResponses = m.IsWatchedGatewayResponses[1:]
-	return next
-}
-
-func (m *FakeFrontendTLSManager) UpsertGatewayClass(ref tls.GatewayClassRef, gwc tls.GatewayClass) {
-	m.UpsertGatewayClassArgs = append(m.UpsertGatewayClassArgs, UpsertGatewayClassArgs{
-		Ref:          ref,
-		GatewayClass: gwc,
-	})
-}
-
-func (m *FakeFrontendTLSManager) DeleteGatewayClass(ref tls.GatewayClassRef) {
-	m.DeleteGatewayClassArgs = append(m.DeleteGatewayClassArgs, ref)
-}
-
-func (m *FakeFrontendTLSManager) GetGatewayClassStatus(ref tls.GatewayClassRef) tls.GatewayClassStatus {
-	m.GetGatewayClassStatusArgs = append(m.GetGatewayClassStatusArgs, ref)
-	if len(m.GetGatewayClassStatusResponses) == 0 {
-		return tls.GatewayClassStatusUnknown
-	}
-
-	next := m.GetGatewayClassStatusResponses[0]
-	m.GetGatewayClassStatusResponses = m.GetGatewayClassStatusResponses[1:]
-	return next
-}
-
-func (m *FakeFrontendTLSManager) SnapshotToRequest() client.UpsertGatewayRequest {
-	if len(m.SnapshotToRequestResponses) == 0 {
-		return client.UpsertGatewayRequest{}
 	}
 
 	next := m.SnapshotToRequestResponses[0]

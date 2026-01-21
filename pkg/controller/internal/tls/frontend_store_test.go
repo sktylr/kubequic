@@ -9,7 +9,7 @@ import (
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
-func TestFrontendStoreUpsertGateway(t *testing.T) {
+func TestGatewayStoreUpsertGateway(t *testing.T) {
 	ref := GatewayRef{Namespace: "default", Name: "gw"}
 	gwc := GatewayClassRef("gwc")
 	tests := []struct {
@@ -294,7 +294,7 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			store := newFrontendStore()
+			store := newGatewayStore()
 			for ref, gw := range tc.initial {
 				store.UpsertGateway(ref, gw)
 			}
@@ -321,25 +321,25 @@ func TestFrontendStoreUpsertGateway(t *testing.T) {
 	}
 }
 
-func TestFrontendStoreDeleteGateway(t *testing.T) {
+func TestGatewayStoreDeleteGateway(t *testing.T) {
 	ref := GatewayRef{Namespace: "ns", Name: "gw-1"}
 	tests := []struct {
 		name        string
-		setup       func(s *frontendStore)
+		setup       func(s *gatewayStore)
 		wantDelete  bool
 		wantGw      Gateway
 		wantClasses map[GatewayClassRef]gatewayClass
 	}{
 		{
 			name:        "empty store",
-			setup:       func(s *frontendStore) {},
+			setup:       func(s *gatewayStore) {},
 			wantDelete:  false,
 			wantGw:      Gateway{},
 			wantClasses: map[GatewayClassRef]gatewayClass{},
 		},
 		{
 			name: "populated store but element not present",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGateway(GatewayRef{Namespace: "ns", Name: "gw-2"}, Gateway{CreatedAt: time.Now()})
 			},
 			wantDelete:  false,
@@ -348,7 +348,7 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 		},
 		{
 			name: "element inserted but deleted already",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGateway(ref, Gateway{CreatedAt: time.Now()})
 				s.DeleteGateway(ref)
 			},
@@ -358,7 +358,7 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 		},
 		{
 			name: "successful deletion for only gateway in class",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGateway(ref, Gateway{
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 					Listeners: map[ListenerRef]Listener{
@@ -383,7 +383,7 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 		},
 		{
 			name: "successful deletion for gateway in class with multiple gateways",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				gwc := GatewayClassRef("gwc")
 				s.UpsertGateway(ref, Gateway{
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
@@ -418,7 +418,7 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			store := newFrontendStore()
+			store := newGatewayStore()
 			tc.setup(store)
 
 			gw, deleted := store.DeleteGateway(ref)
@@ -443,28 +443,28 @@ func TestFrontendStoreDeleteGateway(t *testing.T) {
 	}
 }
 
-func TestFrontendStoreIsWatchedGateway(t *testing.T) {
+func TestGatewayStoreIsWatchedGateway(t *testing.T) {
 	ref := GatewayRef{Namespace: "default", Name: "gw"}
 	tests := []struct {
 		name  string
-		setup func(s *frontendStore)
+		setup func(s *gatewayStore)
 		want  bool
 	}{
 		{
 			name:  "empty store",
-			setup: func(s *frontendStore) {},
+			setup: func(s *gatewayStore) {},
 			want:  false,
 		},
 		{
 			name: "not present",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{})
 			},
 			want: false,
 		},
 		{
 			name: "present then deleted",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGateway(ref, Gateway{})
 				s.DeleteGateway(ref)
 			},
@@ -472,7 +472,7 @@ func TestFrontendStoreIsWatchedGateway(t *testing.T) {
 		},
 		{
 			name: "present",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGateway(ref, Gateway{})
 			},
 			want: true,
@@ -481,7 +481,7 @@ func TestFrontendStoreIsWatchedGateway(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			store := newFrontendStore()
+			store := newGatewayStore()
 			tc.setup(store)
 
 			got := store.IsWatchedGateway(ref)
@@ -493,7 +493,7 @@ func TestFrontendStoreIsWatchedGateway(t *testing.T) {
 	}
 }
 
-func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
+func TestGatewayStoreUpsertGatewayClass(t *testing.T) {
 	ref := GatewayClassRef("gwc")
 	now := time.Now()
 	tests := []struct {
@@ -597,7 +597,7 @@ func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			store := newFrontendStore()
+			store := newGatewayStore()
 			for ref, gwc := range tc.initial {
 				next := GatewayClass{CreatedAt: gwc.CreatedAt}
 				store.UpsertGatewayClass(ref, next, gwc.Status)
@@ -619,25 +619,25 @@ func TestFrontendStoreUpsertGatewayClass(t *testing.T) {
 	}
 }
 
-func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
+func TestGatewayStoreDeleteGatewayClass(t *testing.T) {
 	ref := GatewayClassRef("gwc")
 	tests := []struct {
 		name         string
-		setup        func(s *frontendStore)
+		setup        func(s *gatewayStore)
 		wantDeletion bool
 		wantClasses  map[GatewayClassRef]gatewayClass
 		wantGws      map[GatewayRef]Gateway
 	}{
 		{
 			name:         "empty store",
-			setup:        func(s *frontendStore) {},
+			setup:        func(s *gatewayStore) {},
 			wantDeletion: false,
 			wantClasses:  map[GatewayClassRef]gatewayClass{},
 			wantGws:      map[GatewayRef]Gateway{},
 		},
 		{
 			name: "successful deletion with no referenced gateways",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()}, GatewayClassStatusManaged)
 			},
 			wantDeletion: true,
@@ -646,7 +646,7 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 		},
 		{
 			name: "successful deletion with referenced gateways",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()}, GatewayClassStatusManaged)
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{Class: ref})
@@ -657,7 +657,7 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 		},
 		{
 			name: "successful deletion only deletes referenced gateways",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()}, GatewayClassStatusManaged)
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{
@@ -676,7 +676,7 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 		},
 		{
 			name: "successful deletion only deletes referenced class",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				ref2 := GatewayClassRef("gwc-2")
 				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()}, GatewayClassStatusManaged)
 				s.UpsertGatewayClass(ref2, GatewayClass{CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC)}, GatewayClassStatusManaged)
@@ -697,7 +697,7 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 		},
 		{
 			name: "repeated deletion has no effect",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()}, GatewayClassStatusManaged)
 				s.DeleteGatewayClass(ref)
 			},
@@ -709,7 +709,7 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			store := newFrontendStore()
+			store := newGatewayStore()
 			tc.setup(store)
 
 			got := store.DeleteGatewayClass(ref)
@@ -731,28 +731,28 @@ func TestFrontendStoreDeleteGatewayClass(t *testing.T) {
 	}
 }
 
-func TestFrontendStoreGetGatewayClassStatus(t *testing.T) {
+func TestGatewayStoreGetGatewayClassStatus(t *testing.T) {
 	ref := GatewayClassRef("gwc")
 	tests := []struct {
 		name  string
-		setup func(s *frontendStore)
+		setup func(s *gatewayStore)
 		want  GatewayClassStatus
 	}{
 		{
 			name:  "empty store",
-			setup: func(s *frontendStore) {},
+			setup: func(s *gatewayStore) {},
 			want:  GatewayClassStatusUnknown,
 		},
 		{
 			name: "element not present in store",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGatewayClass(GatewayClassRef("gwc-2"), GatewayClass{}, GatewayClassStatusManaged)
 			},
 			want: GatewayClassStatusUnknown,
 		},
 		{
 			name: "element was present but deleted",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGatewayClass(ref, GatewayClass{}, GatewayClassStatusManaged)
 				s.DeleteGatewayClass(ref)
 			},
@@ -760,14 +760,14 @@ func TestFrontendStoreGetGatewayClassStatus(t *testing.T) {
 		},
 		{
 			name: "element present through direct upsertion",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGatewayClass(ref, GatewayClass{}, GatewayClassStatusManaged)
 			},
 			want: GatewayClassStatusManaged,
 		},
 		{
 			name: "element present through implicit upsertion",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{Class: ref})
 			},
 			want: GatewayClassStatusManaged,
@@ -776,7 +776,7 @@ func TestFrontendStoreGetGatewayClassStatus(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			store := newFrontendStore()
+			store := newGatewayStore()
 			tc.setup(store)
 
 			got := store.GetGatewayClassStatus(ref)
@@ -788,17 +788,17 @@ func TestFrontendStoreGetGatewayClassStatus(t *testing.T) {
 	}
 }
 
-func TestFrontendStoreReadonlyClone(t *testing.T) {
+func TestGatewayStoreReadonlyClone(t *testing.T) {
 	tests := []struct {
 		name   string
-		setup  func(s *frontendStore)
-		mutate func(s *frontendStore)
-		want   readonlyFrontendStore
+		setup  func(s *gatewayStore)
+		mutate func(s *gatewayStore)
+		want   readonlyGatewayStore
 	}{
 		{
 			name:  "empty store",
-			setup: func(s *frontendStore) {},
-			mutate: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {},
+			mutate: func(s *gatewayStore) {
 				s.UpsertGateway(
 					GatewayRef{Namespace: "default", Name: "gw"},
 					Gateway{
@@ -811,14 +811,14 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 					},
 				)
 			},
-			want: readonlyFrontendStore{
+			want: readonlyGatewayStore{
 				classes:  maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
 				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{}),
 			},
 		},
 		{
 			name: "gateway deletion after clone does not affect clone",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGateway(
 					GatewayRef{Namespace: "default", Name: "gw"},
 					Gateway{
@@ -831,10 +831,10 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 					},
 				)
 			},
-			mutate: func(s *frontendStore) {
+			mutate: func(s *gatewayStore) {
 				s.DeleteGateway(GatewayRef{Namespace: "default", Name: "gw"})
 			},
-			want: readonlyFrontendStore{
+			want: readonlyGatewayStore{
 				classes: maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{
 					"class1": {
 						Status:   GatewayClassStatusManaged,
@@ -855,7 +855,7 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 		},
 		{
 			name: "mixed mutations do not affect clone",
-			setup: func(s *frontendStore) {
+			setup: func(s *gatewayStore) {
 				s.UpsertGateway(
 					GatewayRef{Namespace: "default", Name: "gw"},
 					Gateway{},
@@ -866,11 +866,11 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 					GatewayClassStatusManaged,
 				)
 			},
-			mutate: func(s *frontendStore) {
+			mutate: func(s *gatewayStore) {
 				s.DeleteGateway(GatewayRef{Namespace: "default", Name: "gw"})
 				s.DeleteGatewayClass(GatewayClassRef("class"))
 			},
-			want: readonlyFrontendStore{
+			want: readonlyGatewayStore{
 				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{
 					{Namespace: "default", Name: "gw"}: {},
 				}),
@@ -885,7 +885,7 @@ func TestFrontendStoreReadonlyClone(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			store := newFrontendStore()
+			store := newGatewayStore()
 			tc.setup(store)
 
 			clone := store.ReadonlyClone()

@@ -212,7 +212,7 @@ func TestSecretReconcilerReconcile(t *testing.T) {
 			cl := builder.Build()
 			certMgr := tls.NewCertificateManager(cl, logr.Discard())
 			tc.setup(certMgr)
-			r := newSecretReconciler(cl, logr.Discard(), certMgr, testutil.NewFakeFrontendTLSManager())
+			r := newSecretReconciler(cl, logr.Discard(), certMgr, testutil.NewFakeGatewayManager())
 
 			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: om.Name, Namespace: om.Namespace}}
 			_, err := r.Reconcile(t.Context(), req)
@@ -492,9 +492,9 @@ func TestSecretReconciler_certificateRefsForGateway(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			frontendMgr := testutil.NewFakeFrontendTLSManager().(*testutil.FakeFrontendTLSManager)
-			frontendMgr.GetGatewayClassStatusResponses = append(frontendMgr.GetGatewayClassStatusResponses, tc.status)
-			r := &secretReconciler{frontendTLS: frontendMgr}
+			gwMgr := testutil.NewFakeGatewayManager().(*testutil.FakeGatewayManager)
+			gwMgr.GetGatewayClassStatusResponses = append(gwMgr.GetGatewayClassStatusResponses, tc.status)
+			r := &secretReconciler{gwMgr: gwMgr}
 			reqs := r.certificateRefsForGateway(t.Context(), tc.pol)
 			if !slices.Equal(reqs, tc.want) {
 				t.Errorf("requests = %+v, wanted %+v", reqs, tc.want)

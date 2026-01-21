@@ -63,8 +63,8 @@ func TestGatewayClassReconcilerReconcile(t *testing.T) {
 			if tc.gwc != nil {
 				builder.WithObjects(tc.gwc)
 			}
-			frontendTLS := testutil.NewFakeFrontendTLSManager().(*testutil.FakeFrontendTLSManager)
-			r := newGatewayClassReconciler(builder.Build(), logr.Discard(), frontendTLS)
+			gwMgr := testutil.NewFakeGatewayManager().(*testutil.FakeGatewayManager)
+			r := newGatewayClassReconciler(builder.Build(), logr.Discard(), gwMgr)
 
 			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: "gwc", Namespace: "default"}}
 			_, err := r.Reconcile(t.Context(), req)
@@ -72,13 +72,13 @@ func TestGatewayClassReconcilerReconcile(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reconcile failed: %+v", err)
 			}
-			if !slices.EqualFunc(frontendTLS.UpsertGatewayClassArgs, tc.wantUpsertCalls, func(a, b testutil.UpsertGatewayClassArgs) bool {
+			if !slices.EqualFunc(gwMgr.UpsertGatewayClassArgs, tc.wantUpsertCalls, func(a, b testutil.UpsertGatewayClassArgs) bool {
 				return a.Ref == b.Ref && a.GatewayClass.CreatedAt.Equal(b.GatewayClass.CreatedAt)
 			}) {
-				t.Errorf("upserts = %+v, wanted %+v", frontendTLS.UpsertGatewayClassArgs, tc.wantUpsertCalls)
+				t.Errorf("upserts = %+v, wanted %+v", gwMgr.UpsertGatewayClassArgs, tc.wantUpsertCalls)
 			}
-			if !slices.Equal(frontendTLS.DeleteGatewayClassArgs, tc.wantDeleteCalls) {
-				t.Errorf("deletes = %+v, wanted %+v", frontendTLS.DeleteGatewayClassArgs, tc.wantDeleteCalls)
+			if !slices.Equal(gwMgr.DeleteGatewayClassArgs, tc.wantDeleteCalls) {
+				t.Errorf("deletes = %+v, wanted %+v", gwMgr.DeleteGatewayClassArgs, tc.wantDeleteCalls)
 			}
 		})
 	}

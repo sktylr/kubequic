@@ -19,17 +19,17 @@ import (
 var ErrConfigMapReconcilerSetupFailed = errors.New("reconciler/configmaps: failed to setup reconciler")
 
 type configMapReconciler struct {
-	c           client.Client
-	log         logr.Logger
-	certMgr     tls.CertificateManager
-	frontendTLS tls.FrontendManager
+	c       client.Client
+	log     logr.Logger
+	certMgr tls.CertificateManager
+	gwMgr   tls.GatewayManager
 }
 
 // newConfigMapReconciler returns a reconciler that watches for changes to
 // [corev1.ConfigMap] objects that may contain CA or leaf certificate objects.
 // It is similar in functionality to the [secretReconciler].
-func newConfigMapReconciler(client client.Client, log logr.Logger, certMgr tls.CertificateManager, frontendTLS tls.FrontendManager) *configMapReconciler {
-	return &configMapReconciler{c: client, log: log, certMgr: certMgr, frontendTLS: frontendTLS}
+func newConfigMapReconciler(client client.Client, log logr.Logger, certMgr tls.CertificateManager, gwMgr tls.GatewayManager) *configMapReconciler {
+	return &configMapReconciler{c: client, log: log, certMgr: certMgr, gwMgr: gwMgr}
 }
 
 func (r *configMapReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -121,7 +121,7 @@ func (r *configMapReconciler) certificateRefsForGateway(_ context.Context, o cli
 	}
 
 	gwcRef := tls.GatewayClassRef(gw.Spec.GatewayClassName)
-	if r.frontendTLS.GetGatewayClassStatus(gwcRef) == tls.GatewayClassStatusUnmanaged {
+	if r.gwMgr.GetGatewayClassStatus(gwcRef) == tls.GatewayClassStatusUnmanaged {
 		return []ctrl.Request{}
 	}
 

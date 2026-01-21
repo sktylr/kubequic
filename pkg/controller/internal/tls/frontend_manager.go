@@ -12,49 +12,49 @@ import (
 	"github.com/sktylr/kubequic/internal/sets"
 )
 
-// FrontendManager manages the state of client-facing TLS within a cluster.
-type FrontendManager interface {
+// GatewayManager manages the state of client-facing TLS within a cluster.
+type GatewayManager interface {
 	// UpsertGateway atomically updates or inserts the gateway under the given
 	// ref. If an insertion or meaningful update takes place, the manager's
-	// [OnFrontendChangeFunc] callback is invoked.
+	// [OnGatewayChangeFunc] callback is invoked.
 	UpsertGateway(ref GatewayRef, gw Gateway)
 	// DeleteGateway deletes the gateway under the given ref, invoking
-	// the [OnFrontendChangeFunc] if a deletion occurred.
+	// the [OnGatewayChangeFunc] if a deletion occurred.
 	DeleteGateway(ref GatewayRef)
 	// IsWatchedGateway indicates whether the provided gateway ref is watched
 	// by the manager
 	IsWatchedGateway(ref GatewayRef) bool
 	// UpsertGatewayClass atomically inserts or updates the gateway class under
-	// the given ref. The [OnFrontendChangeFunc] callback is invoked if the
+	// the given ref. The [OnGatewayChangeFunc] callback is invoked if the
 	// change made is meaningful (i.e. of interest to the data plane).
 	UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass)
 	// DeleteGatewayClass atomically deletes the referenced gateway class.
-	// Where the deletion does take place, the [OnFrontendChangeFunc] callback
+	// Where the deletion does take place, the [OnGatewayChangeFunc] callback
 	// is invoked.
 	DeleteGatewayClass(ref GatewayClassRef)
 	// GetGatewayClassStatus returns the current [GatewayClassStatus] for the
 	// given [GatewayClassRef] as the controller interprets it right now.
 	GetGatewayClassStatus(ref GatewayClassRef) GatewayClassStatus
-	// SnapshotToRequest takes a snapshot of the current state of the frontend
+	// SnapshotToRequest takes a snapshot of the current state of the gateway
 	// TLS and converts it into a [client.UpsertGatewayRequest] suitable for
 	// propagating to the data plane.
 	SnapshotToRequest() client.UpsertGatewayRequest
 }
 
-type frontendManager struct {
+type gatewayManager struct {
 	log        logr.Logger
-	s          *frontendStore
+	s          *gatewayStore
 	certMgr    CertificateManager
 	version    atomic.Uint64
-	onChangeFn OnFrontendChangeFunc
+	onChangeFn OnGatewayChangeFunc
 }
 
-// OnFrontendChangeFunc is called whenever an operation on a [FrontendManager]
+// OnGatewayChangeFunc is called whenever an operation on a [GatewayManager]
 // results in a change in state.
-type OnFrontendChangeFunc func()
+type OnGatewayChangeFunc func()
 
-func NewFrontendManager(certMgr CertificateManager, log logr.Logger, onChange OnFrontendChangeFunc) FrontendManager {
-	m := &frontendManager{certMgr: certMgr, log: log, s: newFrontendStore(), onChangeFn: onChange}
+func NewGatewayManager(certMgr CertificateManager, log logr.Logger, onChange OnGatewayChangeFunc) GatewayManager {
+	m := &gatewayManager{certMgr: certMgr, log: log, s: newGatewayStore(), onChangeFn: onChange}
 	certMgr.RegisterListener(func(cce CertificateChangeEvent) {
 		m.onChange()
 	})
@@ -68,7 +68,7 @@ func NewFrontendManager(certMgr CertificateManager, log logr.Logger, onChange On
 	return m
 }
 
-func (m *frontendManager) UpsertGateway(ref GatewayRef, gw Gateway) {
+func (m *gatewayManager) UpsertGateway(ref GatewayRef, gw Gateway) {
 	if !m.s.UpsertGateway(ref, gw) {
 		return
 	}
@@ -104,17 +104,17 @@ func (m *frontendManager) UpsertGateway(ref GatewayRef, gw Gateway) {
 	m.onChange()
 }
 
-func (m *frontendManager) DeleteGateway(ref GatewayRef) {
+func (m *gatewayManager) DeleteGateway(ref GatewayRef) {
 	if _, deleted := m.s.DeleteGateway(ref); deleted {
 		m.onChange()
 	}
 }
 
-func (m *frontendManager) IsWatchedGateway(ref GatewayRef) bool {
+func (m *gatewayManager) IsWatchedGateway(ref GatewayRef) bool {
 	return m.s.IsWatchedGateway(ref)
 }
 
-func (m *frontendManager) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass) {
+func (m *gatewayManager) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass) {
 	// TODO: could be worthwhile fetching all of the gateways here in case they don't re-reconcile (e.g. we receive a GW reconciliation event before the GWC, ignore it because we don't know what the class is)
 	// 	or we could handle this on the reconciler end - trigger events etc or just fetch directly when we receive a GW event.
 	status := GatewayClassStatusUnmanaged
@@ -126,7 +126,7 @@ func (m *frontendManager) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayCla
 	}
 }
 
-func (m *frontendManager) DeleteGatewayClass(ref GatewayClassRef) {
+func (m *gatewayManager) DeleteGatewayClass(ref GatewayClassRef) {
 	if m.s.DeleteGatewayClass(ref) {
 		// Deletion of a gateway class also deletes any referenced gateways
 		// from the store. This therefore could meaningfully change the data
@@ -135,11 +135,11 @@ func (m *frontendManager) DeleteGatewayClass(ref GatewayClassRef) {
 	}
 }
 
-func (m *frontendManager) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassStatus {
+func (m *gatewayManager) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassStatus {
 	return m.s.GetGatewayClassStatus(ref)
 }
 
-func (m *frontendManager) SnapshotToRequest() client.UpsertGatewayRequest {
+func (m *gatewayManager) SnapshotToRequest() client.UpsertGatewayRequest {
 	// We load the version before cloning the TLS pool. In theory, a write may
 	// sneak in between these two actions, however if we take the version after
 	// making the clone, there is a risk of us using a newer version with an
@@ -203,10 +203,10 @@ func (m *frontendManager) SnapshotToRequest() client.UpsertGatewayRequest {
 }
 
 // onChange increments the manager's version and then invokes the
-// [OnFrontendChangeFunc] callback. When the callback executes, the manager
+// [OnGatewayChangeFunc] callback. When the callback executes, the manager
 // will have at least the version we have incremented to, though it may be
 // higher.
-func (m *frontendManager) onChange() {
+func (m *gatewayManager) onChange() {
 	m.version.Add(1)
 	m.onChangeFn()
 }

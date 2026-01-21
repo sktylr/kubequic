@@ -17,13 +17,13 @@ var ErrGatewayClassReconcilerSetupFailed = errors.New("reconciler/gatewayclasses
 type gatewayClassReconciler struct {
 	c       client.Client
 	log     logr.Logger
-	manager tls.FrontendManager
+	manager tls.GatewayManager
 }
 
 // newGatewayClassReconciler returns a reconciler that watches for changes to
 // [gwv1.GatewayClass] objects. These objects may own multiple [gwv1.Gateway]
 // objects which dictate how traffic is expected to arrive at the data plane.
-func newGatewayClassReconciler(c client.Client, log logr.Logger, manager tls.FrontendManager) *gatewayClassReconciler {
+func newGatewayClassReconciler(c client.Client, log logr.Logger, manager tls.GatewayManager) *gatewayClassReconciler {
 	return &gatewayClassReconciler{c: c, log: log, manager: manager}
 }
 
