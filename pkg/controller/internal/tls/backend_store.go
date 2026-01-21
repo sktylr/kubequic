@@ -198,18 +198,6 @@ func (s *backendStore) AreAllPortsDefined(ref targetRef) bool {
 	return true
 }
 
-// Equal compares two [BackendTLSPolicy] objects for equality by value. A
-// [BackendTLSPolicy] object is equal to another if they share the hostname, CA
-// certificates and subject alternate names.
-func (p BackendTLSPolicy) Equal(other BackendTLSPolicy) bool {
-	return p.Hostname == other.Hostname &&
-		p.UseSystemCertificates == other.UseSystemCertificates &&
-		p.CreatedAt.Equal(other.CreatedAt) &&
-		sets.Equal(p.TargetRefs, other.TargetRefs) &&
-		sets.Equal(p.CACertificates, other.CACertificates) &&
-		sets.Equal(p.SubjectAltNames, other.SubjectAltNames)
-}
-
 // associateServicesWithPolicies associates services (target refs) with TLS
 // policies that reference them. The caller MUST have a write lock on the store
 // to invoke this.
