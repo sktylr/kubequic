@@ -1,4 +1,4 @@
-package tls
+package gateway
 
 import (
 	"bytes"
@@ -17,21 +17,30 @@ import (
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/internal/testdata"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
+
+type MockAdapter struct {
+	Calls uint
+}
+
+func (m *MockAdapter) OnChange() {
+	m.Calls++
+}
 
 func TestGatewayManagerUpsertGateway(t *testing.T) {
 	ref := GatewayRef{Namespace: "default", Name: "gw"}
 	gwc := GatewayClassRef("gwc")
-	secretRef := CertificateRef{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}
-	cmRef := CertificateRef{Namespace: "default", Name: "tls", Kind: "ConfigMap", Group: "core"}
-	invalidKindRef := CertificateRef{Namespace: "default", Name: "tls", Kind: "foo", Group: "bar"}
+	secretRef := tls.CertificateRef{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}
+	cmRef := tls.CertificateRef{Namespace: "default", Name: "tls", Kind: "ConfigMap", Group: "core"}
+	invalidKindRef := tls.CertificateRef{Namespace: "default", Name: "tls", Kind: "foo", Group: "bar"}
 	tests := []struct {
 		name         string
 		client       func(*fake.ClientBuilder) kclient.Client
 		setup        func(m *gatewayManager)
 		gw           Gateway
 		wantCallback bool
-		wantCerts    map[CertificateRef]LeafCertificate
+		wantCerts    map[tls.CertificateRef]tls.LeafCertificate
 		wantClasses  map[GatewayClassRef]gatewayClass
 	}{
 		{
@@ -48,7 +57,7 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts: map[CertificateRef]LeafCertificate{
+			wantCerts: map[tls.CertificateRef]tls.LeafCertificate{
 				secretRef: {},
 				cmRef:     {},
 			},
@@ -70,7 +79,7 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts:    map[CertificateRef]LeafCertificate{},
+			wantCerts:    map[tls.CertificateRef]tls.LeafCertificate{},
 			wantClasses: map[GatewayClassRef]gatewayClass{
 				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
 			},
@@ -110,7 +119,7 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts: map[CertificateRef]LeafCertificate{
+			wantCerts: map[tls.CertificateRef]tls.LeafCertificate{
 				secretRef: {},
 				cmRef:     {},
 			},
@@ -143,7 +152,7 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts: map[CertificateRef]LeafCertificate{
+			wantCerts: map[tls.CertificateRef]tls.LeafCertificate{
 				secretRef: {
 					Cert: testdata.LeafCertificateBase64,
 					Key:  testdata.LeafPrivateKeyBase64,
@@ -193,7 +202,7 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts: map[CertificateRef]LeafCertificate{
+			wantCerts: map[tls.CertificateRef]tls.LeafCertificate{
 				secretRef: {
 					Cert: testdata.LeafCertificateBase64,
 					Key:  testdata.LeafPrivateKeyBase64,
@@ -221,22 +230,41 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 				Class:     gwc,
 			},
 			wantCallback: false,
-			wantCerts:    map[CertificateRef]LeafCertificate{},
+			wantCerts:    map[tls.CertificateRef]tls.LeafCertificate{},
 			wantClasses: map[GatewayClassRef]gatewayClass{
 				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
 			},
 		},
 		{
-			name:   "gateway changed but certificates already watched",
-			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
+			name: "gateway changed but certificates already watched",
+			client: func(cb *fake.ClientBuilder) kclient.Client {
+				secret := &corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      secretRef.Name,
+						Namespace: secretRef.Namespace,
+					},
+					Data: map[string][]byte{
+						"tls.crt": testdata.LeafCertificatePEM,
+						"tls.key": testdata.LeafPrivateKeyPEM,
+					},
+				}
+				cm := &corev1.ConfigMap{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      cmRef.Name,
+						Namespace: cmRef.Namespace,
+					},
+					Data: map[string]string{
+						"tls.crt": string(testdata.LeafCertificatePEM),
+						"tls.key": string(testdata.LeafPrivateKeyPEM),
+					},
+				}
+				return cb.WithObjects(secret, cm).Build()
+			},
 			setup: func(m *gatewayManager) {
 				m.UpsertGateway(ref, Gateway{
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 					Class:     gwc,
 				})
-				cs := m.certMgr.(*certificateManager).s
-				cs.UpsertCertificate(secretRef, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
-				cs.UpsertCertificate(cmRef, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			gw: Gateway{
 				CreatedAt: time.Date(2026, time.January, 10, 2, 3, 4, 5, time.UTC),
@@ -251,7 +279,7 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 				Class: gwc,
 			},
 			wantCallback: true,
-			wantCerts: map[CertificateRef]LeafCertificate{
+			wantCerts: map[tls.CertificateRef]tls.LeafCertificate{
 				secretRef: {
 					Cert: testdata.LeafCertificateBase64,
 					Key:  testdata.LeafPrivateKeyBase64,
@@ -273,7 +301,8 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 			corev1.AddToScheme(scheme)
 			cl := tc.client(fake.NewClientBuilder().WithScheme(scheme))
 			adapter := &MockAdapter{}
-			manager := NewGatewayManager(NewCertificateManager(cl, logr.Discard()), logr.Discard(), adapter.OnChange).(*gatewayManager)
+			cm := tls.NewCertificateManager(cl, logr.Discard())
+			manager := NewGatewayManager(cm, logr.Discard(), adapter.OnChange).(*gatewayManager)
 			tc.setup(manager)
 			adapter.Calls = 0
 			manager.version.Store(0)
@@ -749,19 +778,22 @@ func TestGatewayManagerGetGatewayClassStatus(t *testing.T) {
 
 func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 	tests := []struct {
-		name  string
-		setup func(m *gatewayManager)
-		want  client.UpsertGatewayRequest
+		name   string
+		client func(*fake.ClientBuilder) kclient.Client
+		setup  func(m *gatewayManager)
+		want   client.UpsertGatewayRequest
 	}{
 		{
-			name:  "empty store",
-			setup: func(m *gatewayManager) {},
-			want:  client.UpsertGatewayRequest{},
+			name:   "empty store",
+			client: func(b *fake.ClientBuilder) kclient.Client { return b.Build() },
+			setup:  func(m *gatewayManager) {},
+			want:   client.UpsertGatewayRequest{},
 		},
 		{
-			name: "does not include unmanaged classes",
+			name:   "does not include unmanaged classes",
+			client: func(b *fake.ClientBuilder) kclient.Client { return b.Build() },
 			setup: func(m *gatewayManager) {
-				cr := CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
+				cr := tls.CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "bad-controller"})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
 					Class: GatewayClassRef("gwc"),
@@ -769,15 +801,26 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "*.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				cs := m.certMgr.(*certificateManager).s
-				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			want: client.UpsertGatewayRequest{Version: 3},
 		},
 		{
 			name: "single gateway with all references resolved",
+			client: func(b *fake.ClientBuilder) kclient.Client {
+				secret := &corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: "default",
+						Name:      "gw-tls",
+					},
+					Data: map[string][]byte{
+						"tls.crt": testdata.LeafCertificatePEM,
+						"tls.key": testdata.LeafPrivateKeyPEM,
+					},
+				}
+				return b.WithObjects(secret).Build()
+			},
 			setup: func(m *gatewayManager) {
-				cr := CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
+				cr := tls.CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
 					Class: GatewayClassRef("gwc"),
@@ -786,8 +829,6 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "test.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				cs := m.certMgr.(*certificateManager).s
-				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 3,
@@ -805,23 +846,36 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 		},
 		{
 			name: "single gateway missing references on one listener",
+			client: func(b *fake.ClientBuilder) kclient.Client {
+				secret := &corev1.ConfigMap{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: "default",
+						Name:      "gw-tls",
+					},
+					Data: map[string]string{
+						"tls.crt": string(testdata.LeafCertificatePEM),
+						"tls.key": string(testdata.LeafPrivateKeyPEM),
+					},
+				}
+				return b.WithObjects(secret).Build()
+			},
 			setup: func(m *gatewayManager) {
-				cr := CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
-				cs := m.certMgr.(*certificateManager).s
-				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
+				cr := tls.CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "ConfigMap", Group: "core"}
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
 					Class: GatewayClassRef("gwc"),
 					Listeners: map[ListenerRef]Listener{
 						{Hostname: "*.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 						{Hostname: "test.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(
-							CertificateRef{Namespace: "default", Name: "gw-tls-2", Kind: "Secret"},
+							tls.CertificateRef{Namespace: "default", Name: "gw-tls-2", Kind: "Secret"},
 						)},
 					},
 				})
 			},
 			want: client.UpsertGatewayRequest{
-				Version: 3,
+				// Note: this is currently 4 since we have the slightly hacky
+				// behaviour of EnsureLeafCertificate being called twice.
+				Version: 4,
 				Certificates: []client.GatewayTLSCertificate{
 					{
 						Cert: testdata.LeafCertificateBase64,
@@ -837,8 +891,21 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 		},
 		{
 			name: "multiple gateways share same certificate",
+			client: func(b *fake.ClientBuilder) kclient.Client {
+				secret := &corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: "default",
+						Name:      "shared",
+					},
+					Data: map[string][]byte{
+						"tls.crt": testdata.LeafCertificatePEM,
+						"tls.key": testdata.LeafPrivateKeyPEM,
+					},
+				}
+				return b.WithObjects(secret).Build()
+			},
 			setup: func(m *gatewayManager) {
-				cr := CertificateRef{Namespace: "default", Name: "shared", Kind: "Secret", Group: "core"}
+				cr := tls.CertificateRef{Namespace: "default", Name: "shared", Kind: "Secret", Group: "core"}
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw1"}, Gateway{
 					Class: GatewayClassRef("gwc"),
@@ -852,8 +919,6 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "b.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				cs := m.certMgr.(*certificateManager).s
-				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 4,
@@ -870,13 +935,14 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 			},
 		},
 		{
-			name: "listener with no certificates",
+			name:   "listener with no certificates",
+			client: func(b *fake.ClientBuilder) kclient.Client { return b.Build() },
 			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
 					Class: GatewayClassRef("gwc"),
 					Listeners: map[ListenerRef]Listener{
-						{Hostname: "nocert.example.com", Port: 443}: {Certificates: sets.NewSimpleSet[CertificateRef]()},
+						{Hostname: "nocert.example.com", Port: 443}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
 					},
 				})
 			},
@@ -889,8 +955,21 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 		},
 		{
 			name: "fallback listener only",
+			client: func(b *fake.ClientBuilder) kclient.Client {
+				secret := &corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: "default",
+						Name:      "fb",
+					},
+					Data: map[string][]byte{
+						"tls.crt": testdata.LeafCertificatePEM,
+						"tls.key": testdata.LeafPrivateKeyPEM,
+					},
+				}
+				return b.WithObjects(secret).Build()
+			},
 			setup: func(m *gatewayManager) {
-				cr := CertificateRef{Namespace: "default", Name: "fb", Kind: "Secret", Group: "core"}
+				cr := tls.CertificateRef{Namespace: "default", Name: "fb", Kind: "Secret", Group: "core"}
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{
 					ControllerName: "github.com/sktylr/kubequic-controller",
 				})
@@ -900,8 +979,6 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: Hostname(""), Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				cs := m.certMgr.(*certificateManager).s
-				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 3,
@@ -916,8 +993,21 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 		},
 		{
 			name: "multiple managed classes aggregate gateways",
+			client: func(b *fake.ClientBuilder) kclient.Client {
+				secret := &corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: "default",
+						Name:      "tls",
+					},
+					Data: map[string][]byte{
+						"tls.crt": testdata.LeafCertificatePEM,
+						"tls.key": testdata.LeafPrivateKeyPEM,
+					},
+				}
+				return b.WithObjects(secret).Build()
+			},
 			setup: func(m *gatewayManager) {
-				cr := CertificateRef{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}
+				cr := tls.CertificateRef{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}
 				m.UpsertGatewayClass(GatewayClassRef("gwc1"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertGatewayClass(GatewayClassRef("gwc2"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw1"}, Gateway{
@@ -932,8 +1022,6 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 						{Hostname: "b.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
 					},
 				})
-				cs := m.certMgr.(*certificateManager).s
-				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
 			},
 			want: client.UpsertGatewayRequest{
 				Version: 5,
@@ -950,7 +1038,10 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mgr := NewGatewayManager(NewCertificateManager(fake.NewFakeClient(), logr.Discard()), logr.Discard(), func() {}).(*gatewayManager)
+			scheme := runtime.NewScheme()
+			corev1.AddToScheme(scheme)
+			cl := tc.client(fake.NewClientBuilder().WithScheme(scheme))
+			mgr := NewGatewayManager(tls.NewCertificateManager(cl, logr.Discard()), logr.Discard(), func() {}).(*gatewayManager)
 			mgr.version.Store(0)
 			tc.setup(mgr)
 

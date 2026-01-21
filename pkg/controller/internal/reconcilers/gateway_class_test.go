@@ -13,8 +13,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
+	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
-	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 func TestGatewayClassReconcilerReconcile(t *testing.T) {
@@ -22,11 +22,11 @@ func TestGatewayClassReconcilerReconcile(t *testing.T) {
 		name            string
 		gwc             *gwv1.GatewayClass
 		wantUpsertCalls []testutil.UpsertGatewayClassArgs
-		wantDeleteCalls []tls.GatewayClassRef
+		wantDeleteCalls []gateway.GatewayClassRef
 	}{
 		{
 			name:            "deletes when not found",
-			wantDeleteCalls: []tls.GatewayClassRef{"gwc"},
+			wantDeleteCalls: []gateway.GatewayClassRef{"gwc"},
 		},
 		{
 			name: "valid reconciliation",
@@ -42,8 +42,8 @@ func TestGatewayClassReconcilerReconcile(t *testing.T) {
 			},
 			wantUpsertCalls: []testutil.UpsertGatewayClassArgs{
 				{
-					Ref: tls.GatewayClassRef("gwc"),
-					GatewayClass: tls.GatewayClass{
+					Ref: gateway.GatewayClassRef("gwc"),
+					GatewayClass: gateway.GatewayClass{
 						// Note: object meta strips the nanoseconds value!
 						CreatedAt:      time.Date(2026, time.January, 10, 11, 12, 13, 0, time.UTC),
 						ControllerName: "test-controller",

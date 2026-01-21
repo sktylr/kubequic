@@ -5,6 +5,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
+	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
@@ -22,7 +23,7 @@ func ConfigureReconcilers(
 	l logr.Logger,
 	certMgr tls.CertificateManager,
 	backendTLS tls.BackendManager,
-	gwMgr tls.GatewayManager,
+	gwMgr gateway.GatewayManager,
 ) error {
 	client := mgr.GetClient()
 	reconcilers := []reconciler{

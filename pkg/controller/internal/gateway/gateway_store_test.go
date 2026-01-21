@@ -1,4 +1,4 @@
-package tls
+package gateway
 
 import (
 	stdmaps "maps"
@@ -7,6 +7,7 @@ import (
 
 	"github.com/sktylr/kubequic/internal/maps"
 	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 func TestGatewayStoreUpsertGateway(t *testing.T) {
@@ -28,7 +29,7 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 				Listeners: map[ListenerRef]Listener{
 					{Hostname: "*.example.com"}: {
 						Certificates: sets.NewSimpleSetOf(
-							CertificateRef{Name: "tls", Namespace: "default", Kind: "Secret", Group: "core"},
+							tls.CertificateRef{Name: "tls", Namespace: "default", Kind: "Secret", Group: "core"},
 						),
 					},
 				},
@@ -49,7 +50,7 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 				Listeners: map[ListenerRef]Listener{
 					{Hostname: "*.example.com"}: {
 						Certificates: sets.NewSimpleSetOf(
-							CertificateRef{Name: "tls", Namespace: "default", Kind: "Secret", Group: "core"},
+							tls.CertificateRef{Name: "tls", Namespace: "default", Kind: "Secret", Group: "core"},
 						),
 					},
 				},
@@ -66,12 +67,12 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 					Listeners: map[ListenerRef]Listener{
 						{Hostname: "*.example.com", Port: 8443}: {
 							Certificates: sets.NewSimpleSetOf(
-								CertificateRef{Namespace: "ns", Name: "tls-1"},
+								tls.CertificateRef{Namespace: "ns", Name: "tls-1"},
 							),
 						},
 						{Hostname: "test.example.com", Port: 8443}: {
 							Certificates: sets.NewSimpleSetOf(
-								CertificateRef{Namespace: "ns", Name: "tls-2"},
+								tls.CertificateRef{Namespace: "ns", Name: "tls-2"},
 							),
 						},
 					},
@@ -82,10 +83,10 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 				Class:     gwc,
 				Listeners: map[ListenerRef]Listener{
 					{Hostname: "*.example.com", Port: 8443}: {
-						Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "ns", Name: "tls-1"}),
+						Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Namespace: "ns", Name: "tls-1"}),
 					},
 					{Hostname: "test.example.com", Port: 8443}: {
-						Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "ns", Name: "tls-2"}),
+						Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Namespace: "ns", Name: "tls-2"}),
 					},
 				},
 			},
@@ -177,12 +178,12 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 					Listeners: map[ListenerRef]Listener{
 						{Hostname: "*.example.com", Port: 8443}: {
 							Certificates: sets.NewSimpleSetOf(
-								CertificateRef{Namespace: "ns", Name: "tls-1"},
+								tls.CertificateRef{Namespace: "ns", Name: "tls-1"},
 							),
 						},
 						{Hostname: "test.example.com", Port: 8443}: {
 							Certificates: sets.NewSimpleSetOf(
-								CertificateRef{Namespace: "ns", Name: "tls-2"},
+								tls.CertificateRef{Namespace: "ns", Name: "tls-2"},
 							),
 						},
 					},
@@ -194,12 +195,12 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 				Listeners: map[ListenerRef]Listener{
 					{Hostname: "*.example.com", Port: 8443}: {
 						Certificates: sets.NewSimpleSetOf(
-							CertificateRef{Namespace: "ns", Name: "tls-2"},
+							tls.CertificateRef{Namespace: "ns", Name: "tls-2"},
 						),
 					},
 					{Hostname: "test.example.com", Port: 8443}: {
 						Certificates: sets.NewSimpleSetOf(
-							CertificateRef{Namespace: "ns", Name: "tls-1"},
+							tls.CertificateRef{Namespace: "ns", Name: "tls-1"},
 						),
 					},
 				},
@@ -221,12 +222,12 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 					Listeners: map[ListenerRef]Listener{
 						{Hostname: "*.example.com", Port: 8443}: {
 							Certificates: sets.NewSimpleSetOf(
-								CertificateRef{Namespace: "ns", Name: "tls-1"},
+								tls.CertificateRef{Namespace: "ns", Name: "tls-1"},
 							),
 						},
 						{Hostname: "test.example.com", Port: 8443}: {
 							Certificates: sets.NewSimpleSetOf(
-								CertificateRef{Namespace: "ns", Name: "tls-2"},
+								tls.CertificateRef{Namespace: "ns", Name: "tls-2"},
 							),
 						},
 					},
@@ -238,7 +239,7 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 				Listeners: map[ListenerRef]Listener{
 					{Hostname: "*.example.com", Port: 8443}: {
 						Certificates: sets.NewSimpleSetOf(
-							CertificateRef{Namespace: "ns", Name: "tls-1"},
+							tls.CertificateRef{Namespace: "ns", Name: "tls-1"},
 						),
 					},
 				},
@@ -260,7 +261,7 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 					Listeners: map[ListenerRef]Listener{
 						{Hostname: "*.example.com", Port: 8443}: {
 							Certificates: sets.NewSimpleSetOf(
-								CertificateRef{Namespace: "ns", Name: "tls-1"},
+								tls.CertificateRef{Namespace: "ns", Name: "tls-1"},
 							),
 						},
 					},
@@ -272,12 +273,12 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 				Listeners: map[ListenerRef]Listener{
 					{Hostname: "*.example.com", Port: 8443}: {
 						Certificates: sets.NewSimpleSetOf(
-							CertificateRef{Namespace: "ns", Name: "tls-1"},
+							tls.CertificateRef{Namespace: "ns", Name: "tls-1"},
 						),
 					},
 					{Hostname: "test.example.com", Port: 8443}: {
 						Certificates: sets.NewSimpleSetOf(
-							CertificateRef{Namespace: "ns", Name: "tls-2"},
+							tls.CertificateRef{Namespace: "ns", Name: "tls-2"},
 						),
 					},
 				},
@@ -363,7 +364,7 @@ func TestGatewayStoreDeleteGateway(t *testing.T) {
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 					Listeners: map[ListenerRef]Listener{
 						{Hostname: "example.com", Port: 443}: {
-							Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls"}),
+							Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Name: "tls"}),
 						},
 					},
 					Class: GatewayClassRef("gwc"),
@@ -374,7 +375,7 @@ func TestGatewayStoreDeleteGateway(t *testing.T) {
 				CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 				Listeners: map[ListenerRef]Listener{
 					{Hostname: "example.com", Port: 443}: {
-						Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls", Group: "core"}),
+						Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Name: "tls", Group: "core"}),
 					},
 				},
 				Class: GatewayClassRef("gwc"),
@@ -389,7 +390,7 @@ func TestGatewayStoreDeleteGateway(t *testing.T) {
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 					Listeners: map[ListenerRef]Listener{
 						{Hostname: "example.com", Port: 443}: {
-							Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls"}),
+							Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Name: "tls"}),
 						},
 					},
 					Class: gwc,
@@ -405,7 +406,7 @@ func TestGatewayStoreDeleteGateway(t *testing.T) {
 				CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 				Listeners: map[ListenerRef]Listener{
 					{Hostname: "example.com", Port: 443}: {
-						Certificates: sets.NewSimpleSetOf(CertificateRef{Name: "tls", Group: "core"}),
+						Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Name: "tls", Group: "core"}),
 					},
 				},
 				Class: GatewayClassRef("gwc"),
@@ -805,7 +806,7 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 						Class: GatewayClassRef("class1"),
 						Listeners: map[ListenerRef]Listener{
 							{Hostname: "*.example.com", Port: 443}: {
-								Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "default", Name: "cert"}),
+								Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Namespace: "default", Name: "cert"}),
 							},
 						},
 					},
@@ -825,7 +826,7 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 						Class: GatewayClassRef("class1"),
 						Listeners: map[ListenerRef]Listener{
 							{Hostname: "*.example.com", Port: 443}: {
-								Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "default", Name: "cert"}),
+								Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Namespace: "default", Name: "cert"}),
 							},
 						},
 					},
@@ -846,7 +847,7 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 						Class: GatewayClassRef("class1"),
 						Listeners: map[ListenerRef]Listener{
 							{Hostname: "*.example.com", Port: 443}: {
-								Certificates: sets.NewSimpleSetOf(CertificateRef{Namespace: "default", Name: "cert", Group: "core"}),
+								Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Namespace: "default", Name: "cert", Group: "core"}),
 							},
 						},
 					},

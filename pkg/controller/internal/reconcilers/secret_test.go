@@ -18,6 +18,7 @@ import (
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/internal/testdata"
+	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
@@ -350,7 +351,7 @@ func TestSecretReconciler_certificateRefsForGateway(t *testing.T) {
 	tests := []struct {
 		name   string
 		pol    client.Object
-		status tls.GatewayClassStatus
+		status gateway.GatewayClassStatus
 		want   []ctrl.Request
 	}{
 		{
@@ -384,7 +385,7 @@ func TestSecretReconciler_certificateRefsForGateway(t *testing.T) {
 					},
 				},
 			},
-			status: tls.GatewayClassStatusUnmanaged,
+			status: gateway.GatewayClassStatusUnmanaged,
 		},
 		{
 			name: "enqueues any refs for secrets on listeners supporting edge-terminating HTTPS",
@@ -466,7 +467,7 @@ func TestSecretReconciler_certificateRefsForGateway(t *testing.T) {
 					},
 				},
 			},
-			status: tls.GatewayClassStatusManaged,
+			status: gateway.GatewayClassStatusManaged,
 			want: []ctrl.Request{
 				{
 					NamespacedName: types.NamespacedName{

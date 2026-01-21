@@ -16,12 +16,13 @@ import (
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 func TestGatewayReconcilerReconcile(t *testing.T) {
-	ref := tls.GatewayRef{Name: "gw", Namespace: "default"}
+	ref := gateway.GatewayRef{Name: "gw", Namespace: "default"}
 	now := time.Date(2026, time.January, 10, 11, 12, 13, 0, time.UTC)
 	hn := gwv1.Hostname("*.example.com")
 	terminate, passthrough := gwv1.TLSModeTerminate, gwv1.TLSModePassthrough
@@ -36,15 +37,15 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 	tests := []struct {
 		name          string
 		client        func(b *fake.ClientBuilder) client.Client
-		status        tls.GatewayClassStatus
+		status        gateway.GatewayClassStatus
 		wantResult    ctrl.Result
 		wantUpserts   []testutil.UpsertGatewayArgs
-		wantDeletions []tls.GatewayRef
+		wantDeletions []gateway.GatewayRef
 	}{
 		{
 			name:          "deletes on not found",
 			client:        func(b *fake.ClientBuilder) client.Client { return b.Build() },
-			wantDeletions: []tls.GatewayRef{ref},
+			wantDeletions: []gateway.GatewayRef{ref},
 		},
 		{
 			name: "exits if parent class is unmanaged",
@@ -56,7 +57,7 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 					},
 				}).Build()
 			},
-			status: tls.GatewayClassStatusUnmanaged,
+			status: gateway.GatewayClassStatusUnmanaged,
 		},
 		{
 			name: "exits if parent class is unknown",
@@ -68,7 +69,7 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 					},
 				}).Build()
 			},
-			status: tls.GatewayClassStatusUnknown,
+			status: gateway.GatewayClassStatusUnknown,
 		},
 		{
 			name: "retries if parent class is unreconciled but exists",
@@ -86,7 +87,7 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 				}
 				return b.WithObjects(&gw, &gwc).Build()
 			},
-			status:     tls.GatewayClassStatusUnknown,
+			status:     gateway.GatewayClassStatusUnknown,
 			wantResult: ctrl.Result{RequeueAfter: time.Second},
 		},
 		{
@@ -122,14 +123,14 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 					},
 				}).Build()
 			},
-			status: tls.GatewayClassStatusManaged,
+			status: gateway.GatewayClassStatusManaged,
 			wantUpserts: []testutil.UpsertGatewayArgs{
 				{
 					Ref: ref,
-					Gateway: tls.Gateway{
+					Gateway: gateway.Gateway{
 						CreatedAt: now,
-						Class:     tls.GatewayClassRef("gwc"),
-						Listeners: map[tls.ListenerRef]tls.Listener{
+						Class:     gateway.GatewayClassRef("gwc"),
+						Listeners: map[gateway.ListenerRef]gateway.Listener{
 							{Hostname: "*.example.com", Port: 443}: {
 								Certificates: sets.NewSimpleSetOf(
 									tls.CertificateRef{
@@ -226,14 +227,14 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 					},
 				}).Build()
 			},
-			status: tls.GatewayClassStatusManaged,
+			status: gateway.GatewayClassStatusManaged,
 			wantUpserts: []testutil.UpsertGatewayArgs{
 				{
 					Ref: ref,
-					Gateway: tls.Gateway{
+					Gateway: gateway.Gateway{
 						CreatedAt: now,
-						Class:     tls.GatewayClassRef("gwc"),
-						Listeners: map[tls.ListenerRef]tls.Listener{
+						Class:     gateway.GatewayClassRef("gwc"),
+						Listeners: map[gateway.ListenerRef]gateway.Listener{
 							{Hostname: "*.example.com", Port: 443}: {
 								Certificates: sets.NewSimpleSetOf(
 									tls.CertificateRef{
@@ -264,7 +265,7 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 				t.Fatalf("Failed to install gwv1 to scheme: %+v", err)
 			}
 			gwMgr := testutil.NewFakeGatewayManager().(*testutil.FakeGatewayManager)
-			gwMgr.GetGatewayClassStatusResponses = []tls.GatewayClassStatus{tc.status}
+			gwMgr.GetGatewayClassStatusResponses = []gateway.GatewayClassStatus{tc.status}
 			cl := tc.client(fake.NewClientBuilder().WithScheme(scheme))
 			r := newGatewayReconciler(cl, logr.Discard(), gwMgr)
 
@@ -281,7 +282,7 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 				return a.Ref == b.Ref &&
 					a.Gateway.CreatedAt.Equal(b.Gateway.CreatedAt) &&
 					a.Gateway.Class == b.Gateway.Class &&
-					maps.EqualFunc(a.Gateway.Listeners, b.Gateway.Listeners, func(a, b tls.Listener) bool {
+					maps.EqualFunc(a.Gateway.Listeners, b.Gateway.Listeners, func(a, b gateway.Listener) bool {
 						return sets.Equal(a.Certificates, b.Certificates)
 					})
 			}) {

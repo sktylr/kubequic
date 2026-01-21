@@ -1,4 +1,4 @@
-package tls
+package gateway
 
 import (
 	stdmaps "maps"
@@ -7,6 +7,7 @@ import (
 
 	"github.com/sktylr/kubequic/internal/maps"
 	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 const (
@@ -47,7 +48,10 @@ type readonlyGatewayStore struct {
 type Hostname string
 
 // GatewayRef defines the name and namespace under which a [Gateway] is known.
-type GatewayRef namespacedName
+type GatewayRef struct {
+	Name      string
+	Namespace string
+}
 
 // GatewayClassRef defines the name under which a [GatewayClass] is known.
 type GatewayClassRef string
@@ -99,7 +103,7 @@ type Listener struct {
 	// present. In such cases, the data plane will present one of the
 	// certificates to the client during the handshake, but there is no control
 	// over which of those are chosen.
-	Certificates sets.Set[CertificateRef]
+	Certificates sets.Set[tls.CertificateRef]
 }
 
 func newGatewayStore() *gatewayStore {
@@ -114,8 +118,8 @@ func newGatewayStore() *gatewayStore {
 // this function returns true.
 func (s *gatewayStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 	for lnRef, ln := range gw.Listeners {
-		certs := sets.NewSimpleSet[CertificateRef]()
-		ln.Certificates.ForEach(func(cr CertificateRef) {
+		certs := sets.NewSimpleSet[tls.CertificateRef]()
+		ln.Certificates.ForEach(func(cr tls.CertificateRef) {
 			cr.Normalise()
 			certs.Add(cr)
 		})
