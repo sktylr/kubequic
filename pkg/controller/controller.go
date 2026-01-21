@@ -18,6 +18,7 @@ import (
 
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/config"
+	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/controller/internal/reconcilers"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
@@ -32,7 +33,7 @@ type Controller struct {
 	log        logr.Logger
 	mgr        ctrl.Manager
 	backendTLS tls.BackendManager
-	gwMgr      tls.GatewayManager
+	gwMgr      gateway.GatewayManager
 }
 
 func newScheme() *runtime.Scheme {
@@ -65,7 +66,7 @@ func (c *Controller) Configure() error {
 	c.log = ctrl.Log.WithName("controllers")
 	certMgr := tls.NewCertificateManager(mgr.GetClient(), c.log.WithName("certificatemanager"))
 	c.backendTLS = tls.NewBackendTLSManager(certMgr, mgr.GetClient(), c.log.WithName("backendtlsmanager"), c.onBackendTLSChange)
-	c.gwMgr = tls.NewGatewayManager(certMgr, c.log.WithName("gatewaymanager"), c.onGatewayChange)
+	c.gwMgr = gateway.NewGatewayManager(certMgr, c.log.WithName("gatewaymanager"), c.onGatewayChange)
 	if err = reconcilers.ConfigureReconcilers(mgr, c.log, certMgr, c.backendTLS, c.gwMgr); err != nil {
 		return err
 	}
@@ -96,7 +97,7 @@ func (c *Controller) onBackendTLSChange() {
 	}
 }
 
-// onGatewayChange is invoked whenever a [tls.GatewayManager] processes a
+// onGatewayChange is invoked whenever a [gateway.GatewayManager] processes a
 // change that is meaningful to the TLS state of the data plane.
 func (c *Controller) onGatewayChange() {
 	c.log.Info("Gateway change noticed, propagating change ...")

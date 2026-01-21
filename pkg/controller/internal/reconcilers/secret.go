@@ -13,6 +13,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
+	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
@@ -26,7 +27,7 @@ type secretReconciler struct {
 	c       client.Client
 	log     logr.Logger
 	certMgr tls.CertificateManager
-	gwMgr   tls.GatewayManager
+	gwMgr   gateway.GatewayManager
 }
 
 // newSecretReconciler returns a reconciler that watches for changes to
@@ -35,7 +36,7 @@ type secretReconciler struct {
 // relevant content depending on whether the Secret represents a leaf or CA
 // certificate. We then reconcile the changes internally, potentially issuing
 // an updated config to the data plane.
-func newSecretReconciler(client client.Client, log logr.Logger, certMgr tls.CertificateManager, gwMgr tls.GatewayManager) *secretReconciler {
+func newSecretReconciler(client client.Client, log logr.Logger, certMgr tls.CertificateManager, gwMgr gateway.GatewayManager) *secretReconciler {
 	return &secretReconciler{c: client, log: log, certMgr: certMgr, gwMgr: gwMgr}
 }
 
@@ -126,8 +127,8 @@ func (r *secretReconciler) certificateRefsForGateway(_ context.Context, o client
 		return []ctrl.Request{}
 	}
 
-	gwcRef := tls.GatewayClassRef(gw.Spec.GatewayClassName)
-	if r.gwMgr.GetGatewayClassStatus(gwcRef) == tls.GatewayClassStatusUnmanaged {
+	gwcRef := gateway.GatewayClassRef(gw.Spec.GatewayClassName)
+	if r.gwMgr.GetGatewayClassStatus(gwcRef) == gateway.GatewayClassStatusUnmanaged {
 		return []ctrl.Request{}
 	}
 

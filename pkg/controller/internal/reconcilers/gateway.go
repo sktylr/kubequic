@@ -14,6 +14,7 @@ import (
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
@@ -28,20 +29,20 @@ var (
 type gatewayReconciler struct {
 	c       client.Client
 	log     logr.Logger
-	manager tls.GatewayManager
+	manager gateway.GatewayManager
 }
 
 // newGatewayReconciler returns a new reconciler that reconciles changes to
 // [gwv1.Gateway] objects. These objects contain information regarding the
 // interfaces the data plane should expect to receive traffic on.
-func newGatewayReconciler(c client.Client, log logr.Logger, manager tls.GatewayManager) *gatewayReconciler {
+func newGatewayReconciler(c client.Client, log logr.Logger, manager gateway.GatewayManager) *gatewayReconciler {
 	return &gatewayReconciler{c: c, log: log, manager: manager}
 }
 
 func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	l := r.log.WithValues("gateway", req.NamespacedName)
 	l.Info("Reconciling Gateway object...")
-	ref := tls.GatewayRef{Namespace: req.Namespace, Name: req.Name}
+	ref := gateway.GatewayRef{Namespace: req.Namespace, Name: req.Name}
 
 	var gw gwv1.Gateway
 	if err := r.c.Get(ctx, req.NamespacedName, &gw); err != nil {
@@ -60,9 +61,9 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	// In we are in the other scenarios and the gateway ultimately is worth
 	// reconciling, it will be re-enqueued once the owning class is finished
 	// reconciling.
-	gwcRef := tls.GatewayClassRef(string(gw.Spec.GatewayClassName))
+	gwcRef := gateway.GatewayClassRef(string(gw.Spec.GatewayClassName))
 	switch r.manager.GetGatewayClassStatus(gwcRef) {
-	case tls.GatewayClassStatusUnknown:
+	case gateway.GatewayClassStatusUnknown:
 		// During startup, we can encounter a race condition where the Gateway
 		// reconciler is ready before the GatewayClass reconciler. The parent
 		// GatewayClass may not have reconciled at this point and the fan-out
@@ -81,17 +82,17 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		// parent to reconcile and retry here.
 		l.Info("Parent state was unknown but exists, retrying")
 		return ctrl.Result{RequeueAfter: time.Second}, nil
-	case tls.GatewayClassStatusUnmanaged:
+	case gateway.GatewayClassStatusUnmanaged:
 		l.Info("Parent is unmanaged, skipping reconciliation")
 		return ctrl.Result{}, nil
-	case tls.GatewayClassStatusManaged:
+	case gateway.GatewayClassStatusManaged:
 		l.Info("Parent is managed, proceeding with reconciliation")
 	default:
 		l.Error(errUnexpectedGatewayClassStatus, "Unexpected gateway class status", "gwc", gwcRef)
 		return ctrl.Result{}, errUnexpectedGatewayClassStatus
 	}
 
-	lns := make(map[tls.ListenerRef]tls.Listener, len(gw.Spec.Listeners))
+	lns := make(map[gateway.ListenerRef]gateway.Listener, len(gw.Spec.Listeners))
 	for _, ln := range gw.Spec.Listeners {
 		if ln.Protocol != gwv1.HTTPSProtocolType {
 			// TODO: will need better validation here!
@@ -104,7 +105,7 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		// #nosec G115 - UDP and TCP port numbers are both restricted to a
 		// maximum value of 2^16 - 1, which fits into an unsigned 16-bit
 		// integer.
-		lnRef := tls.ListenerRef{Hostname: tls.Hostname(*ln.Hostname), Port: uint16(ln.Port)}
+		lnRef := gateway.ListenerRef{Hostname: gateway.Hostname(*ln.Hostname), Port: uint16(ln.Port)}
 		certs := sets.NewSimpleSet[tls.CertificateRef]()
 		for _, cr := range ln.TLS.CertificateRefs {
 			// TODO: would need to handle reference grants here for cross-namespace access!
@@ -122,10 +123,10 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 				Group:     string(*cr.Group),
 			})
 		}
-		lns[lnRef] = tls.Listener{Certificates: certs}
+		lns[lnRef] = gateway.Listener{Certificates: certs}
 	}
 
-	r.manager.UpsertGateway(ref, tls.Gateway{
+	r.manager.UpsertGateway(ref, gateway.Gateway{
 		CreatedAt: gw.CreationTimestamp.Time,
 		Class:     gwcRef,
 		Listeners: lns,

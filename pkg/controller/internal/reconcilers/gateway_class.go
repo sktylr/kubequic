@@ -5,11 +5,10 @@ import (
 	"errors"
 
 	"github.com/go-logr/logr"
+	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
-
-	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 var ErrGatewayClassReconcilerSetupFailed = errors.New("reconciler/gatewayclasses: failed to setup reconciler")
@@ -17,13 +16,13 @@ var ErrGatewayClassReconcilerSetupFailed = errors.New("reconciler/gatewayclasses
 type gatewayClassReconciler struct {
 	c       client.Client
 	log     logr.Logger
-	manager tls.GatewayManager
+	manager gateway.GatewayManager
 }
 
 // newGatewayClassReconciler returns a reconciler that watches for changes to
 // [gwv1.GatewayClass] objects. These objects may own multiple [gwv1.Gateway]
 // objects which dictate how traffic is expected to arrive at the data plane.
-func newGatewayClassReconciler(c client.Client, log logr.Logger, manager tls.GatewayManager) *gatewayClassReconciler {
+func newGatewayClassReconciler(c client.Client, log logr.Logger, manager gateway.GatewayManager) *gatewayClassReconciler {
 	return &gatewayClassReconciler{c: c, log: log, manager: manager}
 }
 
@@ -31,7 +30,7 @@ func (r *gatewayClassReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	l := r.log.WithValues("gatewayclass", req.NamespacedName)
 	l.Info("Reconciling GatewayClass object...")
 
-	ref := tls.GatewayClassRef(req.Name)
+	ref := gateway.GatewayClassRef(req.Name)
 	var gwc gwv1.GatewayClass
 	if err := r.c.Get(ctx, req.NamespacedName, &gwc); err != nil {
 		if err = client.IgnoreNotFound(err); err != nil {
@@ -43,7 +42,7 @@ func (r *gatewayClassReconciler) Reconcile(ctx context.Context, req ctrl.Request
 		return ctrl.Result{}, nil
 	}
 
-	r.manager.UpsertGatewayClass(ref, tls.GatewayClass{
+	r.manager.UpsertGatewayClass(ref, gateway.GatewayClass{
 		CreatedAt:      gwc.CreationTimestamp.Time,
 		ControllerName: string(gwc.Spec.ControllerName),
 	})

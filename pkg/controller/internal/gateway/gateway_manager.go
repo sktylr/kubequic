@@ -1,4 +1,4 @@
-package tls
+package gateway
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/config"
 	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 // GatewayManager manages the state of client-facing TLS within a cluster.
@@ -44,7 +45,7 @@ type GatewayManager interface {
 type gatewayManager struct {
 	log        logr.Logger
 	s          *gatewayStore
-	certMgr    CertificateManager
+	certMgr    tls.CertificateManager
 	version    atomic.Uint64
 	onChangeFn OnGatewayChangeFunc
 }
@@ -53,9 +54,9 @@ type gatewayManager struct {
 // results in a change in state.
 type OnGatewayChangeFunc func()
 
-func NewGatewayManager(certMgr CertificateManager, log logr.Logger, onChange OnGatewayChangeFunc) GatewayManager {
+func NewGatewayManager(certMgr tls.CertificateManager, log logr.Logger, onChange OnGatewayChangeFunc) GatewayManager {
 	m := &gatewayManager{certMgr: certMgr, log: log, s: newGatewayStore(), onChangeFn: onChange}
-	certMgr.RegisterListener(func(cce CertificateChangeEvent) {
+	certMgr.RegisterListener(func(cce tls.CertificateChangeEvent) {
 		m.onChange()
 	})
 	// We initialise the version with the current unix timestamp to avoid the
@@ -73,12 +74,12 @@ func (m *gatewayManager) UpsertGateway(ref GatewayRef, gw Gateway) {
 		return
 	}
 
-	certs := sets.NewSimpleSet[CertificateRef]()
+	certs := sets.NewSimpleSet[tls.CertificateRef]()
 	for _, ln := range gw.Listeners {
 		ln.Certificates.ForEach(certs.Add)
 	}
 
-	certs.ForEach(func(cr CertificateRef) {
+	certs.ForEach(func(cr tls.CertificateRef) {
 		if !cr.IsValid() {
 			return
 		}
@@ -151,7 +152,7 @@ func (m *gatewayManager) SnapshotToRequest() client.UpsertGatewayRequest {
 	clonedCerts := m.certMgr.LeafCertificates()
 
 	gws := make(map[string]client.GatewayTLS, clone.gateways.Size())
-	certsToIndex := make(map[CertificateRef]uint, clonedCerts.Size())
+	certsToIndex := make(map[tls.CertificateRef]uint, clonedCerts.Size())
 	certs := make([]client.GatewayTLSCertificate, 0, clonedCerts.Size())
 	var fallback *client.GatewayTLS
 	clone.classes.ForEach(func(gwcRef GatewayClassRef, gwc gatewayClass) {
@@ -168,7 +169,7 @@ func (m *gatewayManager) SnapshotToRequest() client.UpsertGatewayRequest {
 
 			for lnRef, ln := range gw.Listeners {
 				lnCerts := make([]uint, 0, ln.Certificates.Size())
-				ln.Certificates.ForEach(func(cr CertificateRef) {
+				ln.Certificates.ForEach(func(cr tls.CertificateRef) {
 					cert, exists := clonedCerts.Get(cr)
 					if !exists {
 						// TODO: could also be marked as invalid I think
