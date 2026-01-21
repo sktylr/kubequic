@@ -52,7 +52,6 @@ type BackendTLSPolicy struct {
 
 type service struct {
 	Sections map[string]serviceSection
-	// TODO: need to ensure this works properly
 	// BasePolicies are policies that are not associated with a specific
 	// section of the service. They are to be used when a more specific section
 	// cannot be determined for the service.
@@ -107,4 +106,16 @@ func policyHasGreaterPrecedence(nameA string, polA BackendTLSPolicy, nameB strin
 	// so both nameA and nameB should be lowercase already. However, we ensure
 	// they are before comparing to be safe.
 	return strings.ToLower(nameA) < strings.ToLower(nameB)
+}
+
+// Equal compares two [BackendTLSPolicy] objects for equality by value. A
+// [BackendTLSPolicy] object is equal to another if they share the hostname, CA
+// certificates and subject alternate names.
+func (p BackendTLSPolicy) Equal(other BackendTLSPolicy) bool {
+	return p.Hostname == other.Hostname &&
+		p.UseSystemCertificates == other.UseSystemCertificates &&
+		p.CreatedAt.Equal(other.CreatedAt) &&
+		sets.Equal(p.TargetRefs, other.TargetRefs) &&
+		sets.Equal(p.CACertificates, other.CACertificates) &&
+		sets.Equal(p.SubjectAltNames, other.SubjectAltNames)
 }
