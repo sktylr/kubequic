@@ -28,11 +28,11 @@ var (
 )
 
 type Controller struct {
-	client      client.Client
-	log         logr.Logger
-	mgr         ctrl.Manager
-	backendTLS  tls.BackendManager
-	frontendTLS tls.FrontendManager
+	client     client.Client
+	log        logr.Logger
+	mgr        ctrl.Manager
+	backendTLS tls.BackendManager
+	gwMgr      tls.GatewayManager
 }
 
 func newScheme() *runtime.Scheme {
@@ -65,8 +65,8 @@ func (c *Controller) Configure() error {
 	c.log = ctrl.Log.WithName("controllers")
 	certMgr := tls.NewCertificateManager(mgr.GetClient(), c.log.WithName("certificatemanager"))
 	c.backendTLS = tls.NewBackendTLSManager(certMgr, mgr.GetClient(), c.log.WithName("backendtlsmanager"), c.onBackendTLSChange)
-	c.frontendTLS = tls.NewFrontendManager(certMgr, c.log.WithName("frontendtlsmanager"), c.onFrontendTLSChange)
-	if err = reconcilers.ConfigureReconcilers(mgr, c.log, certMgr, c.backendTLS, c.frontendTLS); err != nil {
+	c.gwMgr = tls.NewGatewayManager(certMgr, c.log.WithName("gatewaymanager"), c.onGatewayChange)
+	if err = reconcilers.ConfigureReconcilers(mgr, c.log, certMgr, c.backendTLS, c.gwMgr); err != nil {
 		return err
 	}
 
@@ -96,11 +96,11 @@ func (c *Controller) onBackendTLSChange() {
 	}
 }
 
-// onFrontendTLSChange is invoked whenever a [tls.FrontendManager] processes a
+// onGatewayChange is invoked whenever a [tls.GatewayManager] processes a
 // change that is meaningful to the TLS state of the data plane.
-func (c *Controller) onFrontendTLSChange() {
-	c.log.Info("Frontend TLS change noticed, propagating change ...")
-	req := c.frontendTLS.SnapshotToRequest()
+func (c *Controller) onGatewayChange() {
+	c.log.Info("Gateway change noticed, propagating change ...")
+	req := c.gwMgr.SnapshotToRequest()
 	res, err := c.client.UpsertGateway(context.Background(), req)
 	l := c.log.WithValues("version", req.Version)
 	if err != nil {

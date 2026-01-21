@@ -28,13 +28,13 @@ var (
 type gatewayReconciler struct {
 	c       client.Client
 	log     logr.Logger
-	manager tls.FrontendManager
+	manager tls.GatewayManager
 }
 
 // newGatewayReconciler returns a new reconciler that reconciles changes to
 // [gwv1.Gateway] objects. These objects contain information regarding the
 // interfaces the data plane should expect to receive traffic on.
-func newGatewayReconciler(c client.Client, log logr.Logger, manager tls.FrontendManager) *gatewayReconciler {
+func newGatewayReconciler(c client.Client, log logr.Logger, manager tls.GatewayManager) *gatewayReconciler {
 	return &gatewayReconciler{c: c, log: log, manager: manager}
 }
 

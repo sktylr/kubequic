@@ -22,16 +22,16 @@ func ConfigureReconcilers(
 	l logr.Logger,
 	certMgr tls.CertificateManager,
 	backendTLS tls.BackendManager,
-	frontendTLS tls.FrontendManager,
+	gwMgr tls.GatewayManager,
 ) error {
 	client := mgr.GetClient()
 	reconcilers := []reconciler{
 		newBackendTLSPolicyReconciler(client, l.WithName("BackendTLSPolicy"), backendTLS),
-		newSecretReconciler(client, l.WithName("Secret"), certMgr, frontendTLS),
-		newConfigMapReconciler(client, l.WithName("ConfigMap"), certMgr, frontendTLS),
+		newSecretReconciler(client, l.WithName("Secret"), certMgr, gwMgr),
+		newConfigMapReconciler(client, l.WithName("ConfigMap"), certMgr, gwMgr),
 		newServiceReconciler(client, l.WithName("Service"), backendTLS),
-		newGatewayClassReconciler(client, l.WithName("GatewayClass"), frontendTLS),
-		newGatewayReconciler(client, l.WithName("Gateway"), frontendTLS),
+		newGatewayClassReconciler(client, l.WithName("GatewayClass"), gwMgr),
+		newGatewayReconciler(client, l.WithName("Gateway"), gwMgr),
 	}
 
 	for _, rec := range reconcilers {

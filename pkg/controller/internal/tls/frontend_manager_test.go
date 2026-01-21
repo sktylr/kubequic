@@ -19,7 +19,7 @@ import (
 	"github.com/sktylr/kubequic/internal/testdata"
 )
 
-func TestFrontendManagerUpsertGateway(t *testing.T) {
+func TestGatewayManagerUpsertGateway(t *testing.T) {
 	ref := GatewayRef{Namespace: "default", Name: "gw"}
 	gwc := GatewayClassRef("gwc")
 	secretRef := CertificateRef{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}
@@ -28,7 +28,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 	tests := []struct {
 		name         string
 		client       func(*fake.ClientBuilder) kclient.Client
-		setup        func(m *frontendManager)
+		setup        func(m *gatewayManager)
 		gw           Gateway
 		wantCallback bool
 		wantCerts    map[CertificateRef]LeafCertificate
@@ -37,7 +37,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 		{
 			name:   "empty store, certificate fetches fail",
 			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
-			setup:  func(m *frontendManager) {},
+			setup:  func(m *gatewayManager) {},
 			gw: Gateway{
 				CreatedAt: time.Now(),
 				Listeners: map[ListenerRef]Listener{
@@ -59,7 +59,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 		{
 			name:   "empty store, certificate has invalid kind",
 			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
-			setup:  func(m *frontendManager) {},
+			setup:  func(m *gatewayManager) {},
 			gw: Gateway{
 				CreatedAt: time.Now(),
 				Listeners: map[ListenerRef]Listener{
@@ -99,7 +99,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 				}
 				return cb.WithObjects(&secret, &cm).Build()
 			},
-			setup: func(m *frontendManager) {},
+			setup: func(m *gatewayManager) {},
 			gw: Gateway{
 				CreatedAt: time.Now(),
 				Listeners: map[ListenerRef]Listener{
@@ -132,7 +132,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 					},
 				}).Build()
 			},
-			setup: func(m *frontendManager) {},
+			setup: func(m *gatewayManager) {},
 			gw: Gateway{
 				CreatedAt: time.Now(),
 				Listeners: map[ListenerRef]Listener{
@@ -179,7 +179,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 				}
 				return cb.WithObjects(&secret, &cm).Build()
 			},
-			setup: func(m *frontendManager) {},
+			setup: func(m *gatewayManager) {},
 			gw: Gateway{
 				CreatedAt: time.Now(),
 				Listeners: map[ListenerRef]Listener{
@@ -210,7 +210,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 		{
 			name:   "gateway not changed",
 			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGateway(ref, Gateway{
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 					Class:     gwc,
@@ -229,7 +229,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 		{
 			name:   "gateway changed but certificates already watched",
 			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGateway(ref, Gateway{
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 					Class:     gwc,
@@ -273,7 +273,7 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 			corev1.AddToScheme(scheme)
 			cl := tc.client(fake.NewClientBuilder().WithScheme(scheme))
 			adapter := &MockAdapter{}
-			manager := NewFrontendManager(NewCertificateManager(cl, logr.Discard()), logr.Discard(), adapter.OnChange).(*frontendManager)
+			manager := NewGatewayManager(NewCertificateManager(cl, logr.Discard()), logr.Discard(), adapter.OnChange).(*gatewayManager)
 			tc.setup(manager)
 			adapter.Calls = 0
 			manager.version.Store(0)
@@ -324,21 +324,21 @@ func TestFrontendManagerUpsertGateway(t *testing.T) {
 	}
 }
 
-func TestFrontendManagerDeleteGateway(t *testing.T) {
+func TestGatewayManagerDeleteGateway(t *testing.T) {
 	ref := GatewayRef{Namespace: "default", Name: "gw"}
 	tests := []struct {
 		name         string
-		setup        func(m *frontendManager)
+		setup        func(m *gatewayManager)
 		wantCallback bool
 	}{
 		{
 			name:         "empty store",
-			setup:        func(m *frontendManager) {},
+			setup:        func(m *gatewayManager) {},
 			wantCallback: false,
 		},
 		{
 			name: "repeated deletion does not trigger callback",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef("gwc")})
 				m.DeleteGateway(ref)
 			},
@@ -346,14 +346,14 @@ func TestFrontendManagerDeleteGateway(t *testing.T) {
 		},
 		{
 			name: "element doesn't exist",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{})
 			},
 			wantCallback: false,
 		},
 		{
 			name: "element successfully deleted",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef("gwc")})
 			},
 			wantCallback: true,
@@ -363,7 +363,7 @@ func TestFrontendManagerDeleteGateway(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := &MockAdapter{}
-			manager := &frontendManager{onChangeFn: adapter.OnChange, s: newFrontendStore()}
+			manager := &gatewayManager{onChangeFn: adapter.OnChange, s: newGatewayStore()}
 			tc.setup(manager)
 			adapter.Calls = 0
 			manager.version.Store(0)
@@ -389,21 +389,21 @@ func TestFrontendManagerDeleteGateway(t *testing.T) {
 	}
 }
 
-func TestFrontendManagerIsWatchedGateway(t *testing.T) {
+func TestGatewayManagerIsWatchedGateway(t *testing.T) {
 	ref := GatewayRef{Namespace: "default", Name: "gw"}
 	tests := []struct {
 		name  string
-		setup func(m *frontendManager)
+		setup func(m *gatewayManager)
 		want  bool
 	}{
 		{
 			name:  "empty store",
-			setup: func(m *frontendManager) {},
+			setup: func(m *gatewayManager) {},
 			want:  false,
 		},
 		{
 			name: "element present but then deleted",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef("gwc")})
 				m.DeleteGateway(ref)
 			},
@@ -411,14 +411,14 @@ func TestFrontendManagerIsWatchedGateway(t *testing.T) {
 		},
 		{
 			name: "element not present",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{})
 			},
 			want: false,
 		},
 		{
 			name: "element exists",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGateway(ref, Gateway{Class: GatewayClassRef("gwc")})
 			},
 			want: true,
@@ -427,7 +427,7 @@ func TestFrontendManagerIsWatchedGateway(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			manager := &frontendManager{s: newFrontendStore(), onChangeFn: func() {}}
+			manager := &gatewayManager{s: newGatewayStore(), onChangeFn: func() {}}
 			tc.setup(manager)
 
 			got := manager.IsWatchedGateway(ref)
@@ -439,19 +439,19 @@ func TestFrontendManagerIsWatchedGateway(t *testing.T) {
 	}
 }
 
-func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
+func TestGatewayManagerUpsertGatewayClass(t *testing.T) {
 	ref := GatewayClassRef("gwc")
 	now := time.Now()
 	tests := []struct {
 		name         string
-		setup        func(m *frontendManager)
+		setup        func(m *gatewayManager)
 		gwc          GatewayClass
 		wantCallback bool
 		want         gatewayClass
 	}{
 		{
 			name:         "empty store with non matching controller name",
-			setup:        func(m *frontendManager) {},
+			setup:        func(m *gatewayManager) {},
 			gwc:          GatewayClass{CreatedAt: now},
 			wantCallback: true,
 			want: gatewayClass{
@@ -461,7 +461,7 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 		},
 		{
 			name:  "empty store with matching controller name",
-			setup: func(m *frontendManager) {},
+			setup: func(m *gatewayManager) {},
 			gwc: GatewayClass{
 				CreatedAt:      now,
 				ControllerName: "github.com/sktylr/kubequic-controller",
@@ -474,7 +474,7 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 		},
 		{
 			name: "class already exists, no change",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: now})
 			},
 			wantCallback: false,
@@ -486,7 +486,7 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 		},
 		{
 			name: "unmanaged class already exists, CreatedAt changed",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: now.Add(-time.Hour)})
 			},
 			wantCallback: true,
@@ -498,7 +498,7 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 		},
 		{
 			name: "managed class already exists, CreatedAt changed",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{
 					CreatedAt:      now.Add(-time.Hour),
 					ControllerName: "github.com/sktylr/kubequic-controller",
@@ -513,7 +513,7 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 		},
 		{
 			name: "unmanaged class already exists, controller name changed to managed",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{
 					CreatedAt:      now,
 					ControllerName: "some other controller",
@@ -531,7 +531,7 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 		},
 		{
 			name: "managed class already exists, controller name changed to unmanaged",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{
 					CreatedAt:      now,
 					ControllerName: "github.com/sktylr/kubequic-controller",
@@ -552,7 +552,7 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := &MockAdapter{}
-			mgr := &frontendManager{s: newFrontendStore(), onChangeFn: adapter.OnChange}
+			mgr := &gatewayManager{s: newGatewayStore(), onChangeFn: adapter.OnChange}
 			tc.setup(mgr)
 			mgr.version.Store(0)
 			adapter.Calls = 0
@@ -585,22 +585,22 @@ func TestFrontendManagerUpsertGatewayClass(t *testing.T) {
 	}
 }
 
-func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
+func TestGatewayManagerDeleteGatewayClass(t *testing.T) {
 	ref := GatewayClassRef("gwc")
 	tests := []struct {
 		name         string
-		setup        func(m *frontendManager)
+		setup        func(m *gatewayManager)
 		wantCallback bool
 		wantGateways map[GatewayRef]Gateway
 	}{
 		{
 			name:         "empty store",
-			setup:        func(m *frontendManager) {},
+			setup:        func(m *gatewayManager) {},
 			wantCallback: false,
 		},
 		{
 			name: "repeated deletion does not trigger callback",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
 				m.DeleteGatewayClass(ref)
 			},
@@ -608,28 +608,28 @@ func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
 		},
 		{
 			name: "element doesn't exist",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(GatewayClassRef("gwc-2"), GatewayClass{})
 			},
 			wantCallback: false,
 		},
 		{
 			name: "element successfully deleted",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{CreatedAt: time.Now()})
 			},
 			wantCallback: true,
 		},
 		{
 			name: "element inserted by gateway upsertion and successfully deleted",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{Class: ref})
 			},
 			wantCallback: true,
 		},
 		{
 			name: "cleans up all referenced classes",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				other := GatewayClassRef("gwc-2")
 				m.UpsertGatewayClass(ref, GatewayClass{})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-1"}, Gateway{Class: ref})
@@ -648,7 +648,7 @@ func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := &MockAdapter{}
-			manager := &frontendManager{onChangeFn: adapter.OnChange, s: newFrontendStore()}
+			manager := &gatewayManager{onChangeFn: adapter.OnChange, s: newGatewayStore()}
 			tc.setup(manager)
 			adapter.Calls = 0
 			manager.version.Store(0)
@@ -677,28 +677,28 @@ func TestFrontendManagerDeleteGatewayClass(t *testing.T) {
 	}
 }
 
-func TestFrontendManagerGetGatewayClassStatus(t *testing.T) {
+func TestGatewayManagerGetGatewayClassStatus(t *testing.T) {
 	ref := GatewayClassRef("gwc")
 	tests := []struct {
 		name  string
-		setup func(m *frontendManager)
+		setup func(m *gatewayManager)
 		want  GatewayClassStatus
 	}{
 		{
 			name:  "empty store",
-			setup: func(m *frontendManager) {},
+			setup: func(m *gatewayManager) {},
 			want:  GatewayClassStatusUnknown,
 		},
 		{
 			name: "element not present in store",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(GatewayClassRef("gwc-2"), GatewayClass{})
 			},
 			want: GatewayClassStatusUnknown,
 		},
 		{
 			name: "element was present but deleted",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{
 					ControllerName: "foo-bar-controller",
 				})
@@ -708,7 +708,7 @@ func TestFrontendManagerGetGatewayClassStatus(t *testing.T) {
 		},
 		{
 			name: "element managed and present through direct upsertion",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{
 					ControllerName: "github.com/sktylr/kubequic-controller",
 				})
@@ -717,7 +717,7 @@ func TestFrontendManagerGetGatewayClassStatus(t *testing.T) {
 		},
 		{
 			name: "element unmanaged and present through direct upsertion",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(ref, GatewayClass{
 					ControllerName: "other-controller",
 				})
@@ -726,7 +726,7 @@ func TestFrontendManagerGetGatewayClassStatus(t *testing.T) {
 		},
 		{
 			name: "element present through implicit upsertion",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{Class: ref})
 			},
 			want: GatewayClassStatusManaged,
@@ -735,7 +735,7 @@ func TestFrontendManagerGetGatewayClassStatus(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mgr := &frontendManager{s: newFrontendStore(), onChangeFn: func() {}}
+			mgr := &gatewayManager{s: newGatewayStore(), onChangeFn: func() {}}
 			tc.setup(mgr)
 
 			got := mgr.GetGatewayClassStatus(ref)
@@ -747,20 +747,20 @@ func TestFrontendManagerGetGatewayClassStatus(t *testing.T) {
 	}
 }
 
-func TestFrontendManagerSnapshotToRequest(t *testing.T) {
+func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 	tests := []struct {
 		name  string
-		setup func(m *frontendManager)
+		setup func(m *gatewayManager)
 		want  client.UpsertGatewayRequest
 	}{
 		{
 			name:  "empty store",
-			setup: func(m *frontendManager) {},
+			setup: func(m *gatewayManager) {},
 			want:  client.UpsertGatewayRequest{},
 		},
 		{
 			name: "does not include unmanaged classes",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				cr := CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "bad-controller"})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
@@ -776,7 +776,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 		},
 		{
 			name: "single gateway with all references resolved",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				cr := CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
@@ -805,7 +805,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 		},
 		{
 			name: "single gateway missing references on one listener",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				cr := CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
 				cs := m.certMgr.(*certificateManager).s
 				cs.UpsertCertificate(cr, certificate{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64})
@@ -837,7 +837,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 		},
 		{
 			name: "multiple gateways share same certificate",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				cr := CertificateRef{Namespace: "default", Name: "shared", Kind: "Secret", Group: "core"}
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw1"}, Gateway{
@@ -871,7 +871,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 		},
 		{
 			name: "listener with no certificates",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
 					Class: GatewayClassRef("gwc"),
@@ -889,7 +889,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 		},
 		{
 			name: "fallback listener only",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				cr := CertificateRef{Namespace: "default", Name: "fb", Kind: "Secret", Group: "core"}
 				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{
 					ControllerName: "github.com/sktylr/kubequic-controller",
@@ -916,7 +916,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 		},
 		{
 			name: "multiple managed classes aggregate gateways",
-			setup: func(m *frontendManager) {
+			setup: func(m *gatewayManager) {
 				cr := CertificateRef{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}
 				m.UpsertGatewayClass(GatewayClassRef("gwc1"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
 				m.UpsertGatewayClass(GatewayClassRef("gwc2"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
@@ -950,7 +950,7 @@ func TestFrontendManagerSnapshotToRequest(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mgr := NewFrontendManager(NewCertificateManager(fake.NewFakeClient(), logr.Discard()), logr.Discard(), func() {}).(*frontendManager)
+			mgr := NewGatewayManager(NewCertificateManager(fake.NewFakeClient(), logr.Discard()), logr.Discard(), func() {}).(*gatewayManager)
 			mgr.version.Store(0)
 			tc.setup(mgr)
 

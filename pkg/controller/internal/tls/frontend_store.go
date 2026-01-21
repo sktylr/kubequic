@@ -19,19 +19,19 @@ const (
 	GatewayClassStatusManaged
 )
 
-// frontendStore tracks TLS information for the client-facing portion of the
+// gatewayStore tracks TLS information for the client-facing portion of the
 // gateway (referred to as the "frontend" in K8s documentation). It tracks
 // certificates that are presented to the client when establishing a TLS
 // connection.
-type frontendStore struct {
+type gatewayStore struct {
 	mu       sync.RWMutex
 	gateways map[GatewayRef]Gateway
 	classes  map[GatewayClassRef]gatewayClass
 }
 
-// readonlyFrontendStore is a structural clone of [frontendStore] whose
+// readonlyGatewayStore is a structural clone of [gatewayStore] whose
 // components are immutable.
-type readonlyFrontendStore struct {
+type readonlyGatewayStore struct {
 	gateways *maps.ReadonlyMap[GatewayRef, Gateway]
 	classes  *maps.ReadonlyMap[GatewayClassRef, gatewayClass]
 }
@@ -102,8 +102,8 @@ type Listener struct {
 	Certificates sets.Set[CertificateRef]
 }
 
-func newFrontendStore() *frontendStore {
-	return &frontendStore{
+func newGatewayStore() *gatewayStore {
+	return &gatewayStore{
 		gateways: make(map[GatewayRef]Gateway),
 		classes:  make(map[GatewayClassRef]gatewayClass),
 	}
@@ -112,7 +112,7 @@ func newFrontendStore() *frontendStore {
 // UpsertGateway atomically inserts or updates a [Gateway] object in the store.
 // If the object was inserted or was different to the previously stored object,
 // this function returns true.
-func (s *frontendStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
+func (s *gatewayStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 	for lnRef, ln := range gw.Listeners {
 		certs := sets.NewSimpleSet[CertificateRef]()
 		ln.Certificates.ForEach(func(cr CertificateRef) {
@@ -158,7 +158,7 @@ func (s *frontendStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 // the deleted object and a boolean indicating success. Where the object has
 // already been deleted from the store, a zero-value [Gateway] and false are
 // returned.
-func (s *frontendStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
+func (s *gatewayStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -176,7 +176,7 @@ func (s *frontendStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
 }
 
 // IsWatchedGateway indicates whether the given gateway is stored in the store.
-func (s *frontendStore) IsWatchedGateway(ref GatewayRef) bool {
+func (s *gatewayStore) IsWatchedGateway(ref GatewayRef) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	_, exists := s.gateways[ref]
@@ -186,7 +186,7 @@ func (s *frontendStore) IsWatchedGateway(ref GatewayRef) bool {
 // UpsertGatewayClass atomically updates or inserts the given [GatewayClass]
 // into the store under the provided [GatewayClassRef]. It returns a boolean
 // indicating whether the operation was meaningful.
-func (s *frontendStore) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass, status GatewayClassStatus) bool {
+func (s *gatewayStore) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass, status GatewayClassStatus) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -207,7 +207,7 @@ func (s *frontendStore) UpsertGatewayClass(ref GatewayClassRef, gwc GatewayClass
 
 // DeleteGatewayClass deletes a gateway class if present and atomically deletes
 // all [Gateway] objects owned by the class.
-func (s *frontendStore) DeleteGatewayClass(ref GatewayClassRef) bool {
+func (s *gatewayStore) DeleteGatewayClass(ref GatewayClassRef) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -227,7 +227,7 @@ func (s *frontendStore) DeleteGatewayClass(ref GatewayClassRef) bool {
 // GetGatewayClassStatus returns the [GatewayClassStatus] for a given gateway
 // class. Where the element does not exist, we return
 // [GatewayClassStatusUnknown].
-func (s *frontendStore) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassStatus {
+func (s *gatewayStore) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassStatus {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	gwc, exists := s.classes[ref]
@@ -238,11 +238,11 @@ func (s *frontendStore) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassS
 }
 
 // ReadonlyClone takes a snapshot of the current store and clones it into a
-// [readonlyFrontendStore].
-func (s *frontendStore) ReadonlyClone() readonlyFrontendStore {
+// [readonlyGatewayStore].
+func (s *gatewayStore) ReadonlyClone() readonlyGatewayStore {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return readonlyFrontendStore{
+	return readonlyGatewayStore{
 		gateways: maps.NewReadonlyMapFunc(s.gateways, func(m map[GatewayRef]Gateway) map[GatewayRef]Gateway {
 			out := make(map[GatewayRef]Gateway, len(m))
 			for ref, gw := range m {
@@ -277,7 +277,7 @@ func (s *frontendStore) ReadonlyClone() readonlyFrontendStore {
 // deleteGatewayFromClass removes a gateway from its owning class, deleting the
 // class if it no longer has any gateways. The calling function MUST have a
 // write lock on the store.
-func (s *frontendStore) deleteGatewayFromClass(class GatewayClassRef, gw GatewayRef) {
+func (s *gatewayStore) deleteGatewayFromClass(class GatewayClassRef, gw GatewayRef) {
 	gwc, ok := s.classes[class]
 	if !ok {
 		return

@@ -23,10 +23,10 @@ var (
 )
 
 type secretReconciler struct {
-	c           client.Client
-	log         logr.Logger
-	certMgr     tls.CertificateManager
-	frontendTLS tls.FrontendManager
+	c       client.Client
+	log     logr.Logger
+	certMgr tls.CertificateManager
+	gwMgr   tls.GatewayManager
 }
 
 // newSecretReconciler returns a reconciler that watches for changes to
@@ -35,8 +35,8 @@ type secretReconciler struct {
 // relevant content depending on whether the Secret represents a leaf or CA
 // certificate. We then reconcile the changes internally, potentially issuing
 // an updated config to the data plane.
-func newSecretReconciler(client client.Client, log logr.Logger, certMgr tls.CertificateManager, frontendTLS tls.FrontendManager) *secretReconciler {
-	return &secretReconciler{c: client, log: log, certMgr: certMgr, frontendTLS: frontendTLS}
+func newSecretReconciler(client client.Client, log logr.Logger, certMgr tls.CertificateManager, gwMgr tls.GatewayManager) *secretReconciler {
+	return &secretReconciler{c: client, log: log, certMgr: certMgr, gwMgr: gwMgr}
 }
 
 func (r *secretReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -127,7 +127,7 @@ func (r *secretReconciler) certificateRefsForGateway(_ context.Context, o client
 	}
 
 	gwcRef := tls.GatewayClassRef(gw.Spec.GatewayClassName)
-	if r.frontendTLS.GetGatewayClassStatus(gwcRef) == tls.GatewayClassStatusUnmanaged {
+	if r.gwMgr.GetGatewayClassStatus(gwcRef) == tls.GatewayClassStatusUnmanaged {
 		return []ctrl.Request{}
 	}
 

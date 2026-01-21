@@ -263,10 +263,10 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 			if err := gwv1.Install(scheme); err != nil {
 				t.Fatalf("Failed to install gwv1 to scheme: %+v", err)
 			}
-			frontendTLS := testutil.NewFakeFrontendTLSManager().(*testutil.FakeFrontendTLSManager)
-			frontendTLS.GetGatewayClassStatusResponses = []tls.GatewayClassStatus{tc.status}
+			gwMgr := testutil.NewFakeGatewayManager().(*testutil.FakeGatewayManager)
+			gwMgr.GetGatewayClassStatusResponses = []tls.GatewayClassStatus{tc.status}
 			cl := tc.client(fake.NewClientBuilder().WithScheme(scheme))
-			r := newGatewayReconciler(cl, logr.Discard(), frontendTLS)
+			r := newGatewayReconciler(cl, logr.Discard(), gwMgr)
 
 			req := ctrl.Request{NamespacedName: types.NamespacedName{Name: ref.Name, Namespace: ref.Namespace}}
 			res, err := r.Reconcile(t.Context(), req)
@@ -277,7 +277,7 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 			if res != tc.wantResult {
 				t.Errorf("res = %+v, wanted %+v", res, tc.wantResult)
 			}
-			if !slices.EqualFunc(frontendTLS.UpsertGatewayArgs, tc.wantUpserts, func(a, b testutil.UpsertGatewayArgs) bool {
+			if !slices.EqualFunc(gwMgr.UpsertGatewayArgs, tc.wantUpserts, func(a, b testutil.UpsertGatewayArgs) bool {
 				return a.Ref == b.Ref &&
 					a.Gateway.CreatedAt.Equal(b.Gateway.CreatedAt) &&
 					a.Gateway.Class == b.Gateway.Class &&
@@ -285,10 +285,10 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 						return sets.Equal(a.Certificates, b.Certificates)
 					})
 			}) {
-				t.Errorf("upserts = %+v, wanted %+v", frontendTLS.UpsertGatewayArgs, tc.wantUpserts)
+				t.Errorf("upserts = %+v, wanted %+v", gwMgr.UpsertGatewayArgs, tc.wantUpserts)
 			}
-			if !slices.Equal(frontendTLS.DeleteGatewayArgs, tc.wantDeletions) {
-				t.Errorf("deletes = %+v, wanted %+v", frontendTLS.DeleteGatewayArgs, tc.wantDeletions)
+			if !slices.Equal(gwMgr.DeleteGatewayArgs, tc.wantDeletions) {
+				t.Errorf("deletes = %+v, wanted %+v", gwMgr.DeleteGatewayArgs, tc.wantDeletions)
 			}
 		})
 	}
