@@ -9,4 +9,14 @@ var (
 	// Networking internals
 	ProxyPort             = 8443
 	ControllerMetricsPort = 8080
+
+	// Transport configs
+	TransportHTTP3      transportOption = 0
+	TransportHTTP2      transportOption = 1
+	TransportHTTP2Clear transportOption = 2
+	TransportHTTP1      transportOption = 3
+	TransportHTTP1Clear transportOption = 4
+	TransportOption     transportOption = TransportHTTP3
 )
+
+type transportOption uint8
