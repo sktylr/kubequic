@@ -30,8 +30,10 @@ type ScenarioRequest struct {
 	// Body should return an [io.Reader] given a sampled byte-array. If no body
 	// should be included in a request, it may return nil. Body is not invoked
 	// if the [ScenarioRequest.Method] is "GET". The time taken to construct
-	// the returned [io.Reader] is not included in telemetry.
-	Body func(sample []byte) io.Reader
+	// the returned [io.Reader] is not included in telemetry. The second return
+	// value should reflect the total number of bytes included in the HTTP
+	// payload.
+	Body func(sample []byte) (io.Reader, int)
 }
 
 // RunResult records the result of [Scenario.Run].
@@ -115,7 +117,7 @@ func (s *Scenario) doRequest(ws *workerStats) {
 
 	var body io.Reader = nil
 	if s.Method != "GET" {
-		body = s.Body(s.PayloadDist.Sample())
+		body, sample.Size = s.Body(s.PayloadDist.Sample())
 	}
 	req, _ := nethttp.NewRequest(s.Method, s.URL, body)
 	sample.Start = time.Now()
