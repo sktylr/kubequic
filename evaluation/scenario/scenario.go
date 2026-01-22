@@ -1,0 +1,170 @@
+package scenario
+
+import (
+	"io"
+	nethttp "net/http"
+	"net/http/httptrace"
+	"sync"
+	"time"
+
+	"github.com/sktylr/kubequic/evaluation/distribution"
+	"github.com/sktylr/kubequic/evaluation/http"
+)
+
+// Scenario captures a specific situation the server should be tested against.
+type Scenario struct {
+	ScenarioRequest
+	Pool              *http.ConnPool
+	Arrival           distribution.Arrival
+	Duration          time.Duration
+	ConcurrentWorkers int
+	PayloadDist       distribution.PayloadDistribution
+}
+
+// ScenarioRequest defines the request that should be made against the server.
+type ScenarioRequest struct {
+	// URL is the URL the [Scenario] should target.
+	URL string
+	// Method is the HTTP method the request should use.
+	Method string
+	// Body should return an [io.Reader] given a sampled byte-array. If no body
+	// should be included in a request, it may return nil. Body is not invoked
+	// if the [ScenarioRequest.Method] is "GET". The time taken to construct
+	// the returned [io.Reader] is not included in telemetry.
+	Body func(sample []byte) io.Reader
+}
+
+// RunResult records the result of [Scenario.Run].
+type RunResult struct {
+	Samples []Sample
+	Errors  []ErrSample
+}
+
+type Sample struct {
+	sample
+	Status int
+}
+
+type ErrSample struct {
+	sample
+	Error error
+}
+
+type sample struct {
+	Start     time.Time
+	FirstByte time.Time
+	End       time.Time
+	Size      int
+}
+
+type job struct {
+	Scheduled time.Time
+}
+
+type workerStats RunResult
+
+// Run executes the given scenario.
+func (s *Scenario) Run() RunResult {
+	jobs := make(chan job, 1024)
+	workers := make([]*workerStats, s.ConcurrentWorkers)
+
+	for i := range s.ConcurrentWorkers {
+		workers[i] = &workerStats{
+			// We pre-allocated based on estimates to avoid re-allocs where
+			// possible.
+			Samples: make([]Sample, 0, 1024),
+			Errors:  make([]ErrSample, 0, 102),
+		}
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(s.ConcurrentWorkers)
+
+	for i := range s.ConcurrentWorkers {
+		go func() {
+			defer wg.Done()
+			for range jobs {
+				s.doRequest(workers[i])
+			}
+		}()
+	}
+
+	stop := time.Now().Add(s.Duration)
+
+	for {
+		t := s.Arrival.Next()
+		if t.After(stop) {
+			break
+		}
+
+		time.Sleep(time.Until(t))
+		jobs <- job{Scheduled: t}
+	}
+
+	close(jobs)
+	wg.Wait()
+
+	return mergeResults(workers)
+}
+
+// doRequest executes a single request, adding an [ErrSample] or [Sample] to
+// the given [workerStats].
+func (s *Scenario) doRequest(ws *workerStats) {
+	sample := sample{}
+	cl := s.Pool.Next()
+
+	var body io.Reader = nil
+	if s.Method != "GET" {
+		body = s.Body(s.PayloadDist.Sample())
+	}
+	req, _ := nethttp.NewRequest(s.Method, s.URL, body)
+	sample.Start = time.Now()
+
+	trace := &httptrace.ClientTrace{
+		GotFirstResponseByte: func() {
+			sample.FirstByte = time.Now()
+		},
+	}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+
+	res, err := cl.Do(req)
+	if err != nil {
+		ws.Errors = append(ws.Errors, ErrSample{
+			sample: sample,
+			Error:  err,
+		})
+		return
+	}
+
+	io.Copy(io.Discard, res.Body)
+	res.Body.Close()
+
+	sample.End = time.Now()
+	ws.Samples = append(ws.Samples, Sample{
+		sample: sample,
+		Status: res.StatusCode,
+	})
+}
+
+// mergeResults combines the results from multiple workers into one result. The
+// output is not guaranteed to be sorted.
+func mergeResults(workers []*workerStats) RunResult {
+	ns, ne := 0, 0
+
+	for _, w := range workers {
+		ns += len(w.Samples)
+		ne += len(w.Errors)
+	}
+
+	res := RunResult{
+		Samples: make([]Sample, 0, ns),
+		Errors:  make([]ErrSample, 0, ne),
+	}
+
+	for _, w := range workers {
+		res.Samples = append(res.Samples, w.Samples...)
+		res.Errors = append(res.Errors, w.Errors...)
+	}
+
+	return res
+}
