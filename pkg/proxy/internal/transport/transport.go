@@ -11,6 +11,7 @@ import (
 
 	"github.com/quic-go/quic-go/http3"
 
+	"github.com/sktylr/kubequic/internal/config"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
 
@@ -65,7 +66,7 @@ func NewTransport(base *stdtls.Config) *Transport {
 	return &Transport{
 		tls:        tls.NewPool(tlsConf),
 		transports: make(map[string]*hostTransport),
-		core:       &http3.Transport{TLSClientConfig: tlsConf},
+		core:       newTransport(tlsConf),
 	}
 }
 
@@ -178,7 +179,7 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 	switch source {
 	case tls.ConfigSourceHostDefault:
 		if hostTr.Default == nil {
-			hostTr.Default = &http3.Transport{TLSClientConfig: clientTls}
+			hostTr.Default = newTransport(clientTls)
 		}
 		hostTr.Ports[port] = portResolution{
 			Transport: hostTr.Default,
@@ -186,7 +187,7 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 		}
 		return hostTr.Default
 	case tls.ConfigSourcePort:
-		tr := &http3.Transport{TLSClientConfig: clientTls}
+		tr := newTransport(clientTls)
 		hostTr.Ports[port] = portResolution{
 			Transport: tr,
 			Source:    source,
@@ -203,4 +204,23 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 		// Technically not needed but required to satisfy the compiler
 		return t.core
 	}
+}
+
+// newTransport instantiates a new [CloseableTransport] with the given
+// [stdtls.Config]. It uses a different HTTP variant depending on the global
+// [config.TransportOption].
+func newTransport(conf *stdtls.Config) CloseableTransport {
+	switch config.TransportOption {
+	case config.TransportHTTP3:
+		return &http3.Transport{TLSClientConfig: conf}
+	case config.TransportHTTP2:
+		return newHTTP2Transport(conf)
+	case config.TransportHTTP2Clear:
+		return newHTTP2ClearTransport()
+	case config.TransportHTTP1:
+		return newHTTP1Transport(conf)
+	case config.TransportHTTP1Clear:
+		return newHTTP1ClearTransport()
+	}
+	return nil
 }
