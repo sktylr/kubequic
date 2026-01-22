@@ -53,6 +53,10 @@ type ErrSample struct {
 }
 
 type sample struct {
+	// Scheduled is the time at which the request was scheduled to be
+	// performed. It is used to calculate queue saturation to ensure the
+	// benchmarking is trustworthy.
+	Scheduled time.Time
 	// Start denotes the time at which the request was initiated from the
 	// client. This may not correlate with when the actual network connection
 	// was written to, and is used to understand how the benchmarking tool
@@ -98,8 +102,8 @@ func (s *Scenario) Run() RunResult {
 	for i := range s.ConcurrentWorkers {
 		go func() {
 			defer wg.Done()
-			for range jobs {
-				s.doRequest(workers[i])
+			for job := range jobs {
+				s.doRequest(job, workers[i])
 			}
 		}()
 	}
@@ -124,8 +128,8 @@ func (s *Scenario) Run() RunResult {
 
 // doRequest executes a single request, adding an [ErrSample] or [Sample] to
 // the given [workerStats].
-func (s *Scenario) doRequest(ws *workerStats) {
-	sample := sample{}
+func (s *Scenario) doRequest(job job, ws *workerStats) {
+	sample := sample{Scheduled: job.Scheduled}
 	cl := s.Pool.Next()
 
 	var body io.Reader = nil
