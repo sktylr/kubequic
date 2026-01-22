@@ -53,10 +53,23 @@ type ErrSample struct {
 }
 
 type sample struct {
-	Start     time.Time
-	FirstByte time.Time
-	End       time.Time
-	Size      int
+	// Start denotes the time at which the request was initiated from the
+	// client. This may not correlate with when the actual network connection
+	// was written to, and is used to understand how the benchmarking tool
+	// handles its queues.
+	Start time.Time
+	// FirstWrite records when the headers have been written to the connection.
+	// This is interpreted as the first action that the server can react to.
+	FirstWrite time.Time
+	// FirstResponseByte records when the first response byte is received from
+	// the server.
+	FirstResponseByte time.Time
+	// End indicates the time at which the client closes the response body.
+	End time.Time
+	// Size records the total number of bytes included in the request payload.
+	// It does not account for HTTP headers or any QUIC, UDP, IP, etc. related
+	// bytes.
+	Size int
 }
 
 type job struct {
@@ -123,8 +136,11 @@ func (s *Scenario) doRequest(ws *workerStats) {
 	sample.Start = time.Now()
 
 	trace := &httptrace.ClientTrace{
+		WroteHeaders: func() {
+			sample.FirstWrite = time.Now()
+		},
 		GotFirstResponseByte: func() {
-			sample.FirstByte = time.Now()
+			sample.FirstResponseByte = time.Now()
 		},
 	}
 	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
