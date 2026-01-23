@@ -18,7 +18,6 @@ type Scenario struct {
 	Arrival           distribution.Arrival
 	Duration          time.Duration
 	ConcurrentWorkers int
-	PayloadDist       distribution.PayloadDistribution
 }
 
 // ScenarioRequest defines the request that should be made against the server.
@@ -27,13 +26,13 @@ type ScenarioRequest struct {
 	URL string
 	// Method is the HTTP method the request should use.
 	Method string
-	// Body should return an [io.Reader] given a sampled byte-array. If no body
-	// should be included in a request, it may return nil. Body is not invoked
-	// if the [ScenarioRequest.Method] is "GET". The time taken to construct
-	// the returned [io.Reader] is not included in telemetry. The second return
-	// value should reflect the total number of bytes included in the HTTP
-	// payload.
-	Body func(sample []byte) (io.Reader, int)
+	// Body should return an [io.Reader] representing the request body. If no
+	// body should be included in a request, it may return (nil, 0). Body is
+	// not invoked if the [ScenarioRequest.Method] is "GET". The time taken to
+	// construct the returned [io.Reader] is not included in telemetry. The
+	// second return value should reflect the total number of bytes included in
+	// the HTTP payload.
+	Body func() (io.Reader, int)
 }
 
 // RunResult records the result of [Scenario.Run].
@@ -134,7 +133,7 @@ func (s *Scenario) doRequest(job job, ws *workerStats) {
 
 	var body io.Reader = nil
 	if s.Method != "GET" {
-		body, sample.Size = s.Body(s.PayloadDist.Sample())
+		body, sample.Size = s.Body()
 	}
 	req, _ := nethttp.NewRequest(s.Method, s.URL, body)
 	sample.Start = time.Now()
