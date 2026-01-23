@@ -189,3 +189,28 @@ func mergeResults(workers []*workerStats) RunResult {
 
 	return res
 }
+
+// Is2xx indicates whether the response code is between 200 and 299.
+func (s Sample) Is2xx() bool {
+	return s.isXxx(nethttp.StatusOK)
+}
+
+// Is3xx indicates whether the response code is between 300 and 399.
+func (s Sample) Is3xx() bool {
+	return s.isXxx(nethttp.StatusMultipleChoices)
+}
+
+// Is4xx indicates whether the response code is between 400 and 499.
+func (s Sample) Is4xx() bool {
+	return s.isXxx(nethttp.StatusBadRequest)
+}
+
+// Is5xx indicates whether the response code is between 500 and 599.
+func (s Sample) Is5xx() bool {
+	return s.isXxx(nethttp.StatusInternalServerError)
+}
+
+// isXxx indicates whether the response code is between low and low+99.
+func (s Sample) isXxx(low int) bool {
+	return s.Status >= low && s.Status < (low+100)
+}
