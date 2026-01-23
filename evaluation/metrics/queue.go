@@ -1,0 +1,155 @@
+package metrics
+
+import (
+	"slices"
+	"time"
+
+	"github.com/sktylr/kubequic/evaluation/scenario"
+)
+
+type QueueHealth struct {
+	Delay            QueueDelay
+	ArrivalSkew      QueueArrivalSkew
+	ConcurrentHealth QueueConcurrentHealth
+	// GrowthRatio is a measure of how queue delay is growing over time. In a
+	// healthy system, we expect delays to be relatively evenly distributed,
+	// whereas a degraded system may have shorter delays at the beginning and
+	// longer delays at the end.
+	GrowthRatio float64
+}
+
+type QueueDelay queueTimeHealth
+
+type QueueArrivalSkew queueTimeHealth
+
+type QueueConcurrentHealth struct {
+	MaxWorkersActive int
+	PinnedDuration   time.Duration
+}
+
+type queueTimeHealth struct {
+	Mean time.Duration
+	P95  time.Duration
+	P99  time.Duration
+	Max  time.Duration
+}
+
+type queueEvent struct {
+	T time.Time
+	// Delta indicates whether the number of workers increases or decreases
+	// with this event - i.e. a delta of +1 indicates that a new worker joined,
+	// a delta of -1 indicates that a worker exited.
+	Delta int
+}
+
+type timedDelay struct {
+	T     time.Time
+	Delay time.Duration
+}
+
+type queueHealthConsumer struct {
+	Events       []queueEvent
+	Delays       []time.Duration
+	TimedDelays  []timedDelay
+	ArrivalSkews []time.Duration
+}
+
+func NewQueueHealthConsumer() SampleConsumer[QueueHealth] {
+	return &queueHealthConsumer{}
+}
+
+func (c *queueHealthConsumer) Allocate(size int) {
+	c.Events = make([]queueEvent, 0, 2*size)
+	c.Delays = make([]time.Duration, 0, size)
+	c.TimedDelays = make([]timedDelay, 0, size)
+	c.ArrivalSkews = make([]time.Duration, 0, size)
+}
+
+func (c *queueHealthConsumer) On2xx(s scenario.Sample) {
+	d := s.Start.Sub(s.Scheduled)
+	c.Delays = append(c.Delays, d)
+	c.ArrivalSkews = append(c.ArrivalSkews, s.FirstWrite.Sub(s.Scheduled))
+	c.Events = append(c.Events,
+		queueEvent{T: s.Start, Delta: +1},
+		queueEvent{T: s.End, Delta: -1},
+	)
+	c.TimedDelays = append(c.TimedDelays, timedDelay{
+		T:     s.Scheduled,
+		Delay: d,
+	})
+}
+
+func (c *queueHealthConsumer) Metrics(s scenario.Scenario) QueueHealth {
+	slices.SortFunc(c.Events, func(a, b queueEvent) int { return a.T.Compare(b.T) })
+	slices.Sort(c.Delays)
+	slices.Sort(c.ArrivalSkews)
+	return QueueHealth{
+		Delay:            c.CalculateQueueDelay(),
+		ArrivalSkew:      c.CalculateArrivalSkews(),
+		ConcurrentHealth: c.CalculateConcurrentUsage(s),
+		GrowthRatio:      c.CalculateGrowthRatio(),
+	}
+}
+
+func (c *queueHealthConsumer) CalculateQueueDelay() QueueDelay {
+	p95, _ := Percentile95(c.Delays)
+	p99, _ := Percentile99(c.Delays)
+	return QueueDelay{
+		Mean: meanDuration(c.Delays),
+		P95:  p95,
+		P99:  p99,
+		Max:  c.Delays[len(c.Delays)-1],
+	}
+}
+
+func (c *queueHealthConsumer) CalculateArrivalSkews() QueueArrivalSkew {
+	p95, _ := Percentile95(c.ArrivalSkews)
+	p99, _ := Percentile99(c.ArrivalSkews)
+	return QueueArrivalSkew{
+		Mean: meanDuration(c.ArrivalSkews),
+		P95:  p95,
+		P99:  p99,
+		Max:  c.ArrivalSkews[len(c.ArrivalSkews)-1],
+	}
+}
+
+func (c *queueHealthConsumer) CalculateConcurrentUsage(s scenario.Scenario) QueueConcurrentHealth {
+	h := QueueConcurrentHealth{}
+	active := 0
+	var lastTime time.Time
+
+	for _, e := range c.Events {
+		if !lastTime.IsZero() && active == s.ConcurrentWorkers {
+			h.PinnedDuration += e.T.Sub(lastTime)
+		}
+		active += e.Delta
+		h.MaxWorkersActive = max(active, h.MaxWorkersActive)
+		lastTime = e.T
+	}
+
+	return h
+}
+
+func (c *queueHealthConsumer) CalculateGrowthRatio() float64 {
+	slices.SortFunc(c.TimedDelays, func(a, b timedDelay) int { return a.T.Compare(b.T) })
+	n := len(c.TimedDelays)
+	earlyDelays := c.TimedDelays[:n/4]
+	lateDelays := c.TimedDelays[3*n/4:]
+	return float64(meanTimedDelay(lateDelays)) / float64(meanTimedDelay(earlyDelays)+1)
+}
+
+func meanDuration(ds []time.Duration) time.Duration {
+	var sum time.Duration
+	for _, d := range ds {
+		sum += d
+	}
+	return sum / time.Duration(len(ds))
+}
+
+func meanTimedDelay(tds []timedDelay) time.Duration {
+	var sum time.Duration
+	for _, td := range tds {
+		sum += td.Delay
+	}
+	return sum / time.Duration(len(tds))
+}
