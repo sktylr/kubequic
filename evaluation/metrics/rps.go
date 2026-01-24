@@ -1,6 +1,19 @@
 package metrics
 
-import "time"
+import (
+	"time"
+
+	"github.com/sktylr/kubequic/evaluation/scenario"
+)
+
+type RequestsPerSecond struct {
+	Average float64
+	Peak    int
+}
+
+type rpsConsumer struct {
+	RequestStarts []time.Time
+}
 
 // AverageRPS calculates the sustained requests-per-second metric.
 func AverageRPS(n int, d time.Duration) float64 {
@@ -19,4 +32,23 @@ func PeakRPS(times []time.Time) int {
 		best = max(best, count)
 	}
 	return best
+}
+
+func NewRPSConsumer() SampleConsumer[RequestsPerSecond] {
+	return &rpsConsumer{}
+}
+
+func (c *rpsConsumer) Allocate(size int) {
+	c.RequestStarts = make([]time.Time, 0, size)
+}
+
+func (c *rpsConsumer) On2xx(s scenario.Sample) {
+	c.RequestStarts = append(c.RequestStarts, s.FirstWrite)
+}
+
+func (c *rpsConsumer) Metrics(sc scenario.Scenario) RequestsPerSecond {
+	return RequestsPerSecond{
+		Average: AverageRPS(len(c.RequestStarts), sc.Duration),
+		Peak:    PeakRPS(c.RequestStarts),
+	}
 }
