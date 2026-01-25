@@ -29,8 +29,8 @@ type QueueConcurrentHealth struct {
 
 type queueTimeHealth struct {
 	Mean time.Duration
-	P95  time.Duration
-	P99  time.Duration
+	P95  DurationOrError
+	P99  DurationOrError
 	Max  time.Duration
 }
 
@@ -100,25 +100,23 @@ func (c *queueHealthConsumer) Metrics(s scenario.Scenario) QueueHealth {
 }
 
 func (c *queueHealthConsumer) CalculateQueueDelay() QueueDelay {
-	p95, _ := Percentile95(c.Delays)
-	p99, _ := Percentile99(c.Delays)
-	return QueueDelay{
+	qd := QueueDelay{
 		Mean: meanDuration(c.Delays),
-		P95:  p95,
-		P99:  p99,
 		Max:  c.Delays[len(c.Delays)-1],
 	}
+	qd.P95.duration, qd.P95.err = Percentile95(c.Delays)
+	qd.P99.duration, qd.P99.err = Percentile99(c.Delays)
+	return qd
 }
 
 func (c *queueHealthConsumer) CalculateArrivalSkews() QueueArrivalSkew {
-	p95, _ := Percentile95(c.ArrivalSkews)
-	p99, _ := Percentile99(c.ArrivalSkews)
-	return QueueArrivalSkew{
+	qas := QueueArrivalSkew{
 		Mean: meanDuration(c.ArrivalSkews),
-		P95:  p95,
-		P99:  p99,
 		Max:  c.ArrivalSkews[len(c.ArrivalSkews)-1],
 	}
+	qas.P95.duration, qas.P95.err = Percentile95(c.ArrivalSkews)
+	qas.P99.duration, qas.P99.err = Percentile99(c.ArrivalSkews)
+	return qas
 }
 
 func (c *queueHealthConsumer) CalculateConcurrentUsage(s scenario.Scenario) QueueConcurrentHealth {

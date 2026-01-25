@@ -1,6 +1,10 @@
 package metrics
 
-import "github.com/sktylr/kubequic/evaluation/scenario"
+import (
+	"time"
+
+	"github.com/sktylr/kubequic/evaluation/scenario"
+)
 
 // SampleConsumer defines an interface for consuming samples.
 type SampleConsumer[V any] interface {
@@ -13,4 +17,19 @@ type SampleConsumer[V any] interface {
 	On2xx(scenario.Sample)
 	// Metrics computes the metrics from the consumer.
 	Metrics(scenario.Scenario) V
+}
+
+// DurationOrError is a structure that contains either a [time.Duration] or an
+// [error]. It is used when calculation of certain metrics (e.g. P99) may
+// produce errors.
+type DurationOrError struct {
+	duration time.Duration
+	err      error
+}
+
+func (de DurationOrError) String() string {
+	if de.err != nil {
+		return de.err.Error()
+	}
+	return de.duration.String()
 }
