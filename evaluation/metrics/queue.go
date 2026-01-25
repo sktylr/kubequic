@@ -1,7 +1,9 @@
 package metrics
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/sktylr/kubequic/evaluation/scenario"
@@ -16,6 +18,8 @@ type QueueHealth struct {
 	// whereas a degraded system may have shorter delays at the beginning and
 	// longer delays at the end.
 	GrowthRatio float64
+
+	sc *scenario.Scenario
 }
 
 type QueueDelay queueTimeHealth
@@ -96,6 +100,7 @@ func (c *queueHealthConsumer) Metrics(s scenario.Scenario) QueueHealth {
 		ArrivalSkew:      c.CalculateArrivalSkews(),
 		ConcurrentHealth: c.CalculateConcurrentUsage(s),
 		GrowthRatio:      c.CalculateGrowthRatio(),
+		sc:               &s,
 	}
 }
 
@@ -146,6 +151,32 @@ func (c *queueHealthConsumer) CalculateGrowthRatio() float64 {
 	earlyDelays := c.TimedDelays[:n/4]
 	lateDelays := c.TimedDelays[3*n/4:]
 	return float64(meanTimedDelay(lateDelays)) / float64(meanTimedDelay(earlyDelays)+1)
+}
+
+func (qh QueueHealth) String() string {
+	var sb strings.Builder
+	sb.WriteString("Queue Health:\n")
+
+	sb.WriteString("  - Delay:\n")
+	fmt.Fprintf(&sb, "    - Mean: %s\n", qh.Delay.Mean.String())
+	fmt.Fprintf(&sb, "    - P95: %s\n", qh.Delay.P95.String())
+	fmt.Fprintf(&sb, "    - P99: %s\n", qh.Delay.P99.String())
+	fmt.Fprintf(&sb, "    - Max: %s\n", qh.Delay.Max.String())
+
+	sb.WriteString("\n  - Arrival Skew:\n")
+	fmt.Fprintf(&sb, "    - Mean: %s\n", qh.ArrivalSkew.Mean.String())
+	fmt.Fprintf(&sb, "    - P95: %s\n", qh.ArrivalSkew.P95.String())
+	fmt.Fprintf(&sb, "    - P99: %s\n", qh.ArrivalSkew.P99.String())
+	fmt.Fprintf(&sb, "    - Max: %s\n", qh.ArrivalSkew.Max.String())
+
+	sb.WriteString("\n  - Concurrency:\n")
+	fmt.Fprintf(&sb, "    - Max workers active: %d / %d\n", qh.ConcurrentHealth.MaxWorkersActive, qh.sc.ConcurrentWorkers)
+	fmt.Fprintf(&sb, "    - Time pinned at worker limit: %.2f%%\n", 100*qh.ConcurrentHealth.PinnedRatio)
+
+	sb.WriteString("\n  - Growth:\n")
+	fmt.Fprintf(&sb, "    - Ratio (late/early): %.2f\n", qh.GrowthRatio)
+
+	return sb.String()
 }
 
 func meanDuration(ds []time.Duration) time.Duration {
