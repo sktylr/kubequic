@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"time"
 )
 
 var ErrSampleSizeTooSmall = errors.New("metrics: sample size is too small for percentile")
@@ -26,48 +27,32 @@ var percentileSamples = map[float64]int{
 	p999: 10_000,
 }
 
-// Percentile50 calculates the 50th percentile of the given input. It expects
-// that the data has been sorted. It returns [ErrSampleSizeTooSmall] when the
-// sample size is too small to accurately compute a 50th percentile.
-func Percentile50[V comparable](elems []V) (V, error) {
-	return percentileN(elems, p50)
+// DurationOrError is a structure that contains either a [time.Duration] or an
+// [error]. It is used when calculation of certain metrics (e.g. P99) may
+// produce errors.
+type DurationOrError struct {
+	duration time.Duration
+	err      error
 }
 
-// Percentile90 calculates the 90th percentile of the given input. It expects
-// that the data has been sorted. It returns [ErrSampleSizeTooSmall] when the
-// sample size is too small to accurately compute a 90th percentile.
-func Percentile90[V comparable](elems []V) (V, error) {
-	return percentileN(elems, p90)
+func (de DurationOrError) String() string {
+	if de.err != nil {
+		return de.err.Error()
+	}
+	return de.duration.String()
 }
 
-// Percentile95 calculates the 95th percentile of the given input. It expects
-// that the data has been sorted. It returns [ErrSampleSizeTooSmall] when the
-// sample size is too small to accurately compute a 95th percentile.
-func Percentile95[V comparable](elems []V) (V, error) {
-	return percentileN(elems, p95)
-}
-
-// Percentile99 calculates the 99th percentile of the given input. It expects
-// that the data has been sorted. It returns [ErrSampleSizeTooSmall] when the
-// sample size is too small to accurately compute a 99th percentile.
-func Percentile99[V comparable](elems []V) (V, error) {
-	return percentileN(elems, p99)
-}
-
-// Percentile999 calculates the 99.9th percentile of the given input. It
-// expects that the data has been sorted. It returns [ErrSampleSizeTooSmall]
-// when the sample size is too small to accurately compute a 99.9th percentile.
-func Percentile999[V comparable](elems []V) (V, error) {
-	return percentileN(elems, p999)
-}
-
-func percentileN[V comparable](elems []V, p float64) (V, error) {
+// nthPercentile calculates the value in the nth percentile of the given slice.
+// The input slice is assumed to be sorted, and the function will return an
+// error if the slice does not contain enough elements for the requested
+// percentile.
+func nthPercentile[V comparable](elems []V, n float64) (V, error) {
 	total := len(elems)
-	if total < percentileSamples[p] {
+	if total < percentileSamples[n] {
 		var v V
-		return v, fmt.Errorf("%w: p=%.3f, sample=%d", ErrSampleSizeTooSmall, p*100.0, total)
+		return v, fmt.Errorf("%w: p=%.3f, sample=%d", ErrSampleSizeTooSmall, n*100.0, total)
 	}
 
-	i := int(math.Ceil(p*float64(total))) - 1
+	i := int(math.Ceil(n*float64(total))) - 1
 	return elems[i], nil
 }

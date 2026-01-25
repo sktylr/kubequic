@@ -104,8 +104,8 @@ func (c *queueHealthConsumer) CalculateQueueDelay() QueueDelay {
 		Mean: meanDuration(c.Delays),
 		Max:  c.Delays[len(c.Delays)-1],
 	}
-	qd.P95.duration, qd.P95.err = Percentile95(c.Delays)
-	qd.P99.duration, qd.P99.err = Percentile99(c.Delays)
+	qd.P95.duration, qd.P95.err = nthPercentile(c.Delays, p95)
+	qd.P99.duration, qd.P99.err = nthPercentile(c.Delays, p99)
 	return qd
 }
 
@@ -114,8 +114,8 @@ func (c *queueHealthConsumer) CalculateArrivalSkews() QueueArrivalSkew {
 		Mean: meanDuration(c.ArrivalSkews),
 		Max:  c.ArrivalSkews[len(c.ArrivalSkews)-1],
 	}
-	qas.P95.duration, qas.P95.err = Percentile95(c.ArrivalSkews)
-	qas.P99.duration, qas.P99.err = Percentile99(c.ArrivalSkews)
+	qas.P95.duration, qas.P95.err = nthPercentile(c.ArrivalSkews, p95)
+	qas.P99.duration, qas.P99.err = nthPercentile(c.ArrivalSkews, p99)
 	return qas
 }
 
