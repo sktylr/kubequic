@@ -46,7 +46,7 @@ func (c *rpsConsumer) On2xx(s scenario.Sample) {
 	c.RequestStarts = append(c.RequestStarts, s.FirstWrite)
 }
 
-func (c *rpsConsumer) Metrics(sc scenario.Scenario) RequestsPerSecond {
+func (c *rpsConsumer) Metrics(sc *scenario.Scenario) RequestsPerSecond {
 	return RequestsPerSecond{
 		Average: AverageRPS(len(c.RequestStarts), sc.Duration),
 		Peak:    PeakRPS(c.RequestStarts),

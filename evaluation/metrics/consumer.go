@@ -12,5 +12,5 @@ type SampleConsumer[V any] interface {
 	// 200 and 299.
 	On2xx(scenario.Sample)
 	// Metrics computes the metrics from the consumer.
-	Metrics(scenario.Scenario) V
+	Metrics(*scenario.Scenario) V
 }
