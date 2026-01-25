@@ -91,7 +91,7 @@ func (c *queueHealthConsumer) On2xx(s scenario.Sample) {
 	}
 }
 
-func (c *queueHealthConsumer) Metrics(s scenario.Scenario) QueueHealth {
+func (c *queueHealthConsumer) Metrics(s *scenario.Scenario) QueueHealth {
 	slices.SortFunc(c.Events, func(a, b queueEvent) int { return a.T.Compare(b.T) })
 	slices.Sort(c.Delays)
 	slices.Sort(c.ArrivalSkews)
@@ -100,7 +100,7 @@ func (c *queueHealthConsumer) Metrics(s scenario.Scenario) QueueHealth {
 		ArrivalSkew:      c.CalculateArrivalSkews(),
 		ConcurrentHealth: c.CalculateConcurrentUsage(s),
 		GrowthRatio:      c.CalculateGrowthRatio(),
-		sc:               &s,
+		sc:               s,
 	}
 }
 
@@ -124,7 +124,7 @@ func (c *queueHealthConsumer) CalculateArrivalSkews() QueueArrivalSkew {
 	return qas
 }
 
-func (c *queueHealthConsumer) CalculateConcurrentUsage(s scenario.Scenario) QueueConcurrentHealth {
+func (c *queueHealthConsumer) CalculateConcurrentUsage(s *scenario.Scenario) QueueConcurrentHealth {
 	h := QueueConcurrentHealth{}
 	var pinnedDuration time.Duration
 	active := 0

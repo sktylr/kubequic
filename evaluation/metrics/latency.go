@@ -33,7 +33,7 @@ func (c *latencyConsumer) On2xx(s scenario.Sample) {
 	c.Latencies = append(c.Latencies, s.End.Sub(s.FirstWrite))
 }
 
-func (c *latencyConsumer) Metrics(_ scenario.Scenario) Latencies {
+func (c *latencyConsumer) Metrics(_ *scenario.Scenario) Latencies {
 	slices.Sort(c.Latencies)
 	p50, _ := nthPercentile(c.Latencies, p50)
 	p90, _ := nthPercentile(c.Latencies, p90)
