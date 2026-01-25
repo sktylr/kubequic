@@ -24,7 +24,7 @@ type QueueArrivalSkew queueTimeHealth
 
 type QueueConcurrentHealth struct {
 	MaxWorkersActive int
-	PinnedDuration   time.Duration
+	PinnedRatio      float64
 }
 
 type queueTimeHealth struct {
@@ -52,6 +52,8 @@ type queueHealthConsumer struct {
 	Delays       []time.Duration
 	TimedDelays  []timedDelay
 	ArrivalSkews []time.Duration
+	FirstArrival time.Time
+	LastArrival  time.Time
 }
 
 func NewQueueHealthConsumer() SampleConsumer[QueueHealth] {
@@ -77,6 +79,12 @@ func (c *queueHealthConsumer) On2xx(s scenario.Sample) {
 		T:     s.Scheduled,
 		Delay: d,
 	})
+	if c.FirstArrival.IsZero() || s.FirstWrite.Before(c.FirstArrival) {
+		c.FirstArrival = s.FirstWrite
+	}
+	if s.FirstWrite.After(c.LastArrival) {
+		c.LastArrival = s.FirstWrite
+	}
 }
 
 func (c *queueHealthConsumer) Metrics(s scenario.Scenario) QueueHealth {
@@ -115,17 +123,21 @@ func (c *queueHealthConsumer) CalculateArrivalSkews() QueueArrivalSkew {
 
 func (c *queueHealthConsumer) CalculateConcurrentUsage(s scenario.Scenario) QueueConcurrentHealth {
 	h := QueueConcurrentHealth{}
+	var pinnedDuration time.Duration
 	active := 0
 	var lastTime time.Time
 
 	for _, e := range c.Events {
 		if !lastTime.IsZero() && active == s.ConcurrentWorkers {
-			h.PinnedDuration += e.T.Sub(lastTime)
+			pinnedDuration += e.T.Sub(lastTime)
 		}
 		active += e.Delta
 		h.MaxWorkersActive = max(active, h.MaxWorkersActive)
 		lastTime = e.T
 	}
+
+	runDuration := c.LastArrival.Sub(c.FirstArrival)
+	h.PinnedRatio = float64(pinnedDuration) / float64(runDuration)
 
 	return h
 }
