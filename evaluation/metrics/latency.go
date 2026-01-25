@@ -1,7 +1,9 @@
 package metrics
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/sktylr/kubequic/evaluation/scenario"
@@ -45,4 +47,17 @@ func (c *latencyConsumer) Metrics(_ *scenario.Scenario) Latencies {
 	l.P99.duration, l.P99.err = nthPercentile(c.Latencies, p99)
 	l.P999.duration, l.P999.err = nthPercentile(c.Latencies, p999)
 	return l
+}
+
+func (l Latencies) String() string {
+	var sb strings.Builder
+	sb.WriteString("  - Latencies:\n")
+	fmt.Fprintf(&sb, "    - Mean: %s\n", l.Mean.String())
+	fmt.Fprintf(&sb, "    - P50: %s\n", l.P50.String())
+	fmt.Fprintf(&sb, "    - P90: %s\n", l.P90.String())
+	fmt.Fprintf(&sb, "    - P95: %s\n", l.P95.String())
+	fmt.Fprintf(&sb, "    - P99: %s\n", l.P99.String())
+	fmt.Fprintf(&sb, "    - P999: %s\n", l.P999.String())
+	fmt.Fprintf(&sb, "    - Max: %s\n", l.Max.String())
+	return sb.String()
 }

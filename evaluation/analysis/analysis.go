@@ -71,19 +71,11 @@ func (a *Analyser) analyse() {
 	fmt.Println(qh)
 	fmt.Printf("Run validity: %s\n\n", rv)
 
-	fmt.Println("------- Results -------")
+	fmt.Println("Results:")
 	rps := a.rpsC.Metrics(a.s)
-	fmt.Printf("\t- RPS: %.3f\n", rps.Average)
-	fmt.Printf("\t- Peak RPS: %d\n", rps.Peak)
+	fmt.Println(rps)
 	latencies := a.lc.Metrics(a.s)
-	fmt.Printf("\t- P50: %s\n", latencies.P50.String())
-	fmt.Printf("\t- P90: %s\n", latencies.P90.String())
-	fmt.Printf("\t- P95: %s\n", latencies.P95.String())
-	fmt.Printf("\t- P99: %s\n", latencies.P99.String())
-	fmt.Printf("\t- P999: %s\n", latencies.P999.String())
-	fmt.Printf("\t- Mean: %s\n", latencies.Mean.String())
-	fmt.Printf("\t- Max: %s\n", latencies.Max.String())
-
+	fmt.Print(latencies)
 }
 
 // calculateRunValidity determines the validity of the run given the
