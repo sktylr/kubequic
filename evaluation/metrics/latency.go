@@ -35,11 +35,11 @@ func (c *latencyConsumer) On2xx(s scenario.Sample) {
 
 func (c *latencyConsumer) Metrics(_ scenario.Scenario) Latencies {
 	slices.Sort(c.Latencies)
-	p50, _ := Percentile50(c.Latencies)
-	p90, _ := Percentile90(c.Latencies)
-	p95, _ := Percentile95(c.Latencies)
-	p99, _ := Percentile99(c.Latencies)
-	p999, _ := Percentile999(c.Latencies)
+	p50, _ := nthPercentile(c.Latencies, p50)
+	p90, _ := nthPercentile(c.Latencies, p90)
+	p95, _ := nthPercentile(c.Latencies, p95)
+	p99, _ := nthPercentile(c.Latencies, p99)
+	p999, _ := nthPercentile(c.Latencies, p999)
 	return Latencies{
 		Mean: meanDuration(c.Latencies),
 		P50:  p50,
