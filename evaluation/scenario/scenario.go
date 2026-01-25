@@ -1,6 +1,7 @@
 package scenario
 
 import (
+	"fmt"
 	"io"
 	nethttp "net/http"
 	"net/http/httptrace"
@@ -10,6 +11,8 @@ import (
 	"github.com/sktylr/kubequic/evaluation/distribution"
 	"github.com/sktylr/kubequic/evaluation/http"
 )
+
+const CSVHeader = "scheduled,start,first_write,first_response_byte,end,size,status"
 
 // Scenario captures a specific situation the server should be tested against.
 type Scenario struct {
@@ -188,6 +191,21 @@ func mergeResults(workers []*workerStats) RunResult {
 	}
 
 	return res
+}
+
+// CSV returns a comma-separate representation of the sample. The columns
+// conform to the layout defined in [CSVHeader].
+func (s Sample) CSV() string {
+	return fmt.Sprintf(
+		"%s,%s,%s,%s,%s,%d,%d",
+		s.Scheduled.Format(time.RFC3339Nano),
+		s.Start.Format(time.RFC3339Nano),
+		s.FirstWrite.Format(time.RFC3339Nano),
+		s.FirstResponseByte.Format(time.RFC3339Nano),
+		s.End.Format(time.RFC3339Nano),
+		s.Size,
+		s.Status,
+	)
 }
 
 // Is2xx indicates whether the response code is between 200 and 299.

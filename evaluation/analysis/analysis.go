@@ -3,6 +3,7 @@ package analysis
 import (
 	"fmt"
 	"os"
+	"path"
 	"strings"
 	"time"
 
@@ -33,14 +34,28 @@ func NewAnalyser(s *scenario.Scenario) *Analyser {
 
 // Do executes a [scenario.Scenario] and performs analysis on the results.
 func (a *Analyser) Do() {
-	a.gatherMetrics()
+	if err := a.gatherMetrics(); err != nil {
+		fmt.Fprintf(os.Stderr, "Error while gathering metrics: %s\n", err)
+		return
+	}
 	a.analyse()
 }
 
 // gatherMetrics executes the [scenario.Scenario] and consumes the
 // [scenario.Sample]s produced.
-func (a *Analyser) gatherMetrics() {
+func (a *Analyser) gatherMetrics() error {
+	now := time.Now()
 	res := a.s.Run()
+
+	dir := path.Join("tmp", now.Format(time.DateOnly), now.Format(time.TimeOnly))
+	if _, err := os.Stat(dir); err != nil {
+		os.MkdirAll(dir, 0755)
+	}
+	f, err := os.Create(path.Join(dir, "sample.csv"))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(f, scenario.CSVHeader)
 
 	if len(res.Errors) > 0 {
 		fmt.Fprintln(os.Stderr, "------- Errors -------")
@@ -55,6 +70,7 @@ func (a *Analyser) gatherMetrics() {
 	a.rpsC.Allocate(count)
 
 	for _, s := range res.Samples {
+		fmt.Fprintln(f, s.CSV())
 		if !s.Is2xx() {
 			continue
 		}
@@ -63,6 +79,8 @@ func (a *Analyser) gatherMetrics() {
 		a.lc.On2xx(s)
 		a.rpsC.On2xx(s)
 	}
+
+	return f.Close()
 }
 
 func (a *Analyser) analyse() {
