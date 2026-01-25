@@ -42,6 +42,10 @@ func (de DurationOrError) String() string {
 	return de.duration.String()
 }
 
+func (de DurationOrError) GreaterThan(other time.Duration) bool {
+	return de.err != nil && de.duration > other
+}
+
 // nthPercentile calculates the value in the nth percentile of the given slice.
 // The input slice is assumed to be sorted, and the function will return an
 // error if the slice does not contain enough elements for the requested
