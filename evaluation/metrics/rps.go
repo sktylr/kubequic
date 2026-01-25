@@ -1,6 +1,8 @@
 package metrics
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sktylr/kubequic/evaluation/scenario"
@@ -51,4 +53,12 @@ func (c *rpsConsumer) Metrics(sc *scenario.Scenario) RequestsPerSecond {
 		Average: AverageRPS(len(c.RequestStarts), sc.Duration),
 		Peak:    PeakRPS(c.RequestStarts),
 	}
+}
+
+func (rps RequestsPerSecond) String() string {
+	var sb strings.Builder
+	sb.WriteString("  - Requests per second:\n")
+	fmt.Fprintf(&sb, "    - Mean: %.3f\n", rps.Average)
+	fmt.Fprintf(&sb, "    - Peak: %d\n", rps.Peak)
+	return sb.String()
 }
