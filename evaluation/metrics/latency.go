@@ -9,11 +9,11 @@ import (
 
 type Latencies struct {
 	Mean time.Duration
-	P50  time.Duration
-	P90  time.Duration
-	P95  time.Duration
-	P99  time.Duration
-	P999 time.Duration
+	P50  DurationOrError
+	P90  DurationOrError
+	P95  DurationOrError
+	P99  DurationOrError
+	P999 DurationOrError
 	Max  time.Duration
 }
 
@@ -35,18 +35,14 @@ func (c *latencyConsumer) On2xx(s scenario.Sample) {
 
 func (c *latencyConsumer) Metrics(_ *scenario.Scenario) Latencies {
 	slices.Sort(c.Latencies)
-	p50, _ := nthPercentile(c.Latencies, p50)
-	p90, _ := nthPercentile(c.Latencies, p90)
-	p95, _ := nthPercentile(c.Latencies, p95)
-	p99, _ := nthPercentile(c.Latencies, p99)
-	p999, _ := nthPercentile(c.Latencies, p999)
-	return Latencies{
+	l := Latencies{
 		Mean: meanDuration(c.Latencies),
-		P50:  p50,
-		P90:  p90,
-		P95:  p95,
-		P99:  p99,
-		P999: p999,
 		Max:  c.Latencies[len(c.Latencies)-1],
 	}
+	l.P50.duration, l.P50.err = nthPercentile(c.Latencies, p50)
+	l.P90.duration, l.P90.err = nthPercentile(c.Latencies, p90)
+	l.P95.duration, l.P95.err = nthPercentile(c.Latencies, p95)
+	l.P99.duration, l.P99.err = nthPercentile(c.Latencies, p99)
+	l.P999.duration, l.P999.err = nthPercentile(c.Latencies, p999)
+	return l
 }
