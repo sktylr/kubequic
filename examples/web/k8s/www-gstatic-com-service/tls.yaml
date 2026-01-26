@@ -1,0 +1,29 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: www-gstatic-com-service-tls
+  namespace: default
+spec:
+  targetRefs:
+    - name: www-gstatic-com-service
+      kind: Service
+      group: core
+  validation:
+    hostname: www-gstatic-com-service
+    caCertificateRefs:
+      - name: ca-cert
+        kind: Secret
+        group: ""
+      - name: rotated-ca-cert
+        kind: Secret
+        group: ""
+    subjectAltNames:
+      - type: Hostname
+        hostname: www-gstatic-com-service
+      - type: Hostname
+        hostname: www-gstatic-com-service.default
+      - type: Hostname
+        hostname: www-gstatic-com-service.default.svc
+      - type: Hostname
+        hostname: www-gstatic-com-service.default.svc.cluster.local

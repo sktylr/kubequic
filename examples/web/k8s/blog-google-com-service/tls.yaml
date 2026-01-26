@@ -1,0 +1,29 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: blog-google-com-service-tls
+  namespace: default
+spec:
+  targetRefs:
+    - name: blog-google-com-service
+      kind: Service
+      group: core
+  validation:
+    hostname: blog-google-com-service
+    caCertificateRefs:
+      - name: ca-cert
+        kind: Secret
+        group: ""
+      - name: rotated-ca-cert
+        kind: Secret
+        group: ""
+    subjectAltNames:
+      - type: Hostname
+        hostname: blog-google-com-service
+      - type: Hostname
+        hostname: blog-google-com-service.default
+      - type: Hostname
+        hostname: blog-google-com-service.default.svc
+      - type: Hostname
+        hostname: blog-google-com-service.default.svc.cluster.local
