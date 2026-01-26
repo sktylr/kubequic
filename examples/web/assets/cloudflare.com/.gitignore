@@ -1,0 +1,6 @@
+*
+!.gitignore
+!_willow/
+!_willow/**
+!img/
+!/img/**
