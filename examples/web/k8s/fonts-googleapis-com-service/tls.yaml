@@ -1,0 +1,29 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: fonts-googleapis-com-service-tls
+  namespace: default
+spec:
+  targetRefs:
+    - name: fonts-googleapis-com-service
+      kind: Service
+      group: core
+  validation:
+    hostname: fonts-googleapis-com-service
+    caCertificateRefs:
+      - name: ca-cert
+        kind: Secret
+        group: ""
+      - name: rotated-ca-cert
+        kind: Secret
+        group: ""
+    subjectAltNames:
+      - type: Hostname
+        hostname: fonts-googleapis-com-service
+      - type: Hostname
+        hostname: fonts-googleapis-com-service.default
+      - type: Hostname
+        hostname: fonts-googleapis-com-service.default.svc
+      - type: Hostname
+        hostname: fonts-googleapis-com-service.default.svc.cluster.local

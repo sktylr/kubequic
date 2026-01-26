@@ -1,0 +1,29 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: scontent-whatsapp-net-service-tls
+  namespace: default
+spec:
+  targetRefs:
+    - name: scontent-whatsapp-net-service
+      kind: Service
+      group: core
+  validation:
+    hostname: scontent-whatsapp-net-service
+    caCertificateRefs:
+      - name: ca-cert
+        kind: Secret
+        group: ""
+      - name: rotated-ca-cert
+        kind: Secret
+        group: ""
+    subjectAltNames:
+      - type: Hostname
+        hostname: scontent-whatsapp-net-service
+      - type: Hostname
+        hostname: scontent-whatsapp-net-service.default
+      - type: Hostname
+        hostname: scontent-whatsapp-net-service.default.svc
+      - type: Hostname
+        hostname: scontent-whatsapp-net-service.default.svc.cluster.local
