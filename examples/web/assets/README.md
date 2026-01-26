@@ -4,6 +4,7 @@ This directory contains static assets downloaded from the following websites:
 
 - [blog.google.com](https://blog.google.com/) - 26-01-2026
 - [cloudflare.com](https://cloudflare.com/) - 26-01-2026
+- [whatsapp.com](https://whatsapp.com/) - 26-01-2026
 
 To avoid copyright issues and other such plagiarism related issues, the actual static assets are not committed to version control.
 However, the directory structure is preserved using `.gitignore` files.
