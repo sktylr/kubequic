@@ -19,6 +19,48 @@ assets:
 
 deploy: services
 
+### TLS specific targets
+
+.PHONY: ca public-tls
+
+ca:
+	kubectl create secret generic rotated-ca-cert \
+		--from-file=ca.crt=certs/private/old-ca.crt \
+		-n $(NAMESPACE) \
+		--dry-run=client -o yaml | kubectl apply -f -
+	kubectl create secret generic ca-cert \
+		--from-file=certs/private/ca.crt \
+		-n $(NAMESPACE) \
+		--dry-run=client -o yaml | kubectl apply -f -
+
+public-tls:
+	kubectl create secret tls blog-google-com-public-tls \
+		--cert=certs/public/blog.google.com.crt \
+		--key=certs/public/blog.google.com.key \
+		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
+	kubectl create secret tls cloudflare-com-public-tls \
+		--cert=certs/public/cloudflare.com.crt \
+		--key=certs/public/cloudflare.com.key \
+		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
+	kubectl create secret tls googleapis-com-public-tls \
+		--cert=certs/public/googleapis.com.crt \
+		--key=certs/public/googleapis.com.key \
+		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
+	kubectl create secret tls gstatic-com-public-tls \
+		--cert=certs/public/gstatic.com.crt \
+		--key=certs/public/gstatic.com.key \
+		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
+	kubectl create secret tls whatsapp-com-public-tls \
+		--cert=certs/public/whatsapp.com.crt \
+		--key=certs/public/whatsapp.com.key \
+		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
+	kubectl create secret tls whatsapp-net-public-tls \
+		--cert=certs/public/whatsapp.net.crt \
+		--key=certs/public/whatsapp.net.key \
+		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ;
+
+### END TLS specific targets
+
 ### service specific targets
 
 services: service-load \
