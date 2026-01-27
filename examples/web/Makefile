@@ -1,4 +1,4 @@
-.PHONY: cluster-up cluster-down apply-crd
+.PHONY: cluster-up cluster-down apply-crd assets deploy
 
 NAMESPACE ?= default
 CLUSTER := kubequic-web
@@ -13,6 +13,11 @@ cluster-down:
 
 apply-crd:
 	kubectl apply -k "github.com/kubernetes-sigs/gateway-api/config/crd"
+
+assets:
+	kubectl apply -f k8s/assets/
+
+deploy: services
 
 ### service specific targets
 
