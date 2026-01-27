@@ -1,0 +1,43 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: static-whatsapp-net-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: static-whatsapp-net-service
+  template:
+    metadata:
+      labels:
+        app: static-whatsapp-net-service
+    spec:
+      containers:
+      - name: nginx
+        image: github.com/sktylr/kubequic/examples/nginx3:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 80
+          protocol: TCP
+        - name: https
+          containerPort: 443
+          protocol: TCP
+        - name: quic
+          containerPort: 443
+          protocol: UDP
+        volumeMounts:
+        - name: static-assets
+          mountPath: /srv/static
+          subPath: static.whatsapp.net
+        - name: tls
+          mountPath: /etc/nginx/tls
+          readOnly: true
+      volumes:
+      - name: static-assets
+        persistentVolumeClaim:
+          claimName: assets-root-claim
+      - name: tls
+        secret:
+          secretName: static-whatsapp-net-service-tls

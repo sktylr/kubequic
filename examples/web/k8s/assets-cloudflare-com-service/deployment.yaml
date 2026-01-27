@@ -1,0 +1,43 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: assets-cloudflare-com-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: assets-cloudflare-com-service
+  template:
+    metadata:
+      labels:
+        app: assets-cloudflare-com-service
+    spec:
+      containers:
+      - name: nginx
+        image: github.com/sktylr/kubequic/examples/nginx3:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 80
+          protocol: TCP
+        - name: https
+          containerPort: 443
+          protocol: TCP
+        - name: quic
+          containerPort: 443
+          protocol: UDP
+        volumeMounts:
+        - name: static-assets
+          mountPath: /srv/static
+          subPath: cf-assets.www.cloudflare.com
+        - name: tls
+          mountPath: /etc/nginx/tls
+          readOnly: true
+      volumes:
+      - name: static-assets
+        persistentVolumeClaim:
+          claimName: assets-root-claim
+      - name: tls
+        secret:
+          secretName: assets-cloudflare-com-service-tls

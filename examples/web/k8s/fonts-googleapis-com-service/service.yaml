@@ -1,0 +1,22 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fonts-googleapis-com-service
+spec:
+  selector:
+    app: fonts-googleapis-com-service
+  ports:
+  - name: http
+    port: 80
+    targetPort: 80
+    protocol: TCP
+  - name: https
+    port: 443
+    targetPort: 443
+    protocol: TCP
+  - name: quic
+    port: 443
+    targetPort: 443
+    protocol: UDP
+  type: ClusterIP

@@ -1,0 +1,43 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blog-google-com-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: blog-google-com-service
+  template:
+    metadata:
+      labels:
+        app: blog-google-com-service
+    spec:
+      containers:
+      - name: nginx
+        image: github.com/sktylr/kubequic/examples/nginx3:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 80
+          protocol: TCP
+        - name: https
+          containerPort: 443
+          protocol: TCP
+        - name: quic
+          containerPort: 443
+          protocol: UDP
+        volumeMounts:
+        - name: static-assets
+          mountPath: /srv/static
+          subPath: blog.google.com
+        - name: tls
+          mountPath: /etc/nginx/tls
+          readOnly: true
+      volumes:
+      - name: static-assets
+        persistentVolumeClaim:
+          claimName: assets-root-claim
+      - name: tls
+        secret:
+          secretName: blog-google-com-service-tls
