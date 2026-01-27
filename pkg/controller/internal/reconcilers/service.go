@@ -89,7 +89,7 @@ func (r *serviceReconciler) servicesForBackendPolicy(_ context.Context, o client
 
 	reqs := make([]ctrl.Request, 0, len(pol.Spec.TargetRefs))
 	for _, ref := range pol.Spec.TargetRefs {
-		if ref.Kind != "Service" || (ref.Group != "" && ref.Group != "core") {
+		if ref.Kind != "Service" || !isGroupCore(ref.Group) {
 			continue
 		}
 		req := ctrl.Request{

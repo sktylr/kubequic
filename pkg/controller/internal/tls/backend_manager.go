@@ -104,19 +104,19 @@ func (m *backendManager) DeleteBackendPolicy(name BackendTLSPolicyName) {
 }
 
 func (m *backendManager) UpsertServicePorts(name ServiceName, ports map[string]uint16) {
-	ref := targetRef{Namespace: name.Namespace, Name: name.Name, Kind: "Service", Group: "core"}
+	ref := targetRef{Namespace: name.Namespace, Name: name.Name, Kind: "Service", Group: groupCore}
 	if m.store.UpsertServicePorts(ref, ports) {
 		m.onChange()
 	}
 }
 
 func (m *backendManager) IsWatchedService(name ServiceName) bool {
-	ref := targetRef{Namespace: name.Namespace, Name: name.Name, Kind: "Service", Group: "core"}
+	ref := targetRef{Namespace: name.Namespace, Name: name.Name, Kind: "Service", Group: groupCore}
 	return m.store.IsWatchedService(ref)
 }
 
 func (m *backendManager) DeleteService(name ServiceName) {
-	ref := targetRef{Namespace: name.Namespace, Name: name.Name, Kind: "Service", Group: "core"}
+	ref := targetRef{Namespace: name.Namespace, Name: name.Name, Kind: "Service", Group: groupCore}
 	if _, deleted := m.store.DeleteService(ref); !deleted {
 		return
 	}

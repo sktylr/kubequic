@@ -100,7 +100,7 @@ func (r *secretReconciler) certificateRefsForBackendPolicy(_ context.Context, o 
 
 	reqs := make([]ctrl.Request, 0, len(pol.Spec.Validation.CACertificateRefs))
 	for _, ref := range pol.Spec.Validation.CACertificateRefs {
-		if ref.Kind != "Secret" || (ref.Group != "" && ref.Group != "core") {
+		if ref.Kind != "Secret" || !isGroupCore(ref.Group) {
 			continue
 		}
 		req := ctrl.Request{
@@ -140,7 +140,7 @@ func (r *secretReconciler) certificateRefsForGateway(_ context.Context, o client
 		for _, ref := range ln.TLS.CertificateRefs {
 			if ref.Kind == nil ||
 				*ref.Kind != "Secret" ||
-				(ref.Group != nil && *ref.Group != "" && *ref.Group != "core") {
+				(ref.Group != nil && !isGroupCore(*ref.Group)) {
 				continue
 			}
 			var ns string

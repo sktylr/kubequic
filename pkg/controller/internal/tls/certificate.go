@@ -6,6 +6,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
+const groupCore = "core"
+
 // CertificateRef contains named metadata about a certificate location in
 // Kubernetes. The certificate itself may be a leaf certificate or CA
 // certificate.
@@ -57,12 +59,12 @@ type secretCertificateHolder struct {
 // equal if they both have "core" group.
 func (r *CertificateRef) Normalise() {
 	if r.Group == "" {
-		r.Group = "core"
+		r.Group = groupCore
 	}
 }
 
 func (r CertificateRef) IsValid() bool {
-	return (r.Group == "" || r.Group == "core") && (r.Kind == "Secret" || r.Kind == "ConfigMap")
+	return (r.Group == "" || r.Group == groupCore) && (r.Kind == "Secret" || r.Kind == "ConfigMap")
 }
 
 func (c certificate) Equal(other certificate) bool {

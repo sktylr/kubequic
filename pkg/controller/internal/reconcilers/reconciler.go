@@ -4,10 +4,13 @@ import (
 	"github.com/go-logr/logr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
+
+const groupCore = "core"
 
 type reconciler interface {
 	reconcile.Reconciler
@@ -42,4 +45,10 @@ func ConfigureReconcilers(
 	}
 
 	return nil
+}
+
+// isGroupCore indicates whether the given reference is part of the "core"
+// group of resources.
+func isGroupCore(group gwv1.Group) bool {
+	return group == "" || group == groupCore
 }

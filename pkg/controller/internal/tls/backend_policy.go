@@ -82,7 +82,7 @@ type targetRef struct {
 // both have "core" group.
 func (t *targetRef) normalise() {
 	if t.Group == "" {
-		t.Group = "core"
+		t.Group = groupCore
 	}
 }
 

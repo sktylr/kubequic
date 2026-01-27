@@ -94,7 +94,7 @@ func (r *configMapReconciler) certificateRefsForBackendPolicy(_ context.Context,
 
 	reqs := make([]ctrl.Request, 0, len(pol.Spec.Validation.CACertificateRefs))
 	for _, ref := range pol.Spec.Validation.CACertificateRefs {
-		if ref.Kind != "ConfigMap" || (ref.Group != "" && ref.Group != "core") {
+		if ref.Kind != "ConfigMap" || !isGroupCore(ref.Group) {
 			continue
 		}
 		req := ctrl.Request{
@@ -134,7 +134,7 @@ func (r *configMapReconciler) certificateRefsForGateway(_ context.Context, o cli
 		for _, ref := range ln.TLS.CertificateRefs {
 			if ref.Kind == nil ||
 				*ref.Kind != "ConfigMap" ||
-				(ref.Group != nil && *ref.Group != "" && *ref.Group != "core") {
+				(ref.Group != nil && !isGroupCore(*ref.Group)) {
 				continue
 			}
 			var ns string
