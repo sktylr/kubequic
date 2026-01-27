@@ -1,0 +1,100 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: kubequic-gateway
+  namespace: default
+spec:
+  gatewayClassName: kubequic
+  listeners:
+    - name: blog.google.com
+      hostname: blog.google.com
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: blog-google-com-public-tls
+            kind: Secret
+            namespace: default
+    - name: cloudflare.com
+      hostname: cloudflare.com
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: cloudflare-com-public-tls
+            kind: Secret
+            namespace: default
+    - name: sub.cloudflare.com
+      hostname: "*.cloudflare.com"
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: cloudflare-com-public-tls
+            kind: Secret
+            namespace: default
+    - name: googleapis.com
+      hostname: "*.googleapis.com"
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: googleapis-com-public-tls
+            kind: Secret
+            namespace: default
+    - name: gstatic.com
+      hostname: "*.gstatic.com"
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: gstatic-com-public-tls
+            kind: Secret
+            namespace: default
+    - name: whatsapp.com
+      hostname: whatsapp.com
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: whatsapp-com-public-tls
+            kind: Secret
+            namespace: default
+    - name: whatsapp.net
+      hostname: "*.whatsapp.net"
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: whatsapp-net-public-tls
+            kind: Secret
+            namespace: default

@@ -17,7 +17,7 @@ apply-crd:
 assets:
 	kubectl apply -f k8s/assets/
 
-deploy: services
+deploy: kubequic-deploy services
 
 ### TLS specific targets
 
@@ -60,6 +60,47 @@ public-tls:
 		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ;
 
 ### END TLS specific targets
+
+### kubequic specific targets
+
+.PHONY: kubequic-build kubequic-load kubequic-deploy kubequic-undeploy kubequic-restart kubequic-port-forward kubequic-master-port-forward
+
+kubequic-build:
+	$(MAKE) -C ../../ image-build
+
+kubequic-load: kubequic-build
+	kind load docker-image kubequic:latest --name $(CLUSTER)
+
+kubequic-deploy: kubequic-load
+	kubectl apply -f ../../k8s/namespace.yaml
+	kubectl apply -f ../../k8s/service-account.yaml
+	kubectl apply -f ../../k8s/cluster-role.yaml
+	kubectl apply -f ../../k8s/cluster-role-binding.yaml
+	kubectl apply -f ../../k8s/deployment.yaml
+	kubectl apply -f ../../k8s/service.yaml
+	kubectl apply -f k8s/gatewayclass.yaml
+	kubectl apply -f k8s/gateway.yaml
+
+kubequic-undeploy:
+	kubectl delete -f ../../k8s/namespace.yaml --ignore-not-found
+	kubectl delete -f ../../k8s/service-account.yaml --ignore-not-found
+	kubectl delete -f ../../k8s/cluster-role.yaml --ignore-not-found
+	kubectl delete -f ../../k8s/cluster-role-binding.yaml --ignore-not-found
+	kubectl delete -f ../../k8s/deployment.yaml --ignore-not-found
+	kubectl delete -f ../../k8s/service.yaml --ignore-not-found
+	kubectl delete -f k8s/gatewayclass.yaml --ignore-not-found
+	kubectl delete -f k8s/gateway.yaml --ignore-not-found
+
+kubequic-restart:
+	kubectl rollout restart deployment/kubequic -n kubequic
+
+kubequic-port-forward:
+	kubectl relay --address 0.0.0.0 -n kubequic service/kubequic 8443:8443@udp
+
+kubequic-master-port-forward:
+	sudo kubectl relay --address 0.0.0.0 -n kubequic service/kubequic 443:8443@udp
+
+### END kubequic specific targets
 
 ### service specific targets
 
