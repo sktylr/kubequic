@@ -37,3 +37,9 @@ $ make kubequic-port-forward
 ## packets to the internal gateway and requires sudo privileges
 $ make kubequic-master-port-forward
 ```
+
+### DNS
+
+The cluster is not intended to be accessed using the `localhost` (or equivalent) hostname directly.
+Instead, it is intended to act as the hostname(s) whose assets it is serving.
+See [`scripts/dev`](./scripts/dev/README.md) for some useful scripts to enable testing, specifically with respect to DNS resolution.
