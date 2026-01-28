@@ -169,6 +169,15 @@ func (s *gatewayStore) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassSt
 // returning false if no update was made and true otherwise.
 func (s *gatewayStore) UpsertRoute(ref RouteRef, r Route) bool {
 	ref.normalise()
+	for i, rule := range r.Rules {
+		bes := sets.NewSimpleSet[RuleBackendRef]()
+		rule.BackendRefs.ForEach(func(be RuleBackendRef) {
+			be.normalise()
+			bes.Add(be)
+		})
+		rule.BackendRefs = bes
+		r.Rules[i] = rule
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
