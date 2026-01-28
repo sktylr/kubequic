@@ -873,7 +873,7 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 							Matches: []RuleMatch{
 								{Path: PathRuleMatch{Exact: "/foo"}},
 							},
-							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1", Namespace: "ns"}),
 						},
 					},
 				},
@@ -886,7 +886,7 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 						Matches: []RuleMatch{
 							{Path: PathRuleMatch{Exact: "/foo"}},
 						},
-						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1", Namespace: "ns"}),
 					},
 				},
 			},
@@ -900,7 +900,7 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 							Matches: []RuleMatch{
 								{Path: PathRuleMatch{Exact: "/foo"}},
 							},
-							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1", Namespace: "ns"}),
 						},
 					},
 				},
@@ -917,13 +917,13 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 							Matches: []RuleMatch{
 								{Path: PathRuleMatch{Exact: "/foo"}},
 							},
-							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1", Namespace: "ns"}),
 						},
 						{
 							Matches: []RuleMatch{
 								{Path: PathRuleMatch{Prefix: "/foo/bar"}},
 							},
-							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-2"}),
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-2", Namespace: "ns"}),
 						},
 					},
 				},
@@ -936,13 +936,13 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 						Matches: []RuleMatch{
 							{Path: PathRuleMatch{Prefix: "/foo/bar"}},
 						},
-						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-2"}),
+						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-2", Namespace: "ns"}),
 					},
 					{
 						Matches: []RuleMatch{
 							{Path: PathRuleMatch{Exact: "/foo"}},
 						},
-						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1", Namespace: "ns"}),
 					},
 				},
 			},
@@ -956,13 +956,54 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 							Matches: []RuleMatch{
 								{Path: PathRuleMatch{Prefix: "/foo/bar"}},
 							},
-							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-2"}),
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-2", Namespace: "ns"}),
 						},
 						{
 							Matches: []RuleMatch{
 								{Path: PathRuleMatch{Exact: "/foo"}},
 							},
-							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1", Namespace: "ns"}),
+						},
+					},
+				},
+			},
+		},
+		{
+			name:    "normalises backend refs before insert",
+			initial: map[RouteRef]Route{},
+			r: Route{
+				CreatedAt: now,
+				Rules: []RouteRule{
+					{
+						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}, RuleBackendRef{Name: "svc-2"}),
+					},
+					{
+						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-3", Namespace: "ns"}),
+					},
+					{
+						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-4", Namespace: "default"}, RuleBackendRef{Name: "svc-5"}),
+					},
+				},
+			},
+			want: true,
+			wantRoutes: map[RouteRef]Route{
+				ref: {
+					CreatedAt: now,
+					Rules: []RouteRule{
+						{
+							BackendRefs: sets.NewSimpleSetOf(
+								RuleBackendRef{Name: "svc-1", Namespace: "default"},
+								RuleBackendRef{Name: "svc-2", Namespace: "default"},
+							),
+						},
+						{
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-3", Namespace: "ns"}),
+						},
+						{
+							BackendRefs: sets.NewSimpleSetOf(
+								RuleBackendRef{Name: "svc-4", Namespace: "default"},
+								RuleBackendRef{Name: "svc-5", Namespace: "default"},
+							),
 						},
 					},
 				},

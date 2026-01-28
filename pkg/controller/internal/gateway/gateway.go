@@ -205,3 +205,10 @@ func (rr *RouteRef) normalise() {
 		rr.Namespace = namespaceDefault
 	}
 }
+
+// normalise substitutes an empty namespace for the "default" namespace.
+func (be *RuleBackendRef) normalise() {
+	if be.Namespace == "" {
+		be.Namespace = namespaceDefault
+	}
+}
