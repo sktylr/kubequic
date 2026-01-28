@@ -1100,6 +1100,7 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 			want: readonlyGatewayStore{
 				classes:  maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
 				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{}),
+				routes:   maps.NewReadonlyMap(map[RouteRef]Route{}),
 			},
 		},
 		{
@@ -1137,6 +1138,7 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 						},
 					},
 				}),
+				routes: maps.NewReadonlyMap(map[RouteRef]Route{}),
 			},
 		},
 		{
@@ -1165,6 +1167,53 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 						Status: GatewayClassStatusManaged,
 					},
 				}),
+				routes: maps.NewReadonlyMap(map[RouteRef]Route{}),
+			},
+		},
+		{
+			name: "route modification after clone does not affect clone",
+			setup: func(s *gatewayStore) {
+				s.UpsertRoute(RouteRef{Name: "route-1"}, Route{
+					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com")),
+					Listeners: sets.NewSimpleSetOf(ListenerRef{Hostname: "foo.example.com", Port: 123}),
+					Rules: []RouteRule{
+						{
+							Matches: []RuleMatch{
+								{Path: PathRuleMatch{Exact: "/foo/bar"}},
+								{Path: PathRuleMatch{Exact: "/foo/bar/bar/qux"}},
+							},
+							BackendRefs: sets.NewSimpleSetOf(
+								RuleBackendRef{Name: "svc-1", Port: 1234, Weight: 1},
+								RuleBackendRef{Name: "svc-2", Port: 456, Weight: 2},
+							),
+						},
+					},
+				})
+			},
+			mutate: func(s *gatewayStore) {
+				s.DeleteRoute(RouteRef{Name: "route-1"})
+			},
+			want: readonlyGatewayStore{
+				routes: maps.NewReadonlyMap(map[RouteRef]Route{
+					{Name: "route-1", Namespace: "default"}: {
+						Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com")),
+						Listeners: sets.NewSimpleSetOf(ListenerRef{Hostname: "foo.example.com", Port: 123}),
+						Rules: []RouteRule{
+							{
+								Matches: []RuleMatch{
+									{Path: PathRuleMatch{Exact: "/foo/bar"}},
+									{Path: PathRuleMatch{Exact: "/foo/bar/bar/qux"}},
+								},
+								BackendRefs: sets.NewSimpleSetOf(
+									RuleBackendRef{Name: "svc-1", Namespace: "default", Port: 1234, Weight: 1},
+									RuleBackendRef{Name: "svc-2", Namespace: "default", Port: 456, Weight: 2},
+								),
+							},
+						},
+					},
+				}),
+				classes:  maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
+				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{}),
 			},
 		},
 	}
@@ -1178,7 +1227,8 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 			tc.mutate(store)
 
 			if clone.classes.Size() != tc.want.classes.Size() ||
-				clone.gateways.Size() != tc.want.gateways.Size() {
+				clone.gateways.Size() != tc.want.gateways.Size() ||
+				clone.routes.Size() != tc.want.routes.Size() {
 				t.Fatalf("clone = %+v, wanted %+v", clone, tc.want)
 			}
 			tc.want.classes.ForEach(func(ref GatewayClassRef, gwc gatewayClass) {
@@ -1199,6 +1249,15 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 				}
 				if !other.equal(gw) {
 					t.Errorf("gateway = %+v, wanted %+v", other, gw)
+				}
+			})
+			tc.want.routes.ForEach(func(ref RouteRef, r Route) {
+				other, exists := clone.routes.Get(ref)
+				if !exists {
+					t.Fatalf("expected key %+v to be present", ref)
+				}
+				if !other.equal(r) {
+					t.Errorf("route = %+v, wanted %+v", other, r)
 				}
 			})
 		})
