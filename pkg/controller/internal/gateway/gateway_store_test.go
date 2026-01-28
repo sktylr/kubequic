@@ -843,6 +843,154 @@ func TestGatewayStoreGetGatewayClassStatus(t *testing.T) {
 	}
 }
 
+func TestGatewayStoreUpsertRoute(t *testing.T) {
+	ref := RouteRef{Name: "route-1", Namespace: "default"}
+	now := time.Now()
+	tests := []struct {
+		name       string
+		initial    map[RouteRef]Route
+		r          Route
+		want       bool
+		wantRoutes map[RouteRef]Route
+	}{
+		{
+			name:    "empty store inserts route",
+			initial: map[RouteRef]Route{},
+			r:       Route{CreatedAt: now},
+			want:    true,
+			wantRoutes: map[RouteRef]Route{
+				ref: {CreatedAt: now},
+			},
+		},
+		{
+			name: "no change when element exists and is unchanged",
+			initial: map[RouteRef]Route{
+				ref: {
+					CreatedAt: now,
+					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com"), Hostname("web.example.com")),
+					Rules: []RouteRule{
+						{
+							Matches: []RuleMatch{
+								{Path: PathRuleMatch{Exact: "/foo"}},
+							},
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+						},
+					},
+				},
+			},
+			r: Route{
+				CreatedAt: now,
+				Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com"), Hostname("web.example.com")),
+				Rules: []RouteRule{
+					{
+						Matches: []RuleMatch{
+							{Path: PathRuleMatch{Exact: "/foo"}},
+						},
+						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+					},
+				},
+			},
+			want: false,
+			wantRoutes: map[RouteRef]Route{
+				ref: {
+					CreatedAt: now,
+					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com"), Hostname("web.example.com")),
+					Rules: []RouteRule{
+						{
+							Matches: []RuleMatch{
+								{Path: PathRuleMatch{Exact: "/foo"}},
+							},
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "different order of rules triggers change",
+			initial: map[RouteRef]Route{
+				ref: {
+					CreatedAt: now,
+					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com"), Hostname("web.example.com")),
+					Rules: []RouteRule{
+						{
+							Matches: []RuleMatch{
+								{Path: PathRuleMatch{Exact: "/foo"}},
+							},
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+						},
+						{
+							Matches: []RuleMatch{
+								{Path: PathRuleMatch{Prefix: "/foo/bar"}},
+							},
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-2"}),
+						},
+					},
+				},
+			},
+			r: Route{
+				CreatedAt: now,
+				Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com"), Hostname("web.example.com")),
+				Rules: []RouteRule{
+					{
+						Matches: []RuleMatch{
+							{Path: PathRuleMatch{Prefix: "/foo/bar"}},
+						},
+						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-2"}),
+					},
+					{
+						Matches: []RuleMatch{
+							{Path: PathRuleMatch{Exact: "/foo"}},
+						},
+						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+					},
+				},
+			},
+			want: true,
+			wantRoutes: map[RouteRef]Route{
+				ref: {
+					CreatedAt: now,
+					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com"), Hostname("web.example.com")),
+					Rules: []RouteRule{
+						{
+							Matches: []RuleMatch{
+								{Path: PathRuleMatch{Prefix: "/foo/bar"}},
+							},
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-2"}),
+						},
+						{
+							Matches: []RuleMatch{
+								{Path: PathRuleMatch{Exact: "/foo"}},
+							},
+							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1"}),
+						},
+					},
+				},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newGatewayStore()
+			for ref, r := range tc.initial {
+				store.UpsertRoute(ref, r)
+			}
+
+			got := store.UpsertRoute(ref, tc.r)
+
+			if got != tc.want {
+				t.Errorf("UpsertRoute(...) = %t, wanted %t", got, tc.want)
+			}
+			store.mu.RLock()
+			if !stdmaps.EqualFunc(store.routes, tc.wantRoutes, Route.equal) {
+				t.Errorf("stored routes = %+v, wanted %+v", store.routes, tc.wantRoutes)
+			}
+			store.mu.RUnlock()
+		})
+	}
+}
+
 func TestGatewayStoreReadonlyClone(t *testing.T) {
 	tests := []struct {
 		name   string
