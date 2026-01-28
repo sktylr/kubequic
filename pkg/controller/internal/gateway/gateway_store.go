@@ -190,6 +190,21 @@ func (s *gatewayStore) UpsertRoute(ref RouteRef, r Route) bool {
 	return true
 }
 
+// DeleteRoute atomically deletes the resource under the given ref, returning
+// true if the resource existed before deletion.
+func (s *gatewayStore) DeleteRoute(ref RouteRef) bool {
+	ref.normalise()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, exists := s.routes[ref]; !exists {
+		return false
+	}
+
+	delete(s.routes, ref)
+	return true
+}
+
 // ReadonlyClone takes a snapshot of the current store and clones it into a
 // [readonlyGatewayStore].
 func (s *gatewayStore) ReadonlyClone() readonlyGatewayStore {
