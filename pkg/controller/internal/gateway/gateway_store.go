@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/sktylr/kubequic/internal/maps"
@@ -24,6 +25,7 @@ type gatewayStore struct {
 type readonlyGatewayStore struct {
 	gateways *maps.ReadonlyMap[GatewayRef, Gateway]
 	classes  *maps.ReadonlyMap[GatewayClassRef, gatewayClass]
+	routes   *maps.ReadonlyMap[RouteRef, Route]
 }
 
 func newGatewayStore() *gatewayStore {
@@ -235,6 +237,25 @@ func (s *gatewayStore) ReadonlyClone() readonlyGatewayStore {
 					CreatedAt: gwc.CreatedAt,
 					Status:    gwc.Status,
 					Gateways:  sets.CloneToSimple(gwc.Gateways),
+				}
+			}
+			return out
+		}),
+		routes: maps.NewReadonlyMapFunc(s.routes, func(m map[RouteRef]Route) map[RouteRef]Route {
+			out := make(map[RouteRef]Route, len(m))
+			for ref, r := range m {
+				rules := make([]RouteRule, len(r.Rules))
+				for i, rule := range r.Rules {
+					rules[i] = RouteRule{
+						Matches:     slices.Clone(rule.Matches),
+						BackendRefs: sets.CloneToSimple(rule.BackendRefs),
+					}
+				}
+				out[ref] = Route{
+					CreatedAt: r.CreatedAt,
+					Hostnames: sets.CloneToSimple(r.Hostnames),
+					Listeners: sets.CloneToSimple(r.Listeners),
+					Rules:     rules,
 				}
 			}
 			return out
