@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/sktylr/kubequic/internal/sets"
@@ -17,6 +18,11 @@ const (
 	// The controller is aware of the class and manages it.
 	GatewayClassStatusManaged
 )
+
+// BlockForwardingWeight can be used in [RuleBackendRef.Weight] to indicate
+// that no traffic should flow to this backend ref. It is only relevant if a
+// single [RuleBackendRef] is included in a [RouteRule].
+const BlockForwardingWeight = -1
 
 const namespaceDefault = "default"
 
@@ -89,6 +95,83 @@ type Listener struct {
 	Certificates sets.Set[tls.CertificateRef]
 }
 
+// RouteRef defines the name and namespace pair under which a [Route] is known.
+type RouteRef struct {
+	Name      string
+	Namespace string
+}
+
+// Route defines routing rules that can be attached to gateway listeners.
+type Route struct {
+	// CreatedAt is the time at which the [Route] was created in Kubernetes.
+	CreatedAt time.Time
+	// Hostnames is the set of hostnames that this route matches against. When
+	// empty, the route matches against all incoming hostnames but will only be
+	// selected for comparison if a parent listener matches against the
+	// incoming request.
+	Hostnames sets.Set[Hostname]
+	// Rules defines the list of rule that the Route matches against. The
+	// insertion order must be the same order the rules appear in Kubernetes.
+	Rules []RouteRule
+	// Listeners defines the set of listeners the route is attached to. The
+	// route is only considered for matching purposes if the request matches
+	// against the parent listener.
+	Listeners sets.Set[ListenerRef]
+}
+
+type RouteRule struct {
+	// Matches defines the list of matches this rule matches against. The
+	// matches are treated as a logical OR, meaning only 1 needs to be
+	// satisfied for this rule to match.
+	Matches []RuleMatch
+	// BackendRefs defines the set of backend refs this rule resolves to.
+	BackendRefs sets.Set[RuleBackendRef]
+}
+
+// RuleMatch defines the specific rules that a request must match.
+type RuleMatch struct {
+	// Path defines the rule that the path must conform to.
+	Path PathRuleMatch
+}
+
+// PathRuleMatch defines a rule over the request's path. Only exactly one of
+// Prefix, Exact or Regex should be populated. In the case where more than one
+// is populated, Exact takes precedence over Prefix which takes precedence over
+// Regex.
+type PathRuleMatch struct {
+	// Exact indicates the exact string the request's path must match
+	Exact string
+	// Prefix indicates the exact string the request's path must start with.
+	// Matching is performed on a segment basis. Given the Prefix /abc, the
+	// paths /abc, /abc/ and /abc/def would all match, but /abcd would not.
+	Prefix string
+	// Regex denotes the regular expression that the path must match.
+	Regex string
+}
+
+// RuleBackendRef defines a backend target for a given route. Multiple backend
+// refs may be attached to a single [RouteRule].
+type RuleBackendRef struct {
+	// The name of the referenced object.
+	Name string
+	// The namespace the referenced object resides in.
+	Namespace string
+	// The kind of the target. Accepted values: "Service".
+	Kind string
+	// The group of the target. Accepted values: "", "core".
+	Group string
+	// The service port to target. Must be supplied.
+	Port uint16
+	// The weighting to assign to this target. If only one [RuleBackendRef]
+	// exists in a single [RouteRule], all traffic is sent to that target
+	// regardless of weight, unless the weight is set to -1. If multiple
+	// targets exist for a single rule, the proportion of traffic sent to each
+	// backend is calculated as weight/(sum of all weights in
+	// [RouteRule.BackendRefs]). Negative values, apart from the aforementioned
+	// case are not allowed and will be ignored.
+	Weight int32
+}
+
 // equal compares two [Gateway] objects to determine if they are logically
 // equivalent.
 func (g Gateway) equal(other Gateway) bool {
@@ -102,5 +185,23 @@ func (g Gateway) equal(other Gateway) bool {
 func (gr *GatewayRef) normalise() {
 	if gr.Namespace == "" {
 		gr.Namespace = namespaceDefault
+	}
+}
+
+// equal compares two [Route] objects for equivalence.
+func (r Route) equal(other Route) bool {
+	return r.CreatedAt.Equal(other.CreatedAt) &&
+		sets.Equal(r.Hostnames, other.Hostnames) &&
+		sets.Equal(r.Listeners, other.Listeners) &&
+		slices.EqualFunc(r.Rules, other.Rules, func(a, b RouteRule) bool {
+			return sets.Equal(a.BackendRefs, b.BackendRefs) &&
+				slices.Equal(a.Matches, b.Matches)
+		})
+}
+
+// normalise substitutes an empty namespace for the "default" namespace.
+func (rr *RouteRef) normalise() {
+	if rr.Namespace == "" {
+		rr.Namespace = namespaceDefault
 	}
 }
