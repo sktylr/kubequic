@@ -291,6 +291,28 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "normalises ref",
+			initial: map[GatewayRef]Gateway{
+				{Name: ref.Name}: {
+					CreatedAt: time.Date(2026, time.January, 8, 7, 6, 5, 4, time.UTC),
+					Class:     gwc,
+					Listeners: map[ListenerRef]Listener{},
+				},
+			},
+			gw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 9, 8, 7, 6, 5, time.UTC),
+				Class:     gwc,
+				Listeners: map[ListenerRef]Listener{},
+			},
+			want: true,
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref),
+					Status:   GatewayClassStatusManaged,
+				},
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -323,7 +345,7 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 }
 
 func TestGatewayStoreDeleteGateway(t *testing.T) {
-	ref := GatewayRef{Namespace: "ns", Name: "gw-1"}
+	ref := GatewayRef{Namespace: "default", Name: "gw-1"}
 	tests := []struct {
 		name        string
 		setup       func(s *gatewayStore)
@@ -415,6 +437,31 @@ func TestGatewayStoreDeleteGateway(t *testing.T) {
 				"gwc": {Gateways: sets.NewSimpleSetOf(GatewayRef{Namespace: "default", Name: "gw-2"})},
 			},
 		},
+		{
+			name: "normalises ref",
+			setup: func(s *gatewayStore) {
+				s.UpsertGateway(GatewayRef{Name: ref.Name}, Gateway{
+					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "example.com", Port: 443}: {
+							Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Name: "tls"}),
+						},
+					},
+					Class: GatewayClassRef("gwc"),
+				})
+			},
+			wantDelete: true,
+			wantGw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "example.com", Port: 443}: {
+						Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Name: "tls", Group: "core"}),
+					},
+				},
+				Class: GatewayClassRef("gwc"),
+			},
+			wantClasses: map[GatewayClassRef]gatewayClass{},
+		},
 	}
 
 	for _, tc := range tests {
@@ -475,6 +522,13 @@ func TestGatewayStoreIsWatchedGateway(t *testing.T) {
 			name: "present",
 			setup: func(s *gatewayStore) {
 				s.UpsertGateway(ref, Gateway{})
+			},
+			want: true,
+		},
+		{
+			name: "normalises ref",
+			setup: func(s *gatewayStore) {
+				s.UpsertGateway(GatewayRef{Name: ref.Name}, Gateway{})
 			},
 			want: true,
 		},

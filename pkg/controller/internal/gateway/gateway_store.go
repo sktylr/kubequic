@@ -45,6 +45,7 @@ func (s *gatewayStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 		ln.Certificates = certs
 		gw.Listeners[lnRef] = ln
 	}
+	ref.normalise()
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -82,6 +83,7 @@ func (s *gatewayStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 // already been deleted from the store, a zero-value [Gateway] and false are
 // returned.
 func (s *gatewayStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
+	ref.normalise()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -100,6 +102,7 @@ func (s *gatewayStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
 
 // IsWatchedGateway indicates whether the given gateway is stored in the store.
 func (s *gatewayStore) IsWatchedGateway(ref GatewayRef) bool {
+	ref.normalise()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	_, exists := s.gateways[ref]

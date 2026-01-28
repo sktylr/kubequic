@@ -18,6 +18,8 @@ const (
 	GatewayClassStatusManaged
 )
 
+const namespaceDefault = "default"
+
 // Hostname defines a virtual hostname that the Gateway accepts traffic on. It
 // is logically equivalent to a TLS SNI or a HTTP Host header. It can either be
 // an exact match (e.g, "example.com"), or a wildcard match (e.g.
@@ -94,4 +96,11 @@ func (g Gateway) equal(other Gateway) bool {
 		maps.EqualFunc(g.Listeners, other.Listeners, func(a, b Listener) bool {
 			return sets.Equal(a.Certificates, b.Certificates)
 		})
+}
+
+// normalise substitutes an empty namespace for the "default" namespace.
+func (gr *GatewayRef) normalise() {
+	if gr.Namespace == "" {
+		gr.Namespace = namespaceDefault
+	}
 }
