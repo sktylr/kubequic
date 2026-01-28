@@ -16,6 +16,7 @@ type gatewayStore struct {
 	mu       sync.RWMutex
 	gateways map[GatewayRef]Gateway
 	classes  map[GatewayClassRef]gatewayClass
+	routes   map[RouteRef]Route
 }
 
 // readonlyGatewayStore is a structural clone of [gatewayStore] whose
@@ -29,6 +30,7 @@ func newGatewayStore() *gatewayStore {
 	return &gatewayStore{
 		gateways: make(map[GatewayRef]Gateway),
 		classes:  make(map[GatewayClassRef]gatewayClass),
+		routes:   make(map[RouteRef]Route),
 	}
 }
 
@@ -161,6 +163,22 @@ func (s *gatewayStore) GetGatewayClassStatus(ref GatewayClassRef) GatewayClassSt
 		return GatewayClassStatusUnknown
 	}
 	return gwc.Status
+}
+
+// UpsertRoute atomically inserts or updates the route under the given ref,
+// returning false if no update was made and true otherwise.
+func (s *gatewayStore) UpsertRoute(ref RouteRef, r Route) bool {
+	ref.normalise()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	old, exists := s.routes[ref]
+	if exists && old.equal(r) {
+		return false
+	}
+
+	s.routes[ref] = r
+	return true
 }
 
 // ReadonlyClone takes a snapshot of the current store and clones it into a
