@@ -1032,6 +1032,48 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 	}
 }
 
+func TestGatewayStoreDeleteRoute(t *testing.T) {
+	ref := RouteRef{Namespace: "default", Name: "route-1"}
+	tests := []struct {
+		name    string
+		initial map[RouteRef]Route
+		want    bool
+	}{
+		{
+			name:    "empty store returns false",
+			initial: map[RouteRef]Route{},
+			want:    false,
+		},
+		{
+			name: "ref previously present returns true",
+			initial: map[RouteRef]Route{
+				ref: {CreatedAt: time.Now()},
+			},
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newGatewayStore()
+			for ref, r := range tc.initial {
+				s.UpsertRoute(ref, r)
+			}
+
+			got := s.DeleteRoute(ref)
+
+			if got != tc.want {
+				t.Errorf("DeleteRoute(...) = %t, wanted %t", got, tc.want)
+			}
+			s.mu.RLock()
+			if _, exists := s.routes[ref]; exists {
+				t.Fatal("route existed after deletion")
+			}
+			s.mu.RUnlock()
+		})
+	}
+}
+
 func TestGatewayStoreReadonlyClone(t *testing.T) {
 	tests := []struct {
 		name   string
