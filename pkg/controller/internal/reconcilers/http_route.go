@@ -16,8 +16,9 @@ import (
 )
 
 var (
-	errUnrecognisedBackendKind  = errors.New("reconcilers/route: unrecognised BackendRef Kind")
-	errUnrecognisedBackendGroup = errors.New("reconcilers/route: unrecognised BackendRef Group")
+	ErrHTTPRouteReconcilerSetupFailed = errors.New("reconcilers/route: failed to setup reconciler")
+	errUnrecognisedBackendKind        = errors.New("reconcilers/route: unrecognised BackendRef Kind")
+	errUnrecognisedBackendGroup       = errors.New("reconcilers/route: unrecognised BackendRef Group")
 )
 
 type httpRouteReconciler struct {
@@ -88,6 +89,13 @@ func (r *httpRouteReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	l.Info("Pushed HTTPRoute to store")
 
 	return ctrl.Result{}, nil
+}
+
+func (r *httpRouteReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := ctrl.NewControllerManagedBy(mgr).For(&gwv1.HTTPRoute{}).Complete(r); err != nil {
+		return errors.Join(ErrHTTPRouteReconcilerSetupFailed, err)
+	}
+	return nil
 }
 
 // buildInternalRule translates a [gwv1.HTTPRouteRule] into an equivalent

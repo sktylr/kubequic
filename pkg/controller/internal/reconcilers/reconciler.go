@@ -36,6 +36,7 @@ func ConfigureReconcilers(
 		newServiceReconciler(client, l.WithName("Service"), backendTLS),
 		newGatewayClassReconciler(client, l.WithName("GatewayClass"), gwMgr),
 		newGatewayReconciler(client, l.WithName("Gateway"), gwMgr),
+		newHTTPRouteReconciler(client, l.WithName("HTTPRoute"), gwMgr),
 	}
 
 	for _, rec := range reconcilers {
