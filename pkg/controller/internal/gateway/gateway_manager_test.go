@@ -950,6 +950,70 @@ func TestGatewayManagerUpsertRoute(t *testing.T) {
 	}
 }
 
+func TestGatewayManagerDeleteRoute(t *testing.T) {
+	ref := RouteRef{Name: "route-1", Namespace: "default"}
+	tests := []struct {
+		name         string
+		setup        func(m *gatewayManager)
+		wantCallback bool
+	}{
+		{
+			name:         "empty store does not trigger callback",
+			setup:        func(m *gatewayManager) {},
+			wantCallback: false,
+		},
+		{
+			name: "callback triggered when element existed before deletion",
+			setup: func(m *gatewayManager) {
+				m.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.com", Port: 123}:     {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+						{Hostname: "*.site.net", Port: 80}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+					},
+				})
+				m.UpsertGateway(GatewayRef{Name: "gw-2", Namespace: "default"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.foo", Port: 443}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+					},
+				})
+				m.UpsertRoute(ref, Route{
+					CreatedAt:  time.Now(),
+					ParentRefs: sets.NewSimpleSetOf(RouteParentRef{Name: "gw-1", Namespace: "default", Kind: "Gateway"}),
+				})
+			},
+			wantCallback: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := &MockAdapter{}
+			mgr := &gatewayManager{s: newGatewayStore(), onChangeFn: adapter.OnChange}
+			tc.setup(mgr)
+			mgr.version.Store(0)
+			adapter.Calls = 0
+
+			mgr.DeleteRoute(ref)
+
+			called := adapter.Calls == 1
+			if called != tc.wantCallback {
+				t.Fatalf("UpsertRoute(...) callback invoked = %t, wanted %t", called, tc.wantCallback)
+			}
+			version := mgr.version.Load()
+			if tc.wantCallback && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantCallback && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
+			}
+			mgr.s.mu.RLock()
+			if _, exists := mgr.s.routes[ref]; exists {
+				t.Fatalf("expected ref %+v to be deleted, store = %+v", ref, mgr.s.routes)
+			}
+			mgr.s.mu.RUnlock()
+		})
+	}
+}
+
 func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 	tests := []struct {
 		name   string
