@@ -140,6 +140,12 @@ func (m *gatewayManager) GetGatewayClassStatus(ref GatewayClassRef) GatewayClass
 	return m.s.GetGatewayClassStatus(ref)
 }
 
+func (m *gatewayManager) UpsertRoute(ref RouteRef, r Route) {
+	if m.s.UpsertRoute(ref, r) {
+		m.onChange()
+	}
+}
+
 func (m *gatewayManager) SnapshotToRequest() client.UpsertGatewayRequest {
 	// We load the version before cloning the TLS pool. In theory, a write may
 	// sneak in between these two actions, however if we take the version after

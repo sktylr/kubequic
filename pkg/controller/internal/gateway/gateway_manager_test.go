@@ -776,6 +776,180 @@ func TestGatewayManagerGetGatewayClassStatus(t *testing.T) {
 	}
 }
 
+func TestGatewayManagerUpsertRoute(t *testing.T) {
+	ref := RouteRef{Name: "route-1", Namespace: "default"}
+	now := time.Now()
+	tests := []struct {
+		name         string
+		setup        func(m *gatewayManager)
+		route        Route
+		wantCallback bool
+		want         *route
+	}{
+		{
+			name: "insert triggers callback if > 0 listeners attached",
+			setup: func(m *gatewayManager) {
+				m.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.com", Port: 123}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+					},
+				})
+			},
+			route: Route{
+				CreatedAt: now,
+				Hostnames: sets.NewSimpleSetOf(Hostname("*.foo.com"), Hostname("bar.com")),
+				ParentRefs: sets.NewSimpleSetOf(
+					RouteParentRef{Name: "gw-1", Namespace: "default", Kind: "Gateway"},
+					RouteParentRef{Name: "gw-2", Namespace: "default", Kind: "Gateway"},
+				),
+			},
+			wantCallback: true,
+			want: &route{
+				CreatedAt: now,
+				Hostnames: sets.NewSimpleSetOf(Hostname("*.foo.com"), Hostname("bar.com")),
+				Listeners: sets.NewSimpleSetOf(ListenerRef{Hostname: "*.com", Port: 123}),
+			},
+		},
+		{
+			name:  "insert does not trigger callback if 0 listeners attached",
+			setup: func(m *gatewayManager) {},
+			route: Route{
+				CreatedAt: now,
+				Hostnames: sets.NewSimpleSetOf(Hostname("*.foo.com"), Hostname("bar.com")),
+				ParentRefs: sets.NewSimpleSetOf(
+					RouteParentRef{Name: "gw-1", Namespace: "default", Kind: "Gateway"},
+					RouteParentRef{Name: "gw-2", Namespace: "default", Kind: "Gateway"},
+				),
+			},
+			wantCallback: false,
+			want:         nil,
+		},
+		{
+			name: "update triggers callback if fields changed",
+			setup: func(m *gatewayManager) {
+				m.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.com", Port: 123}:     {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+						{Hostname: "*.site.net", Port: 80}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+					},
+				})
+				m.UpsertGateway(GatewayRef{Name: "gw-2", Namespace: "default"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.foo", Port: 443}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+					},
+				})
+				m.UpsertRoute(ref, Route{
+					CreatedAt:  now,
+					ParentRefs: sets.NewSimpleSetOf(RouteParentRef{Name: "gw-1", Namespace: "default", Kind: "Gateway"}),
+				})
+			},
+			route: Route{
+				CreatedAt: now,
+				Hostnames: sets.NewSimpleSetOf(Hostname("hello.com"), Hostname("foo.site.net")),
+				ParentRefs: sets.NewSimpleSetOf(
+					RouteParentRef{Name: "gw-1", Namespace: "default", Kind: "Gateway"},
+					RouteParentRef{Name: "gw-2", Namespace: "default", Kind: "Gateway"},
+				),
+			},
+			wantCallback: true,
+			want: &route{
+				CreatedAt: now,
+				Hostnames: sets.NewSimpleSetOf(Hostname("hello.com"), Hostname("foo.site.net")),
+				Listeners: sets.NewSimpleSetOf(
+					ListenerRef{Hostname: "*.com", Port: 123},
+					ListenerRef{Hostname: "*.site.net", Port: 80},
+					ListenerRef{Hostname: "*.foo", Port: 443},
+				),
+			},
+		},
+		{
+			name: "update does not trigger callback if no fields changed",
+			setup: func(m *gatewayManager) {
+				m.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.com", Port: 123}:     {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+						{Hostname: "*.site.net", Port: 80}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+					},
+				})
+				m.UpsertRoute(ref, Route{
+					CreatedAt:  now,
+					Hostnames:  sets.NewSimpleSetOf(Hostname("hello.com"), Hostname("foo.site.net")),
+					ParentRefs: sets.NewSimpleSetOf(RouteParentRef{Name: "gw-1", Namespace: "default", Kind: "Gateway"}),
+				})
+			},
+			route: Route{
+				CreatedAt:  now,
+				Hostnames:  sets.NewSimpleSetOf(Hostname("hello.com"), Hostname("foo.site.net")),
+				ParentRefs: sets.NewSimpleSetOf(RouteParentRef{Name: "gw-1", Namespace: "default", Kind: "Gateway"}),
+			},
+			wantCallback: false,
+			want: &route{
+				CreatedAt: now,
+				Hostnames: sets.NewSimpleSetOf(Hostname("hello.com"), Hostname("foo.site.net")),
+				Listeners: sets.NewSimpleSetOf(
+					ListenerRef{Hostname: "*.com", Port: 123},
+					ListenerRef{Hostname: "*.site.net", Port: 80},
+				),
+			},
+		},
+		{
+			name: "update deletes route if no listeners resolve",
+			setup: func(m *gatewayManager) {
+				m.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.com", Port: 123}:     {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+						{Hostname: "*.site.net", Port: 80}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+					},
+				})
+				m.UpsertRoute(ref, Route{
+					CreatedAt:  now,
+					Hostnames:  sets.NewSimpleSetOf(Hostname("hello.com"), Hostname("foo.site.net")),
+					ParentRefs: sets.NewSimpleSetOf(RouteParentRef{Name: "gw-1", Namespace: "default", Kind: "Gateway"}),
+				})
+			},
+			route: Route{
+				CreatedAt:  now,
+				Hostnames:  sets.NewSimpleSetOf(Hostname("hello.com"), Hostname("foo.site.net")),
+				ParentRefs: sets.NewSimpleSetOf(RouteParentRef{Name: "gw-2", Namespace: "default", Kind: "Gateway"}),
+			},
+			wantCallback: true,
+			want:         nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := &MockAdapter{}
+			mgr := &gatewayManager{s: newGatewayStore(), onChangeFn: adapter.OnChange}
+			tc.setup(mgr)
+			mgr.version.Store(0)
+			adapter.Calls = 0
+
+			mgr.UpsertRoute(ref, tc.route)
+
+			called := adapter.Calls == 1
+			if called != tc.wantCallback {
+				t.Fatalf("UpsertRoute(...) callback invoked = %t, wanted %t", called, tc.wantCallback)
+			}
+			version := mgr.version.Load()
+			if tc.wantCallback && version != 1 {
+				t.Errorf("version = %d, expected to be incremented to 1", version)
+			} else if !tc.wantCallback && version != 0 {
+				t.Errorf("version = %d, expected to be left at 0", version)
+			}
+			mgr.s.mu.RLock()
+			route, ok := mgr.s.routes[ref]
+			if ok != (tc.want != nil) {
+				t.Fatalf("route stored = %t, wanted %t", ok, tc.want != nil)
+			}
+			if tc.want != nil && !route.Equal(*tc.want) {
+				t.Errorf("route = %+v, wanted %+v", route, *tc.want)
+			}
+			mgr.s.mu.RUnlock()
+		})
+	}
+}
+
 func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 	tests := []struct {
 		name   string
