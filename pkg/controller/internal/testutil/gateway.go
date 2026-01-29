@@ -16,6 +16,7 @@ type FakeGatewayManager struct {
 	GetGatewayClassStatusArgs      []gateway.GatewayClassRef
 	GetGatewayClassStatusResponses []gateway.GatewayClassStatus
 	UpsertRouteArgs                []UpsertRouteArgs
+	DeleteRouteArgs                []gateway.RouteRef
 	SnapshotToRequestResponses     []client.UpsertGatewayRequest
 }
 
@@ -56,6 +57,7 @@ func NewFakeGatewayManager() gateway.GatewayManager {
 		GetGatewayClassStatusArgs:      make([]gateway.GatewayClassRef, 0),
 		GetGatewayClassStatusResponses: make([]gateway.GatewayClassStatus, 0),
 		UpsertRouteArgs:                make([]UpsertRouteArgs, 0),
+		DeleteRouteArgs:                make([]gateway.RouteRef, 0),
 		SnapshotToRequestResponses:     make([]client.UpsertGatewayRequest, 0),
 	}
 }
@@ -106,6 +108,10 @@ func (m *FakeGatewayManager) GetGatewayClassStatus(ref gateway.GatewayClassRef) 
 
 func (m *FakeGatewayManager) UpsertRoute(ref gateway.RouteRef, r gateway.Route) {
 	m.UpsertRouteArgs = append(m.UpsertRouteArgs, UpsertRouteArgs{Ref: ref, Route: r})
+}
+
+func (m *FakeGatewayManager) DeleteRoute(ref gateway.RouteRef) {
+	m.DeleteRouteArgs = append(m.DeleteRouteArgs, ref)
 }
 
 func (m *FakeGatewayManager) SnapshotToRequest() client.UpsertGatewayRequest {
