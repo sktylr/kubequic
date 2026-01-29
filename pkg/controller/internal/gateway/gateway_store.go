@@ -208,7 +208,15 @@ func (s *gatewayStore) UpsertRoute(ref RouteRef, r Route) bool {
 	})
 
 	old, exists := s.routes[ref]
-	if exists && old.Equal(route) {
+	if exists {
+		if old.Equal(route) {
+			return false
+		}
+		if route.Listeners.Size() == 0 {
+			delete(s.routes, ref)
+			return true
+		}
+	} else if !exists && route.Listeners.Size() == 0 {
 		return false
 	}
 
