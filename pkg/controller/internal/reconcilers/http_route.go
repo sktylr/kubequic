@@ -1,0 +1,169 @@
+package reconcilers
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+
+	"github.com/go-logr/logr"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
+
+	"github.com/sktylr/kubequic/internal/sets"
+	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
+)
+
+var (
+	errUnrecognisedBackendKind  = errors.New("reconcilers/route: unrecognised BackendRef Kind")
+	errUnrecognisedBackendGroup = errors.New("reconcilers/route: unrecognised BackendRef Group")
+)
+
+type httpRouteReconciler struct {
+	c     client.Client
+	log   logr.Logger
+	gwMgr gateway.GatewayManager
+}
+
+// newHTTPRouteReconciler constructs a reconciler that tracks changes to
+// [gwv1.HTTPRoute] objects so the data plane can route requests correctly.
+func newHTTPRouteReconciler(c client.Client, log logr.Logger, gwMgr gateway.GatewayManager) *httpRouteReconciler {
+	return &httpRouteReconciler{c: c, log: log, gwMgr: gwMgr}
+}
+
+func (r *httpRouteReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	l := r.log.WithValues("httproute", req.NamespacedName)
+	var hr gwv1.HTTPRoute
+
+	l.Info("Reconciling HTTPRoute object...")
+	if err := r.c.Get(ctx, req.NamespacedName, &hr); err != nil {
+		if err = client.IgnoreNotFound(err); err != nil {
+			l.Error(err, "Unable to fetch HTTPRoute")
+			return ctrl.Result{}, err
+		}
+		l.Info("Deleting HTTPRoute")
+		r.gwMgr.DeleteRoute(gateway.RouteRef{Name: req.Name, Namespace: req.Namespace})
+		return ctrl.Result{}, nil
+	}
+
+	route := gateway.Route{
+		CreatedAt:  hr.CreationTimestamp.Time,
+		Hostnames:  sets.NewSimpleSet[gateway.Hostname](),
+		Rules:      make([]gateway.RouteRule, 0, len(hr.Spec.Rules)),
+		ParentRefs: sets.NewSimpleSet[gateway.RouteParentRef](),
+	}
+
+	for _, hn := range hr.Spec.Hostnames {
+		route.Hostnames.Add(gateway.Hostname(hn))
+	}
+
+	for _, parent := range hr.Spec.ParentRefs {
+		pr := gateway.RouteParentRef{Name: string(parent.Name), Kind: "Gateway", Group: "gateway.networking.k8s.io"}
+		if parent.Namespace == nil || *parent.Namespace == "" {
+			pr.Namespace = hr.Namespace
+		} else {
+			pr.Namespace = string(*parent.Namespace)
+		}
+		if parent.Kind != nil {
+			pr.Kind = string(*parent.Kind)
+		}
+		if parent.Group != nil {
+			pr.Group = string(*parent.Group)
+		}
+
+		route.ParentRefs.Add(pr)
+	}
+
+	for _, rule := range hr.Spec.Rules {
+		toStore, err := buildInternalRule(req, rule, l)
+		if err != nil {
+			l.Error(err, "Failed to build internal rule")
+		} else {
+			route.Rules = append(route.Rules, toStore)
+		}
+	}
+
+	r.gwMgr.UpsertRoute(gateway.RouteRef{Name: req.Name, Namespace: req.Namespace}, route)
+	l.Info("Pushed HTTPRoute to store")
+
+	return ctrl.Result{}, nil
+}
+
+// buildInternalRule translates a [gwv1.HTTPRouteRule] into an equivalent
+// [gateway.RouteRule], returning an error if the result does not make sense
+// semantically.
+func buildInternalRule(req ctrl.Request, rule gwv1.HTTPRouteRule, l logr.Logger) (gateway.RouteRule, error) {
+	matches := make([]gateway.RuleMatch, 0, len(rule.Matches))
+	for _, match := range rule.Matches {
+		m, err := constructRuleMatch(match)
+		if err != nil {
+			l.Error(err, "Failed to extract match rules")
+		} else {
+			matches = append(matches, m)
+		}
+	}
+	backends := sets.NewSimpleSet[gateway.RuleBackendRef]()
+	for _, be := range rule.BackendRefs {
+		ref, err := constructRuleBackend(req, be)
+		if err != nil {
+			l.Error(err, "Failed to extract backend target")
+		} else {
+			backends.Add(ref)
+		}
+	}
+
+	if len(matches) == 0 || backends.Size() == 0 {
+		return gateway.RouteRule{}, errors.New("reconcilers/route: route has no rules or backends")
+	}
+	return gateway.RouteRule{BackendRefs: backends, Matches: matches}, nil
+}
+
+// constructRuleMatch builds a [gateway.RuleMatch] from the given
+// [gwv1.HTTPRouteMatch], returning an error if the match is poorly formed.
+func constructRuleMatch(match gwv1.HTTPRouteMatch) (gateway.RuleMatch, error) {
+	if match.Path == nil {
+		return gateway.RuleMatch{Path: gateway.PathRuleMatch{Prefix: "/"}}, nil
+	}
+	if match.Path.Value != nil {
+		if match.Path.Type == nil || *match.Path.Type == gwv1.PathMatchPathPrefix {
+			return gateway.RuleMatch{Path: gateway.PathRuleMatch{Prefix: *match.Path.Value}}, nil
+		} else if *match.Path.Type == gwv1.PathMatchExact {
+			return gateway.RuleMatch{Path: gateway.PathRuleMatch{Exact: *match.Path.Value}}, nil
+		} else if *match.Path.Type == gwv1.PathMatchRegularExpression {
+			if _, err := regexp.Compile(*match.Path.Value); err != nil {
+				return gateway.RuleMatch{}, fmt.Errorf("%w: regex is poorly formed", err)
+			}
+			return gateway.RuleMatch{Path: gateway.PathRuleMatch{Regex: *match.Path.Value}}, nil
+		}
+	}
+	return gateway.RuleMatch{}, errors.New("reconcilers/route: poorly formed HTTPRouteMatch")
+}
+
+// constructRuleBackend constructs a [gateway.RuleBackendRef] from the given
+// [gwv1.HTTPBackendRef], returning an error if the ref is poorly formed.
+func constructRuleBackend(req ctrl.Request, beRef gwv1.HTTPBackendRef) (gateway.RuleBackendRef, error) {
+	ref := gateway.RuleBackendRef{Name: string(beRef.Name), Namespace: req.Namespace, Weight: 1, Kind: "Service"}
+	if beRef.Group != nil {
+		if *beRef.Group != "core" && *beRef.Group != "" {
+			return gateway.RuleBackendRef{}, fmt.Errorf("%w: Group=%s", errUnrecognisedBackendGroup, *beRef.Group)
+		}
+		ref.Group = string(*beRef.Group)
+	}
+	if beRef.Kind != nil {
+		if *beRef.Kind != "Service" {
+			return gateway.RuleBackendRef{}, fmt.Errorf("%w: Kind=%s", errUnrecognisedBackendKind, *beRef.Kind)
+		}
+		ref.Kind = string(*beRef.Kind)
+	}
+	if beRef.Weight != nil {
+		ref.Weight = *beRef.Weight
+	}
+	if ref.Weight == 0 {
+		return gateway.RuleBackendRef{}, errors.New("reconcilers/route: backend has 0 weight")
+	}
+	if beRef.Namespace != nil && *beRef.Namespace != "" {
+		ref.Namespace = string(*beRef.Namespace)
+	}
+	return ref, nil
+}
