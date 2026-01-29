@@ -17,7 +17,7 @@ type gatewayStore struct {
 	mu       sync.RWMutex
 	gateways map[GatewayRef]Gateway
 	classes  map[GatewayClassRef]gatewayClass
-	routes   map[RouteRef]Route
+	routes   map[RouteRef]route
 }
 
 // readonlyGatewayStore is a structural clone of [gatewayStore] whose
@@ -25,14 +25,14 @@ type gatewayStore struct {
 type readonlyGatewayStore struct {
 	gateways *maps.ReadonlyMap[GatewayRef, Gateway]
 	classes  *maps.ReadonlyMap[GatewayClassRef, gatewayClass]
-	routes   *maps.ReadonlyMap[RouteRef, Route]
+	routes   *maps.ReadonlyMap[RouteRef, route]
 }
 
 func newGatewayStore() *gatewayStore {
 	return &gatewayStore{
 		gateways: make(map[GatewayRef]Gateway),
 		classes:  make(map[GatewayClassRef]gatewayClass),
-		routes:   make(map[RouteRef]Route),
+		routes:   make(map[RouteRef]route),
 	}
 }
 
@@ -183,12 +183,36 @@ func (s *gatewayStore) UpsertRoute(ref RouteRef, r Route) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	route := route{
+		CreatedAt: r.CreatedAt,
+		Hostnames: r.Hostnames,
+		Rules:     r.Rules,
+		Listeners: sets.NewSimpleSet[ListenerRef](),
+	}
+	r.ParentRefs.ForEach(func(rpr RouteParentRef) {
+		if !rpr.isGateway() {
+			return
+		}
+		gwRef := GatewayRef{
+			Name:      rpr.Name,
+			Namespace: rpr.Namespace,
+		}
+		gwRef.normalise()
+		gw, exists := s.gateways[gwRef]
+		if !exists {
+			return
+		}
+		for ref := range gw.Listeners {
+			route.Listeners.Add(ref)
+		}
+	})
+
 	old, exists := s.routes[ref]
-	if exists && old.equal(r) {
+	if exists && old.Equal(route) {
 		return false
 	}
 
-	s.routes[ref] = r
+	s.routes[ref] = route
 	return true
 }
 
@@ -241,8 +265,8 @@ func (s *gatewayStore) ReadonlyClone() readonlyGatewayStore {
 			}
 			return out
 		}),
-		routes: maps.NewReadonlyMapFunc(s.routes, func(m map[RouteRef]Route) map[RouteRef]Route {
-			out := make(map[RouteRef]Route, len(m))
+		routes: maps.NewReadonlyMapFunc(s.routes, func(m map[RouteRef]route) map[RouteRef]route {
+			out := make(map[RouteRef]route, len(m))
 			for ref, r := range m {
 				rules := make([]RouteRule, len(r.Rules))
 				for i, rule := range r.Rules {
@@ -251,7 +275,7 @@ func (s *gatewayStore) ReadonlyClone() readonlyGatewayStore {
 						BackendRefs: sets.CloneToSimple(rule.BackendRefs),
 					}
 				}
-				out[ref] = Route{
+				out[ref] = route{
 					CreatedAt: r.CreatedAt,
 					Hostnames: sets.CloneToSimple(r.Hostnames),
 					Listeners: sets.CloneToSimple(r.Listeners),
