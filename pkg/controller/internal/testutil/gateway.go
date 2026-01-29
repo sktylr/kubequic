@@ -15,6 +15,7 @@ type FakeGatewayManager struct {
 	DeleteGatewayClassArgs         []gateway.GatewayClassRef
 	GetGatewayClassStatusArgs      []gateway.GatewayClassRef
 	GetGatewayClassStatusResponses []gateway.GatewayClassStatus
+	UpsertRouteArgs                []UpsertRouteArgs
 	SnapshotToRequestResponses     []client.UpsertGatewayRequest
 }
 
@@ -34,6 +35,11 @@ type UpsertGatewayClassArgs struct {
 	GatewayClass gateway.GatewayClass
 }
 
+type UpsertRouteArgs struct {
+	Ref   gateway.RouteRef
+	Route gateway.Route
+}
+
 // NewFakeGatewayManager provides an implementation of
 // [gateway.GatewayManager] that can be used in unit tests. It exposes the
 // arguments made in function calls in the order they were made. Like
@@ -49,6 +55,7 @@ func NewFakeGatewayManager() gateway.GatewayManager {
 		DeleteGatewayClassArgs:         make([]gateway.GatewayClassRef, 0),
 		GetGatewayClassStatusArgs:      make([]gateway.GatewayClassRef, 0),
 		GetGatewayClassStatusResponses: make([]gateway.GatewayClassStatus, 0),
+		UpsertRouteArgs:                make([]UpsertRouteArgs, 0),
 		SnapshotToRequestResponses:     make([]client.UpsertGatewayRequest, 0),
 	}
 }
@@ -95,6 +102,10 @@ func (m *FakeGatewayManager) GetGatewayClassStatus(ref gateway.GatewayClassRef) 
 	next := m.GetGatewayClassStatusResponses[0]
 	m.GetGatewayClassStatusResponses = m.GetGatewayClassStatusResponses[1:]
 	return next
+}
+
+func (m *FakeGatewayManager) UpsertRoute(ref gateway.RouteRef, r gateway.Route) {
+	m.UpsertRouteArgs = append(m.UpsertRouteArgs, UpsertRouteArgs{Ref: ref, Route: r})
 }
 
 func (m *FakeGatewayManager) SnapshotToRequest() client.UpsertGatewayRequest {
