@@ -40,6 +40,10 @@ type GatewayManager interface {
 	// invoking a callback if the route changes state. A route will be deleted
 	// if its parent refs reference no known listeners.
 	UpsertRoute(ref RouteRef, r Route)
+	// DeleteRoute atomically deletes the route under the given ref. A callback
+	// is invoked if the deletion was meaningful (i.e. the element existed
+	// before deletion).
+	DeleteRoute(ref RouteRef)
 	// SnapshotToRequest takes a snapshot of the current state of the gateway
 	// TLS and converts it into a [client.UpsertGatewayRequest] suitable for
 	// propagating to the data plane.
