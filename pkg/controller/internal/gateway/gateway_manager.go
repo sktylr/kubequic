@@ -36,6 +36,10 @@ type GatewayManager interface {
 	// GetGatewayClassStatus returns the current [GatewayClassStatus] for the
 	// given [GatewayClassRef] as the controller interprets it right now.
 	GetGatewayClassStatus(ref GatewayClassRef) GatewayClassStatus
+	// UpsertRoute atomically inserts or updates the route under the given ref,
+	// invoking a callback if the route changes state. A route will be deleted
+	// if its parent refs reference no known listeners.
+	UpsertRoute(ref RouteRef, r Route)
 	// SnapshotToRequest takes a snapshot of the current state of the gateway
 	// TLS and converts it into a [client.UpsertGatewayRequest] suitable for
 	// propagating to the data plane.
