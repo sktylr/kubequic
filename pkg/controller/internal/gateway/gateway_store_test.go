@@ -848,24 +848,77 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 	now := time.Now()
 	tests := []struct {
 		name       string
-		initial    map[RouteRef]Route
+		setup      func(s *gatewayStore)
 		r          Route
 		want       bool
-		wantRoutes map[RouteRef]Route
+		wantRoutes map[RouteRef]route
 	}{
 		{
-			name:    "empty store inserts route",
-			initial: map[RouteRef]Route{},
-			r:       Route{CreatedAt: now},
-			want:    true,
-			wantRoutes: map[RouteRef]Route{
+			name:  "empty store inserts route",
+			setup: func(s *gatewayStore) {},
+			r:     Route{CreatedAt: now, ParentRefs: sets.NewSimpleSet[RouteParentRef]()},
+			want:  true,
+			wantRoutes: map[RouteRef]route{
 				ref: {CreatedAt: now},
 			},
 		},
 		{
-			name: "no change when element exists and is unchanged",
-			initial: map[RouteRef]Route{
+			name:  "empty store inserts route without listeners when parent refs supplied",
+			setup: func(s *gatewayStore) {},
+			r: Route{
+				CreatedAt: now,
+				ParentRefs: sets.NewSimpleSetOf(
+					RouteParentRef{Name: "gw-1", Namespace: "default"},
+					RouteParentRef{Name: "gw-2", Namespace: "default"},
+				),
+			},
+			want: true,
+			wantRoutes: map[RouteRef]route{
+				ref: {CreatedAt: now},
+			},
+		},
+		{
+			name: "store with gateways inserts route with listeners when parent refs supplied",
+			setup: func(s *gatewayStore) {
+				s.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.example.com", Port: 123}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+						{Hostname: "*.bar.com", Port: 123}:     {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+					},
+				})
+				s.UpsertGateway(GatewayRef{Name: "gw-3", Namespace: "default"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "other.com", Port: 443}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+					},
+				})
+			},
+			r: Route{
+				CreatedAt: now,
+				ParentRefs: sets.NewSimpleSetOf(
+					RouteParentRef{Name: "gw-1", Namespace: "default", Kind: "Gateway"},
+					RouteParentRef{Name: "gw-2", Namespace: "default", Kind: "Gateway"},
+					// The following two entries reference a gateway we have
+					// stored, however we use the incorrect Kind and/or Group,
+					// meaning we do not attach them.
+					RouteParentRef{Name: "gw-3", Namespace: "default"},
+					RouteParentRef{Name: "gw-3", Namespace: "default", Kind: "Gateway", Group: "non-core"},
+				),
+			},
+			want: true,
+			wantRoutes: map[RouteRef]route{
 				ref: {
+					CreatedAt: now,
+					Listeners: sets.NewSimpleSetOf(
+						ListenerRef{Hostname: "*.example.com", Port: 123},
+						ListenerRef{Hostname: "*.bar.com", Port: 123},
+					),
+				},
+			},
+		},
+		{
+			name: "no change when element exists and is unchanged",
+			setup: func(s *gatewayStore) {
+				s.UpsertRoute(ref, Route{
 					CreatedAt: now,
 					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com"), Hostname("web.example.com")),
 					Rules: []RouteRule{
@@ -876,7 +929,8 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1", Namespace: "ns"}),
 						},
 					},
-				},
+					ParentRefs: sets.NewSimpleSet[RouteParentRef](),
+				})
 			},
 			r: Route{
 				CreatedAt: now,
@@ -889,9 +943,10 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1", Namespace: "ns"}),
 					},
 				},
+				ParentRefs: sets.NewSimpleSet[RouteParentRef](),
 			},
 			want: false,
-			wantRoutes: map[RouteRef]Route{
+			wantRoutes: map[RouteRef]route{
 				ref: {
 					CreatedAt: now,
 					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com"), Hostname("web.example.com")),
@@ -908,8 +963,8 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 		},
 		{
 			name: "different order of rules triggers change",
-			initial: map[RouteRef]Route{
-				ref: {
+			setup: func(s *gatewayStore) {
+				s.UpsertRoute(ref, Route{
 					CreatedAt: now,
 					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com"), Hostname("web.example.com")),
 					Rules: []RouteRule{
@@ -926,7 +981,8 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 							BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-2", Namespace: "ns"}),
 						},
 					},
-				},
+					ParentRefs: sets.NewSimpleSet[RouteParentRef](),
+				})
 			},
 			r: Route{
 				CreatedAt: now,
@@ -945,9 +1001,10 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-1", Namespace: "ns"}),
 					},
 				},
+				ParentRefs: sets.NewSimpleSet[RouteParentRef](),
 			},
 			want: true,
-			wantRoutes: map[RouteRef]Route{
+			wantRoutes: map[RouteRef]route{
 				ref: {
 					CreatedAt: now,
 					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com"), Hostname("web.example.com")),
@@ -969,8 +1026,8 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 			},
 		},
 		{
-			name:    "normalises backend refs before insert",
-			initial: map[RouteRef]Route{},
+			name:  "normalises backend refs before insert",
+			setup: func(s *gatewayStore) {},
 			r: Route{
 				CreatedAt: now,
 				Rules: []RouteRule{
@@ -984,9 +1041,10 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 						BackendRefs: sets.NewSimpleSetOf(RuleBackendRef{Name: "svc-4", Namespace: "default"}, RuleBackendRef{Name: "svc-5"}),
 					},
 				},
+				ParentRefs: sets.NewSimpleSet[RouteParentRef](),
 			},
 			want: true,
-			wantRoutes: map[RouteRef]Route{
+			wantRoutes: map[RouteRef]route{
 				ref: {
 					CreatedAt: now,
 					Rules: []RouteRule{
@@ -1014,9 +1072,7 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newGatewayStore()
-			for ref, r := range tc.initial {
-				store.UpsertRoute(ref, r)
-			}
+			tc.setup(store)
 
 			got := store.UpsertRoute(ref, tc.r)
 
@@ -1024,7 +1080,7 @@ func TestGatewayStoreUpsertRoute(t *testing.T) {
 				t.Errorf("UpsertRoute(...) = %t, wanted %t", got, tc.want)
 			}
 			store.mu.RLock()
-			if !stdmaps.EqualFunc(store.routes, tc.wantRoutes, Route.equal) {
+			if !stdmaps.EqualFunc(store.routes, tc.wantRoutes, route.Equal) {
 				t.Errorf("stored routes = %+v, wanted %+v", store.routes, tc.wantRoutes)
 			}
 			store.mu.RUnlock()
@@ -1047,7 +1103,7 @@ func TestGatewayStoreDeleteRoute(t *testing.T) {
 		{
 			name: "ref previously present returns true",
 			initial: map[RouteRef]Route{
-				ref: {CreatedAt: time.Now()},
+				ref: {CreatedAt: time.Now(), ParentRefs: sets.NewSimpleSet[RouteParentRef]()},
 			},
 			want: true,
 		},
@@ -1100,7 +1156,7 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 			want: readonlyGatewayStore{
 				classes:  maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
 				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{}),
-				routes:   maps.NewReadonlyMap(map[RouteRef]Route{}),
+				routes:   maps.NewReadonlyMap(map[RouteRef]route{}),
 			},
 		},
 		{
@@ -1138,7 +1194,7 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 						},
 					},
 				}),
-				routes: maps.NewReadonlyMap(map[RouteRef]Route{}),
+				routes: maps.NewReadonlyMap(map[RouteRef]route{}),
 			},
 		},
 		{
@@ -1167,15 +1223,22 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 						Status: GatewayClassStatusManaged,
 					},
 				}),
-				routes: maps.NewReadonlyMap(map[RouteRef]Route{}),
+				routes: maps.NewReadonlyMap(map[RouteRef]route{}),
 			},
 		},
 		{
 			name: "route modification after clone does not affect clone",
 			setup: func(s *gatewayStore) {
+				s.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "foo.example.com", Port: 123}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+					},
+				})
 				s.UpsertRoute(RouteRef{Name: "route-1"}, Route{
 					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com")),
-					Listeners: sets.NewSimpleSetOf(ListenerRef{Hostname: "foo.example.com", Port: 123}),
+					ParentRefs: sets.NewSimpleSetOf(RouteParentRef{
+						Name: "gw-1", Namespace: "default", Kind: "Gateway", Group: "core",
+					}),
 					Rules: []RouteRule{
 						{
 							Matches: []RuleMatch{
@@ -1194,7 +1257,7 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 				s.DeleteRoute(RouteRef{Name: "route-1"})
 			},
 			want: readonlyGatewayStore{
-				routes: maps.NewReadonlyMap(map[RouteRef]Route{
+				routes: maps.NewReadonlyMap(map[RouteRef]route{
 					{Name: "route-1", Namespace: "default"}: {
 						Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com")),
 						Listeners: sets.NewSimpleSetOf(ListenerRef{Hostname: "foo.example.com", Port: 123}),
@@ -1212,8 +1275,14 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 						},
 					},
 				}),
-				classes:  maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
-				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{}),
+				classes: maps.NewReadonlyMap(map[GatewayClassRef]gatewayClass{}),
+				gateways: maps.NewReadonlyMap(map[GatewayRef]Gateway{
+					{Name: "gw-1", Namespace: "default"}: {
+						Listeners: map[ListenerRef]Listener{
+							{Hostname: "foo.example.com", Port: 123}: {Certificates: sets.NewSimpleSet[tls.CertificateRef]()},
+						},
+					},
+				}),
 			},
 		},
 	}
@@ -1251,12 +1320,12 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 					t.Errorf("gateway = %+v, wanted %+v", other, gw)
 				}
 			})
-			tc.want.routes.ForEach(func(ref RouteRef, r Route) {
+			tc.want.routes.ForEach(func(ref RouteRef, r route) {
 				other, exists := clone.routes.Get(ref)
 				if !exists {
 					t.Fatalf("expected key %+v to be present", ref)
 				}
-				if !other.equal(r) {
+				if !other.Equal(r) {
 					t.Errorf("route = %+v, wanted %+v", other, r)
 				}
 			})

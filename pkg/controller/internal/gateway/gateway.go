@@ -113,10 +113,35 @@ type Route struct {
 	// Rules defines the list of rule that the Route matches against. The
 	// insertion order must be the same order the rules appear in Kubernetes.
 	Rules []RouteRule
+	// ParentRefs defines the parent objects this route should be attached to.
+	// Successful attachment occurs if the referenced object is already stored.
+	ParentRefs sets.Set[RouteParentRef]
+}
+
+type route struct {
+	CreatedAt time.Time
+	Hostnames sets.Set[Hostname]
+	Rules     []RouteRule
 	// Listeners defines the set of listeners the route is attached to. The
 	// route is only considered for matching purposes if the request matches
 	// against the parent listener.
 	Listeners sets.Set[ListenerRef]
+}
+
+// RouteParentRef defines the parent that the [Route] wishes to be attached to.
+// Currently only gateways are supported (Kind must be "Gateway" and Group must
+// be "gateway.networking.k8s.io" or "").
+type RouteParentRef struct {
+	// Name is the name of the referenced object in Kubernetes.
+	Name string
+	// Namespace is the namespace the referenced object resides in.
+	Namespace string
+	// Kind is the Kubernetes kind of the object. Currently supported:
+	// "Gateway".
+	Kind string
+	// Group is the Kubernetes group of the resource. Currently supported is ""
+	// or "gateway.networking.k8s.io".
+	Group string
 }
 
 type RouteRule struct {
@@ -188,8 +213,8 @@ func (gr *GatewayRef) normalise() {
 	}
 }
 
-// equal compares two [Route] objects for equivalence.
-func (r Route) equal(other Route) bool {
+// Equal compares two [route] objects for equivalence.
+func (r route) Equal(other route) bool {
 	return r.CreatedAt.Equal(other.CreatedAt) &&
 		sets.Equal(r.Hostnames, other.Hostnames) &&
 		sets.Equal(r.Listeners, other.Listeners) &&
@@ -211,4 +236,10 @@ func (be *RuleBackendRef) normalise() {
 	if be.Namespace == "" {
 		be.Namespace = namespaceDefault
 	}
+}
+
+// isGateway indicates whether the [RouteParentRef] refers to a gwv1.Gateway
+// object.
+func (ref RouteParentRef) isGateway() bool {
+	return ref.Kind == "Gateway" && ref.Group == "" || ref.Group == "gateway.networking.k8s.io"
 }
