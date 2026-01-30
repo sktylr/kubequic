@@ -7,13 +7,17 @@ import (
 	"regexp"
 
 	"github.com/go-logr/logr"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 )
+
+const httpRouteGatewayIndex = "httproute.gateway"
 
 var (
 	ErrHTTPRouteReconcilerSetupFailed = errors.New("reconcilers/route: failed to setup reconciler")
@@ -60,19 +64,7 @@ func (r *httpRouteReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 
 	for _, parent := range hr.Spec.ParentRefs {
-		pr := gateway.RouteParentRef{Name: string(parent.Name), Kind: "Gateway", Group: "gateway.networking.k8s.io"}
-		if parent.Namespace == nil || *parent.Namespace == "" {
-			pr.Namespace = hr.Namespace
-		} else {
-			pr.Namespace = string(*parent.Namespace)
-		}
-		if parent.Kind != nil {
-			pr.Kind = string(*parent.Kind)
-		}
-		if parent.Group != nil {
-			pr.Group = string(*parent.Group)
-		}
-
+		pr := buildParentRef(parent, hr.Namespace)
 		route.ParentRefs.Add(pr)
 	}
 
@@ -92,10 +84,93 @@ func (r *httpRouteReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 }
 
 func (r *httpRouteReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	if err := ctrl.NewControllerManagedBy(mgr).For(&gwv1.HTTPRoute{}).Complete(r); err != nil {
+	err := mgr.GetFieldIndexer().IndexField(
+		context.Background(),
+		&gwv1.HTTPRoute{},
+		httpRouteGatewayIndex,
+		func(o client.Object) []string {
+			route := o.(*gwv1.HTTPRoute)
+			keys := sets.NewSimpleSet[string]()
+
+			for _, parent := range route.Spec.ParentRefs {
+				ref := buildParentRef(parent, route.Namespace)
+				if ref.Kind == "Gateway" && ref.Group == "gateway.networking.k8s.io" {
+					keys.Add(ref.Namespace + "/" + ref.Name)
+				}
+			}
+
+			return keys.ToSlice()
+		},
+	)
+
+	if err == nil {
+		err = ctrl.NewControllerManagedBy(mgr).
+			For(&gwv1.HTTPRoute{}).
+			Watches(&gwv1.Gateway{}, handler.EnqueueRequestsFromMapFunc(r.routesForGateway)).
+			Complete(r)
+	}
+
+	if err != nil {
 		return errors.Join(ErrHTTPRouteReconcilerSetupFailed, err)
 	}
 	return nil
+}
+
+// routesForGateway returns a list of [ctrl.Request] to be enqueued to the
+// reconciler. These requests reference HTTPRoute objects that reference the
+// provided gateway and are used to trigger a fan-out query whenever the parent
+// Gateway object is modified.
+func (r *httpRouteReconciler) routesForGateway(ctx context.Context, o client.Object) []ctrl.Request {
+	gw, ok := o.(*gwv1.Gateway)
+	if !ok {
+		r.log.Error(fmt.Errorf("%w: type=%T", errObjectIsNotGateway, o), "Object has unexpected type")
+		return nil
+	}
+
+	var routes gwv1.HTTPRouteList
+	if err := r.c.List(
+		ctx,
+		&routes,
+		client.MatchingFields{
+			httpRouteGatewayIndex: gw.Namespace + "/" + gw.Name,
+		},
+	); err != nil {
+		r.log.Error(err, "Error while querying cached routes")
+		return nil
+	}
+
+	reqs := sets.NewSimpleSet[ctrl.Request]()
+	for _, route := range routes.Items {
+		req := ctrl.Request{
+			NamespacedName: types.NamespacedName{
+				Name:      route.Name,
+				Namespace: route.Namespace,
+			},
+		}
+		r.log.Info("Adding HTTPRoute to Gateway fan-out query", "gw", req.NamespacedName)
+		reqs.Add(req)
+	}
+
+	return reqs.ToSlice()
+}
+
+// buildParentRef constructs a [gateway.RouteParentRef] from the given
+// [gwv1.ParentReference]. Where the namespace is undefined, the fallback
+// namespace provided is used.
+func buildParentRef(parent gwv1.ParentReference, defaultNs string) gateway.RouteParentRef {
+	pr := gateway.RouteParentRef{Name: string(parent.Name), Kind: "Gateway", Group: "gateway.networking.k8s.io"}
+	if parent.Namespace == nil || *parent.Namespace == "" {
+		pr.Namespace = defaultNs
+	} else {
+		pr.Namespace = string(*parent.Namespace)
+	}
+	if parent.Kind != nil {
+		pr.Kind = string(*parent.Kind)
+	}
+	if parent.Group != nil {
+		pr.Group = string(*parent.Group)
+	}
+	return pr
 }
 
 // buildInternalRule translates a [gwv1.HTTPRouteRule] into an equivalent
