@@ -60,6 +60,47 @@ func TestSliceMatchers(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "prefix",
+			tests: []testCase{
+				{
+					name: "empty slice matches empty slice",
+					m:    NewPrefixSliceMatcher([]string{}),
+					in:   []string{},
+					want: true,
+				},
+				{
+					name: "empty slice matches any non-empty slice",
+					m:    NewPrefixSliceMatcher([]string{}),
+					in:   []string{"non", "empty"},
+					want: true,
+				},
+				{
+					name: "matches when input exactly matches prefix",
+					m:    NewPrefixSliceMatcher([]string{"a", "prefix"}),
+					in:   []string{"a", "prefix"},
+					want: true,
+				},
+				{
+					name: "matches when input has correct prefix and a suffix",
+					m:    NewPrefixSliceMatcher([]string{"wants", "prefix"}),
+					in:   []string{"wants", "prefix", "matcher"},
+					want: true,
+				},
+				{
+					name: "does not match when input shorter than prefix",
+					m:    NewPrefixSliceMatcher([]string{"a", "long", "prefix"}),
+					in:   []string{"a", "long"},
+					want: false,
+				},
+				{
+					name: "does not match when input does not equal prefix",
+					m:    NewPrefixSliceMatcher([]string{"a", "long", "prefix"}),
+					in:   []string{"a", "short", "prefix", "no", "match"},
+					want: false,
+				},
+			},
+		},
 	}
 
 	for _, s := range suite {
