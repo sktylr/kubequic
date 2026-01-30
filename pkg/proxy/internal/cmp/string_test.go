@@ -3,6 +3,15 @@ package cmp
 import "testing"
 
 func TestStringMatchers(t *testing.T) {
+	mustRegex := func(pattern string) StringMatcher {
+		t.Helper()
+		m, err := NewRegexMatcher(pattern)
+		if err != nil {
+			t.Fatalf("error while compiling regex: %+v, pattern=%s", err, pattern)
+		}
+		return m
+	}
+
 	type testCase struct {
 		name string
 		m    StringMatcher
@@ -97,6 +106,29 @@ func TestStringMatchers(t *testing.T) {
 					m:    NewSuffixMatcher("suffix"),
 					in:   "prefix.suffix",
 					want: true,
+				},
+			},
+		},
+		{
+			name: "regex",
+			tests: []testCase{
+				{
+					name: "match",
+					m:    mustRegex(`^/foo/bar/\d{4,}/purchases$`),
+					in:   "/foo/bar/1234/purchases",
+					want: true,
+				},
+				{
+					name: "multiple eligible matches",
+					m:    mustRegex(`/foo/[a-zA-Z0-9]+/bar`),
+					in:   "/foo/bar/bar/foo/123/bar/foo/a/bar",
+					want: true,
+				},
+				{
+					name: "no match",
+					m:    mustRegex(`^/foo/bar/\d{4,}/purchases$`),
+					in:   "/foo/bar/1234/purchases/abc",
+					want: false,
 				},
 			},
 		},
