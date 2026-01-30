@@ -209,10 +209,68 @@ func (m *gatewayManager) SnapshotToRequest() client.UpsertGatewayRequest {
 				if lnRef.Hostname == Hostname("") {
 					fallback = &client.GatewayTLS{Certificates: lnCerts}
 				} else {
-					gws[string(lnRef.Hostname)] = client.GatewayTLS{Certificates: lnCerts}
+					gws[string(lnRef.Hostname)] = client.GatewayTLS{
+						Certificates: lnCerts,
+						Routes:       make([]uint, 0, 10),
+					}
 				}
 			}
 		})
+	})
+
+	routes := make([]client.Route, 0, clone.routes.Size())
+	clone.routes.ForEach(func(ref RouteRef, r route) {
+		clientRoute := client.Route{
+			CreatedAt: r.CreatedAt,
+			Name:      ref.Name,
+			Namespace: ref.Namespace,
+			Hostnames: make([]string, 0, r.Hostnames.Size()),
+			Rules:     make([]client.RouteRule, len(r.Rules)),
+		}
+
+		r.Hostnames.ForEach(func(h Hostname) {
+			clientRoute.Hostnames = append(clientRoute.Hostnames, string(h))
+		})
+
+		for i, rule := range r.Rules {
+			refs := make([]client.RouteRuleBackendRef, 0, rule.BackendRefs.Size())
+			rule.BackendRefs.ForEach(func(rbr RuleBackendRef) {
+				refs = append(refs, client.RouteRuleBackendRef{
+					Name:      rbr.Name,
+					Namespace: rbr.Namespace,
+					Port:      rbr.Port,
+					Weight:    rbr.Weight,
+				})
+			})
+
+			matches := make([]client.RouteRuleMatch, len(rule.Matches))
+			for j, match := range rule.Matches {
+				cm := client.RouteRuleMatch{}
+				if match.Path.Exact != "" {
+					cm.Path.Exact = match.Path.Exact
+				} else if match.Path.Prefix != "" {
+					cm.Path.Prefix = match.Path.Prefix
+				} else if match.Path.Regex != "" {
+					cm.Path.Regex = match.Path.Regex
+				}
+				matches[j] = cm
+			}
+			clientRoute.Rules[i] = client.RouteRule{
+				BackendRefs: refs,
+				Matches:     matches,
+			}
+		}
+
+		index := uint(len(routes))
+		r.Listeners.ForEach(func(lr ListenerRef) {
+			ln, ok := gws[string(lr.Hostname)]
+			if !ok {
+				return
+			}
+			ln.Routes = append(ln.Routes, index)
+			gws[string(lr.Hostname)] = ln
+		})
+		routes = append(routes, clientRoute)
 	})
 
 	return client.UpsertGatewayRequest{
@@ -220,6 +278,7 @@ func (m *gatewayManager) SnapshotToRequest() client.UpsertGatewayRequest {
 		Certificates: certs,
 		Gateways:     gws,
 		Fallback:     fallback,
+		Routes:       routes,
 	}
 }
 

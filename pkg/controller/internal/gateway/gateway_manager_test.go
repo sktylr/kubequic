@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -1015,6 +1016,7 @@ func TestGatewayManagerDeleteRoute(t *testing.T) {
 }
 
 func TestGatewayManagerSnapshotToRequest(t *testing.T) {
+	now := time.Now()
 	tests := []struct {
 		name   string
 		client func(*fake.ClientBuilder) kclient.Client
@@ -1041,6 +1043,20 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 				})
 			},
 			want: client.UpsertGatewayRequest{Version: 3},
+		},
+		{
+			name:   "unattached routes are not included",
+			client: func(b *fake.ClientBuilder) kclient.Client { return b.Build() },
+			setup: func(m *gatewayManager) {
+				m.UpsertRoute(RouteRef{Name: "route-1"}, Route{
+					Hostnames: sets.NewSimpleSetOf(Hostname("foo.bar.com")),
+					ParentRefs: sets.NewSimpleSetOf(
+						RouteParentRef{Name: "gw-1", Namespace: "default", Kind: "Gateway", Group: "gateway.networking.k8s.io"},
+						RouteParentRef{Name: "gw-2", Namespace: "default", Kind: "Gateway", Group: "gateway.networking.k8s.io"},
+					),
+				})
+			},
+			want: client.UpsertGatewayRequest{Version: 0},
 		},
 		{
 			name: "single gateway with all references resolved",
@@ -1079,6 +1095,171 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 				Gateways: map[string]client.GatewayTLS{
 					"test.example.com": {Certificates: []uint{0}},
 					"*.example.com":    {Certificates: []uint{0}},
+				},
+			},
+		},
+		{
+			name: "single gateway with routes attached",
+			client: func(b *fake.ClientBuilder) kclient.Client {
+				secret := &corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: "default",
+						Name:      "gw-tls",
+					},
+					Data: map[string][]byte{
+						"tls.crt": testdata.LeafCertificatePEM,
+						"tls.key": testdata.LeafPrivateKeyPEM,
+					},
+				}
+				return b.WithObjects(secret).Build()
+			},
+			setup: func(m *gatewayManager) {
+				cr := tls.CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
+				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
+					Class: GatewayClassRef("gwc"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.example.com", Port: 443}:    {Certificates: sets.NewSimpleSetOf(cr)},
+						{Hostname: "test.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
+					},
+				})
+				m.UpsertRoute(RouteRef{Name: "route-1"}, Route{
+					CreatedAt: now,
+					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com")),
+					ParentRefs: sets.NewSimpleSetOf(
+						RouteParentRef{Namespace: "default", Name: "gw", Kind: "Gateway", Group: "gateway.networking.k8s.io"},
+					),
+					Rules: []RouteRule{
+						{
+							BackendRefs: sets.NewSimpleSetOf(
+								RuleBackendRef{
+									Namespace: "default",
+									Name:      "svc-1",
+									Port:      123,
+									Weight:    9,
+								},
+								RuleBackendRef{
+									Namespace: "default",
+									Name:      "svc-2",
+									Port:      80,
+									Weight:    1,
+								},
+							),
+							Matches: []RuleMatch{
+								{
+									Path: PathRuleMatch{Prefix: "/api"},
+								},
+							},
+						},
+					},
+				})
+				m.UpsertRoute(RouteRef{Namespace: "default", Name: "route-2"}, Route{
+					CreatedAt: now,
+					Hostnames: sets.NewSimpleSet[Hostname](),
+					ParentRefs: sets.NewSimpleSetOf(
+						RouteParentRef{Namespace: "default", Name: "gw", Kind: "Gateway", Group: "gateway.networking.k8s.io"},
+					),
+					Rules: []RouteRule{
+						{
+							BackendRefs: sets.NewSimpleSetOf(
+								RuleBackendRef{
+									Namespace: "default",
+									Name:      "svc-3",
+									Port:      443,
+									Weight:    1,
+								},
+							),
+							Matches: []RuleMatch{
+								{
+									Path: PathRuleMatch{Exact: "/api/customers"},
+								},
+								{
+									Path: PathRuleMatch{Prefix: "/api/customers/v2"},
+								},
+								{
+									Path: PathRuleMatch{Prefix: "/admin/customers"},
+								},
+							},
+						},
+					},
+				})
+			},
+			want: client.UpsertGatewayRequest{
+				Version: 5,
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+				Gateways: map[string]client.GatewayTLS{
+					"test.example.com": {
+						Certificates: []uint{0},
+						Routes:       []uint{0, 1},
+					},
+					"*.example.com": {
+						Certificates: []uint{0},
+						Routes:       []uint{0, 1},
+					},
+				},
+				Routes: []client.Route{
+					{
+						CreatedAt: now,
+						Namespace: "default",
+						Name:      "route-1",
+						Hostnames: []string{"*.example.com"},
+						Rules: []client.RouteRule{
+							{
+								BackendRefs: []client.RouteRuleBackendRef{
+									{
+										Namespace: "default",
+										Name:      "svc-1",
+										Port:      123,
+										Weight:    9,
+									},
+									{
+										Namespace: "default",
+										Name:      "svc-2",
+										Port:      80,
+										Weight:    1,
+									},
+								},
+								Matches: []client.RouteRuleMatch{
+									{
+										Path: client.RouteRuleMatchPath{Prefix: "/api"},
+									},
+								},
+							},
+						},
+					},
+					{
+						CreatedAt: now,
+						Namespace: "default",
+						Name:      "route-2",
+						Rules: []client.RouteRule{
+							{
+								BackendRefs: []client.RouteRuleBackendRef{
+									{
+										Namespace: "default",
+										Name:      "svc-3",
+										Port:      443,
+										Weight:    1,
+									},
+								},
+								Matches: []client.RouteRuleMatch{
+									{
+										Path: client.RouteRuleMatchPath{Exact: "/api/customers"},
+									},
+									{
+										Path: client.RouteRuleMatchPath{Prefix: "/api/customers/v2"},
+									},
+									{
+										Path: client.RouteRuleMatchPath{Prefix: "/admin/customers"},
+									},
+								},
+							},
+						},
+					},
 				},
 			},
 		},
@@ -1300,6 +1481,23 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 			if !gatewayTLSEqual(req.Fallback, tc.want.Fallback) {
 				t.Errorf("fallback = %+v, wanted %+v", req.Fallback, tc.want.Fallback)
 			}
+			sortClientRoutes(req.Routes)
+			sortClientRoutes(tc.want.Routes)
+			if !slices.EqualFunc(req.Routes, tc.want.Routes, func(a, b client.Route) bool {
+				slices.Sort(a.Hostnames)
+				slices.Sort(b.Hostnames)
+				return a.CreatedAt.Equal(b.CreatedAt) &&
+					a.Name == b.Name &&
+					a.Namespace == b.Namespace &&
+					slices.Equal(a.Hostnames, b.Hostnames) &&
+					slices.EqualFunc(a.Rules, b.Rules, func(a, b client.RouteRule) bool {
+						sortClientBackendRefs(a.BackendRefs)
+						sortClientBackendRefs(b.BackendRefs)
+						return slices.Equal(a.Matches, b.Matches) && slices.Equal(a.BackendRefs, b.BackendRefs)
+					})
+			}) {
+				t.Errorf("routes = %+v, wanted %+v", req.Routes, tc.want.Routes)
+			}
 		})
 	}
 }
@@ -1318,5 +1516,29 @@ func gatewayTLSEqual(a, b *client.GatewayTLS) bool {
 
 	slices.Sort(a.Certificates)
 	slices.Sort(b.Certificates)
-	return slices.Equal(a.Certificates, b.Certificates)
+	slices.Sort(a.Routes)
+	slices.Sort(b.Routes)
+	return slices.Equal(a.Certificates, b.Certificates) &&
+		slices.Equal(a.Routes, b.Routes)
+}
+
+func sortClientRoutes(routes []client.Route) {
+	slices.SortFunc(routes, func(a, b client.Route) int {
+		if cmp := strings.Compare(a.Namespace, b.Namespace); cmp != 0 {
+			return cmp
+		}
+		if cmp := strings.Compare(a.Name, b.Name); cmp != 0 {
+			return cmp
+		}
+		return a.CreatedAt.Compare(b.CreatedAt)
+	})
+}
+
+func sortClientBackendRefs(ref []client.RouteRuleBackendRef) {
+	slices.SortFunc(ref, func(a, b client.RouteRuleBackendRef) int {
+		if cmp := strings.Compare(a.Namespace, b.Namespace); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
 }
