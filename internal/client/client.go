@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/base64"
+	"time"
 )
 
 // Client defines the interface the control plane should use to push updates to
@@ -33,6 +34,7 @@ type UpsertGatewayRequest struct {
 	Certificates []GatewayTLSCertificate `json:"certificates"`
 	Gateways     map[string]GatewayTLS   `json:"gateways"`
 	Fallback     *GatewayTLS             `json:"fallback,omitempty"`
+	Routes       []Route                 `json:"routes"`
 }
 
 type UpsertGatewayResponse struct {
@@ -64,11 +66,44 @@ type GatewayTLS struct {
 	// Certificates represents the index of the certificate object within
 	// [UpsertGatewayRequest.Certificates]
 	Certificates []uint `json:"certificates"`
+	// Routes represents the index of the route object within
+	// [UpsertGatewayRequest.Routes].
+	Routes []uint `json:"routes"`
 }
 
 type GatewayTLSCertificate struct {
 	Cert []byte
 	Key  []byte
+}
+
+type Route struct {
+	CreatedAt time.Time
+	Name      string
+	Namespace string
+	Hostnames []string
+	Rules     []RouteRule
+}
+
+type RouteRule struct {
+	BackendRefs []RouteRuleBackendRef
+	Matches     []RouteRuleMatch
+}
+
+type RouteRuleBackendRef struct {
+	Name      string
+	Namespace string
+	Port      uint16
+	Weight    int32
+}
+
+type RouteRuleMatch struct {
+	Path RouteRuleMatchPath
+}
+
+type RouteRuleMatchPath struct {
+	Exact  string
+	Prefix string
+	Regex  string
 }
 
 // Decode decodes the TLS certificate to a PEM-encoded byte slice.
