@@ -13,7 +13,7 @@ type reverseTrie[V any] struct {
 }
 
 type reverseTrieNode[V any] struct {
-	m        cmp.Matcher
+	m        cmp.StringMatcher
 	v        *V
 	nsegs    int
 	wildcard bool

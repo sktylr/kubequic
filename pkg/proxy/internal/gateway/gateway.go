@@ -47,7 +47,7 @@ type Listener struct {
 	// only support HTTPS and port information is not available on the
 	// dataplane. Therefore we consider the hostname to be unique per listener.
 	Hostname  string
-	hnMatcher cmp.Matcher
+	hnMatcher cmp.StringMatcher
 }
 
 // Snapshot is a snapshot of the current [Gateway] state.

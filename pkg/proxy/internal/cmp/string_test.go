@@ -2,10 +2,10 @@ package cmp
 
 import "testing"
 
-func TestMatchers(t *testing.T) {
+func TestStringMatchers(t *testing.T) {
 	type testCase struct {
 		name string
-		m    Matcher
+		m    StringMatcher
 		in   string
 		want bool
 	}
