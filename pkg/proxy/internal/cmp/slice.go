@@ -2,7 +2,7 @@ package cmp
 
 import "slices"
 
-type SliceMatcher[T any] = matcher[[]T]
+type SliceMatcher[T any] = Matcher[[]T]
 
 type exactSliceMatcher[T comparable] struct {
 	want []T

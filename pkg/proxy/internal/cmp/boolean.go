@@ -1,22 +1,22 @@
 package cmp
 
 type booleanOrMatcher[T any] struct {
-	ms []matcher[T]
+	ms []Matcher[T]
 }
 
 type booleanAndMatcher[T any] struct {
-	ms []matcher[T]
+	ms []Matcher[T]
 }
 
 // NewBooleanOrMatcher returns a composite matcher that returns true if any of
 // the given matcher match the input.
-func NewBooleanOrMatcher[T any](matches []matcher[T]) matcher[T] {
+func NewBooleanOrMatcher[T any](matches []Matcher[T]) Matcher[T] {
 	return &booleanOrMatcher[T]{ms: matches}
 }
 
 // NewBooleanAndMatcher returns a composite matcher that returns true if all of
 // the given matcher match the input. An empty matchers list returns false.
-func NewBooleanAndMatcher[T any](matches []matcher[T]) matcher[T] {
+func NewBooleanAndMatcher[T any](matches []Matcher[T]) Matcher[T] {
 	return &booleanAndMatcher[T]{ms: matches}
 }
 
