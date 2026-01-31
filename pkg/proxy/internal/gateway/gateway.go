@@ -46,12 +46,7 @@ type GatewayConfig struct {
 type Listener struct {
 	// The certificate the gateway should present to the client.
 	Certificate *tls.Certificate
-	// The hostname match the listener matches against. For the purposes of
-	// kubequic, we only consider the hostname when keying listeners since we
-	// only support HTTPS and port information is not available on the
-	// dataplane. Therefore we consider the hostname to be unique per listener.
-	hostname  string
-	hnMatcher cmp.StringMatcher
+	hnMatcher   cmp.StringMatcher
 }
 
 // Snapshot is a snapshot of the current [Gateway] state.
