@@ -9,7 +9,7 @@ import (
 var ErrRegexPatternInvalid = errors.New("cmp: regex pattern is invalid")
 
 // StringMatcher defines an interface to use for comparing strings.
-type StringMatcher = matcher[string]
+type StringMatcher = Matcher[string]
 
 type suffixMatcher struct {
 	s string

@@ -11,7 +11,7 @@ func (m *noopTrueMatcher[T]) Matches(_ T) bool {
 func TestBooleanMatchers(t *testing.T) {
 	type testCase struct {
 		name string
-		m    matcher[int]
+		m    Matcher[int]
 		in   int
 		want bool
 	}
@@ -24,13 +24,13 @@ func TestBooleanMatchers(t *testing.T) {
 			tests: []testCase{
 				{
 					name: "empty conditions returns false",
-					m:    NewBooleanOrMatcher([]matcher[int]{}),
+					m:    NewBooleanOrMatcher([]Matcher[int]{}),
 					in:   10,
 					want: false,
 				},
 				{
 					name: "singleton condition failing returns false",
-					m: NewBooleanOrMatcher([]matcher[int]{
+					m: NewBooleanOrMatcher([]Matcher[int]{
 						NewExactMatcher(11),
 					}),
 					in:   10,
@@ -38,7 +38,7 @@ func TestBooleanMatchers(t *testing.T) {
 				},
 				{
 					name: "singleton condition passing returns true",
-					m: NewBooleanOrMatcher([]matcher[int]{
+					m: NewBooleanOrMatcher([]Matcher[int]{
 						NewExactMatcher(10),
 					}),
 					in:   10,
@@ -46,7 +46,7 @@ func TestBooleanMatchers(t *testing.T) {
 				},
 				{
 					name: "no matches in multi-element condition returns false",
-					m: NewBooleanOrMatcher([]matcher[int]{
+					m: NewBooleanOrMatcher([]Matcher[int]{
 						NewExactMatcher(11),
 						NewExactMatcher(12),
 						NewExactMatcher(9),
@@ -56,7 +56,7 @@ func TestBooleanMatchers(t *testing.T) {
 				},
 				{
 					name: "one match in multi-element condition returns true",
-					m: NewBooleanOrMatcher([]matcher[int]{
+					m: NewBooleanOrMatcher([]Matcher[int]{
 						NewExactMatcher(10),
 						NewExactMatcher(12),
 						NewExactMatcher(9),
@@ -66,7 +66,7 @@ func TestBooleanMatchers(t *testing.T) {
 				},
 				{
 					name: "multiple matches in multi-element condition returns true",
-					m: NewBooleanOrMatcher([]matcher[int]{
+					m: NewBooleanOrMatcher([]Matcher[int]{
 						NewExactMatcher(10),
 						NewExactMatcher(12),
 						NewExactMatcher(10),
@@ -76,9 +76,9 @@ func TestBooleanMatchers(t *testing.T) {
 				},
 				{
 					name: "supports recursive composition",
-					m: NewBooleanOrMatcher([]matcher[int]{
+					m: NewBooleanOrMatcher([]Matcher[int]{
 						NewExactMatcher(9),
-						NewBooleanOrMatcher([]matcher[int]{
+						NewBooleanOrMatcher([]Matcher[int]{
 							NewExactMatcher(10),
 							NewExactMatcher(11),
 						}),
@@ -93,13 +93,13 @@ func TestBooleanMatchers(t *testing.T) {
 			tests: []testCase{
 				{
 					name: "returns false when no conditions supplied",
-					m:    NewBooleanAndMatcher([]matcher[int]{}),
+					m:    NewBooleanAndMatcher([]Matcher[int]{}),
 					in:   2,
 					want: false,
 				},
 				{
 					name: "singleton condition failing returns false",
-					m: NewBooleanOrMatcher([]matcher[int]{
+					m: NewBooleanOrMatcher([]Matcher[int]{
 						NewExactMatcher(4),
 					}),
 					in:   3,
@@ -107,7 +107,7 @@ func TestBooleanMatchers(t *testing.T) {
 				},
 				{
 					name: "singleton condition passing returns true",
-					m: NewBooleanOrMatcher([]matcher[int]{
+					m: NewBooleanOrMatcher([]Matcher[int]{
 						NewExactMatcher(4),
 					}),
 					in:   4,
@@ -115,7 +115,7 @@ func TestBooleanMatchers(t *testing.T) {
 				},
 				{
 					name: "both conditions matching returns true",
-					m: NewBooleanAndMatcher([]matcher[int]{
+					m: NewBooleanAndMatcher([]Matcher[int]{
 						NewExactMatcher(4),
 						&noopTrueMatcher[int]{},
 					}),
@@ -124,7 +124,7 @@ func TestBooleanMatchers(t *testing.T) {
 				},
 				{
 					name: "single condition matching in multi-condition expression returns false",
-					m: NewBooleanAndMatcher([]matcher[int]{
+					m: NewBooleanAndMatcher([]Matcher[int]{
 						NewExactMatcher(5),
 						&noopTrueMatcher[int]{},
 					}),
