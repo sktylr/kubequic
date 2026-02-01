@@ -529,6 +529,132 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 			},
 			wantErr: ErrCertificateIndexOutOfBounds,
 		},
+		{
+			name: "route index out of bounds",
+			req: client.UpsertGatewayRequest{
+				Gateways: map[string]client.GatewayTLS{
+					"example.com": {
+						Routes:       []uint{0},
+						Certificates: []uint{0},
+					},
+				},
+				Routes: []client.Route{},
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+			},
+			wantErr: ErrRouteIndexOutOfBounds,
+		},
+		{
+			name: "route index out of bounds in fallback",
+			req: client.UpsertGatewayRequest{
+				Gateways: map[string]client.GatewayTLS{},
+				Fallback: &client.GatewayTLS{
+					Routes:       []uint{0},
+					Certificates: []uint{0},
+				},
+				Routes: []client.Route{},
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+			},
+			wantErr: ErrRouteIndexOutOfBounds,
+		},
+		{
+			name: "listeners with shared routes",
+			req: client.UpsertGatewayRequest{
+				Gateways: map[string]client.GatewayTLS{
+					"*.example.com": {
+						Certificates: []uint{0},
+						Routes:       []uint{0, 1},
+					},
+					"*.example.net": {
+						Certificates: []uint{0},
+						Routes:       []uint{0, 2},
+					},
+				},
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+				Routes: []client.Route{
+					{Name: "route-1"},
+					{Name: "route-2"},
+					{Name: "route-3"},
+				},
+			},
+			validate: func(t *testing.T, conf gateway.GatewayConfig) {
+				com, ok := conf.PerHostListeners["*.example.com"]
+				if !ok {
+					t.Fatal(`expected "*.example.com" to be present`)
+				}
+				net, ok := conf.PerHostListeners["*.example.net"]
+				if !ok {
+					t.Fatal(`expected "*.example.net" to be present`)
+				}
+
+				if len(*com.Routing) != 2 || len(*net.Routing) != 2 {
+					t.Errorf("expected 2 rulesets each, got %+v and %+v", com.Routing, net.Routing)
+				}
+				if (*com.Routing)[0] != (*net.Routing)[0] {
+					t.Errorf("expected %+v to equal %+v", (*com.Routing)[0], (*net.Routing)[0])
+				}
+				if (*com.Routing)[1] == (*net.Routing)[1] {
+					t.Errorf("did not expect %+v to equal %+v", (*com.Routing)[1], (*net.Routing)[1])
+				}
+				if (*com.Routing)[0].Name != "route-1" || (*com.Routing)[1].Name != "route-2" {
+					t.Errorf(`"*.example.com" has %+v routing rules, wanted "route-1" and "route-2"`, com.Routing)
+				}
+				if (*net.Routing)[1].Name != "route-3" {
+					t.Errorf(`"*.example.net" has %+v routing rules, wanted "route-1" and "route-3"`, net.Routing)
+				}
+			},
+		},
+		{
+			name: "host-specific and fallback listeners share route",
+			req: client.UpsertGatewayRequest{
+				Gateways: map[string]client.GatewayTLS{
+					"foo.com": {
+						Certificates: []uint{0},
+						Routes:       []uint{0},
+					},
+				},
+				Fallback: &client.GatewayTLS{
+					Certificates: []uint{0},
+					Routes:       []uint{0},
+				},
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+				Routes: []client.Route{{Name: "route"}},
+			},
+			validate: func(t *testing.T, conf gateway.GatewayConfig) {
+				ln, ok := conf.PerHostListeners["foo.com"]
+				if !ok {
+					t.Fatal(`expected host-specific config for "foo.com"`)
+				}
+				if len(*ln.Routing) != 1 || len(*conf.Fallback.Routing) != 1 {
+					t.Errorf("expected 1 ruleset each, got %+v and %+v", ln.Routing, conf.Fallback.Routing)
+				}
+				if (*ln.Routing)[0] != (*conf.Fallback.Routing)[0] {
+					t.Errorf(`"foo.com" = %+v, fallback = %+v, wanted same routing`, ln, conf.Fallback)
+				}
+				if (*ln.Routing)[0].Name != "route" {
+					t.Errorf(`"foo.com" has %+v routing rules, wanted "route"`, ln.Routing)
+				}
+			},
+		},
 	}
 
 	for _, tc := range tests {

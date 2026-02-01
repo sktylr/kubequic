@@ -11,6 +11,7 @@ import (
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/routing"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
 
@@ -18,6 +19,7 @@ var (
 	ErrSystemCertPoolFailed        = errors.New("receiver: failed to load system cert pool")
 	ErrInvalidCertificate          = errors.New("receiver: invalid certificate")
 	ErrCertificateIndexOutOfBounds = errors.New("receiver: certificate index is out of bounds")
+	ErrRouteIndexOutOfBounds       = errors.New("receiver: route index is out of bounds")
 )
 
 // EventReceiver handles events pushed from the control plane to the data
@@ -89,6 +91,12 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 	conf := gateway.GatewayConfig{
 		PerHostListeners: make(map[string]*gateway.Listener, len(req.Gateways)),
 	}
+
+	routes := make([]*routing.RuleSet, len(req.Routes))
+	for i, route := range req.Routes {
+		routes[i] = routing.BuildRuleSet(route)
+	}
+
 	for host, gw := range req.Gateways {
 		cert, err := certificateForGateway(gw, req.Certificates)
 		if err != nil {
@@ -97,7 +105,14 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 			}
 			return errors.Join(ErrInvalidCertificate, err)
 		}
-		conf.PerHostListeners[host] = &gateway.Listener{Certificate: cert}
+		rs, err := routingRuleSetForGateway(gw, routes)
+		if err != nil {
+			return err
+		}
+		conf.PerHostListeners[host] = &gateway.Listener{
+			Certificate: cert,
+			Routing:     rs,
+		}
 	}
 
 	if req.Fallback != nil {
@@ -108,7 +123,14 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 			}
 			return errors.Join(ErrInvalidCertificate, err)
 		}
-		conf.Fallback = &gateway.Listener{Certificate: fb}
+		rs, err := routingRuleSetForGateway(*req.Fallback, routes)
+		if err != nil {
+			return err
+		}
+		conf.Fallback = &gateway.Listener{
+			Certificate: fb,
+			Routing:     rs,
+		}
 	}
 
 	return r.gwRec.CompareAndSwapListeners(ctx, conf, req.Version)
@@ -192,4 +214,18 @@ func certificateForGateway(gw client.GatewayTLS, certs []client.GatewayTLSCertif
 		return nil, err
 	}
 	return &cert, nil
+}
+
+// routingRuleSetForGateway attempts to construct a [routing.RuleSets] from the
+// given routing config. An error is reported where an index is out of bounds.
+func routingRuleSetForGateway(gw client.GatewayTLS, routes []*routing.RuleSet) (*routing.RuleSets, error) {
+	rs := routing.RuleSets{}
+	total := uint(len(routes))
+	for _, i := range gw.Routes {
+		if i >= total {
+			return nil, fmt.Errorf("%w: index %d in %d", ErrRouteIndexOutOfBounds, i, total)
+		}
+		rs = append(rs, routes[i])
+	}
+	return &rs, nil
 }
