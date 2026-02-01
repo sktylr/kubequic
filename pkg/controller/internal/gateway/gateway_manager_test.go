@@ -1354,6 +1354,124 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 			},
 		},
 		{
+			name: "multiple gateways share routes",
+			client: func(b *fake.ClientBuilder) kclient.Client {
+				secret := &corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: "default",
+						Name:      "gw-tls",
+					},
+					Data: map[string][]byte{
+						"tls.crt": testdata.LeafCertificatePEM,
+						"tls.key": testdata.LeafPrivateKeyPEM,
+					},
+				}
+				return b.WithObjects(secret).Build()
+			},
+			setup: func(m *gatewayManager) {
+				cr := tls.CertificateRef{Namespace: "default", Name: "gw-tls", Kind: "Secret", Group: "core"}
+				m.UpsertGatewayClass(GatewayClassRef("gwc"), GatewayClass{ControllerName: "github.com/sktylr/kubequic-controller"})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw"}, Gateway{
+					Class: GatewayClassRef("gwc"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.example.com", Port: 443}:    {Certificates: sets.NewSimpleSetOf(cr)},
+						{Hostname: "test.example.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
+					},
+				})
+				m.UpsertGateway(GatewayRef{Namespace: "default", Name: "gw-2"}, Gateway{
+					Class: GatewayClassRef("gwc"),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(cr)},
+					},
+				})
+				m.UpsertRoute(RouteRef{Name: "route-1"}, Route{
+					CreatedAt: now,
+					Hostnames: sets.NewSimpleSetOf(Hostname("*.example.com")),
+					ParentRefs: sets.NewSimpleSetOf(
+						RouteParentRef{Namespace: "default", Name: "gw", Kind: "Gateway", Group: "gateway.networking.k8s.io"},
+						RouteParentRef{Namespace: "default", Name: "gw-2", Kind: "Gateway", Group: "gateway.networking.k8s.io"},
+					),
+					Rules: []RouteRule{
+						{
+							BackendRefs: sets.NewSimpleSetOf(
+								RuleBackendRef{
+									Namespace: "default",
+									Name:      "svc-1",
+									Port:      123,
+									Weight:    9,
+								},
+								RuleBackendRef{
+									Namespace: "default",
+									Name:      "svc-2",
+									Port:      80,
+									Weight:    1,
+								},
+							),
+							Matches: []RuleMatch{
+								{
+									Path: PathRuleMatch{Prefix: "/api"},
+								},
+							},
+						},
+					},
+				})
+			},
+			want: client.UpsertGatewayRequest{
+				Version: 5,
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+				Gateways: map[string]client.GatewayTLS{
+					"test.example.com": {
+						Certificates: []uint{0},
+						Routes:       []uint{0},
+					},
+					"*.example.com": {
+						Certificates: []uint{0},
+						Routes:       []uint{0},
+					},
+					"*.com": {
+						Certificates: []uint{0},
+						Routes:       []uint{0},
+					},
+				},
+				Routes: []client.Route{
+					{
+						CreatedAt: now,
+						Namespace: "default",
+						Name:      "route-1",
+						Hostnames: []string{"*.example.com"},
+						Rules: []client.RouteRule{
+							{
+								BackendRefs: []client.RouteRuleBackendRef{
+									{
+										Namespace: "default",
+										Name:      "svc-1",
+										Port:      123,
+										Weight:    9,
+									},
+									{
+										Namespace: "default",
+										Name:      "svc-2",
+										Port:      80,
+										Weight:    1,
+									},
+								},
+								Matches: []client.RouteRuleMatch{
+									{
+										Path: client.RouteRuleMatchPath{Prefix: "/api"},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		{
 			name:   "listener with no certificates",
 			client: func(b *fake.ClientBuilder) kclient.Client { return b.Build() },
 			setup: func(m *gatewayManager) {
