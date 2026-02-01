@@ -179,9 +179,8 @@ func (p *Proxy) hostMiddleware(next http.Handler) http.HandlerFunc {
 // accessed in [httputil.ReverseProxy.Director].
 func routingMiddleware(next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ss := r.Context().Value(gatewaySnapshotKey).(gateway.Snapshot)
 		ln := r.Context().Value(selectedListenerKey).(*gateway.Listener)
-		route, found := ss.ResolveDestination(r, ln)
+		route, found := ln.Routing.Route(r)
 		if !found {
 			http.NotFound(w, r)
 			return
