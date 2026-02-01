@@ -31,13 +31,6 @@ type RuleSet struct {
 	rules []*rule
 }
 
-// ResolvedRoute is the routing context that the request has been resolved to.
-type ResolvedRoute struct {
-	// DestinationAddr is the target backend the request should be sent to,
-	// typically in the form "service.namespace:port".
-	DestinationAddr string
-}
-
 // ruleSetMatch defines a match for a single [RuleSet]. This is needed in order
 // to track the ruleset the match originated from, which allows us to determine
 // precedence ties.

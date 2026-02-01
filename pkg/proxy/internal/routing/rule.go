@@ -9,12 +9,6 @@ type match struct {
 	Path *pathMatcher
 }
 
-// backendResolver resolves to a single [ResolvedRoute]. Destinations may be
-// selected from a pool of possible options, and may be weighted.
-type backendResolver interface {
-	Resolve() ResolvedRoute
-}
-
 // routingContext stores the necessary information needed to route the request
 // per the rules defined.
 type routingContext struct {

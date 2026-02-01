@@ -4,6 +4,7 @@ go 1.25.4
 
 require (
 	github.com/go-logr/logr v1.4.3
+	github.com/mroth/weightedrand/v2 v2.1.0
 	github.com/quic-go/quic-go v0.57.1
 	golang.org/x/net v0.47.0
 	k8s.io/api v0.34.1
