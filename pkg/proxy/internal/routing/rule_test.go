@@ -25,7 +25,7 @@ func TestRuleBestMatch(t *testing.T) {
 				}
 				return matches, want
 			},
-			input: routingContext{PathContext: newPathContext("/foo/bar/baz")},
+			input: routingContext{PathContext: pathContextFromRaw("/foo/bar/baz")},
 		},
 		{
 			name: "should prioritise exact path match over regex match",
@@ -40,7 +40,7 @@ func TestRuleBestMatch(t *testing.T) {
 				}
 				return matches, want
 			},
-			input: routingContext{PathContext: newPathContext("/foo/bar")},
+			input: routingContext{PathContext: pathContextFromRaw("/foo/bar")},
 		},
 		{
 			name: "should prioritise prefix path match over regex match",
@@ -55,7 +55,7 @@ func TestRuleBestMatch(t *testing.T) {
 				}
 				return matches, want
 			},
-			input: routingContext{PathContext: newPathContext("/foo/bar/abc")},
+			input: routingContext{PathContext: pathContextFromRaw("/foo/bar/abc")},
 		},
 		{
 			name: "should prioritise longer prefix path match over shorter prefix match",
@@ -70,7 +70,7 @@ func TestRuleBestMatch(t *testing.T) {
 				}
 				return matches, want
 			},
-			input: routingContext{PathContext: newPathContext("/a/long/prefix/match/confirmed")},
+			input: routingContext{PathContext: pathContextFromRaw("/a/long/prefix/match/confirmed")},
 		},
 		{
 			name: "should select regex path match if no exact or prefix match",
@@ -85,7 +85,7 @@ func TestRuleBestMatch(t *testing.T) {
 				}
 				return matches, want
 			},
-			input: routingContext{PathContext: newPathContext("/foo/match/1234abc/bar")},
+			input: routingContext{PathContext: pathContextFromRaw("/foo/match/1234abc/bar")},
 		},
 		{
 			name: "should prioritise first regex path match over second regex match",
@@ -99,14 +99,14 @@ func TestRuleBestMatch(t *testing.T) {
 				}
 				return matches, want
 			},
-			input: routingContext{PathContext: newPathContext("/foo/bar/bar/baz")},
+			input: routingContext{PathContext: pathContextFromRaw("/foo/bar/bar/baz")},
 		},
 		{
 			name: "should not select anything when matches are empty",
 			setup: func() (matches []*match, want *match) {
 				return []*match{}, nil
 			},
-			input: routingContext{PathContext: newPathContext("/")},
+			input: routingContext{PathContext: pathContextFromRaw("/")},
 		},
 		{
 			name: "should allow prefix path matches to exactly match",
@@ -114,7 +114,7 @@ func TestRuleBestMatch(t *testing.T) {
 				matches = []*match{newMatch(newPrefixPathMatcher("/match/this/prefix"))}
 				return matches, matches[0]
 			},
-			input: routingContext{PathContext: newPathContext("/match/this/prefix")},
+			input: routingContext{PathContext: pathContextFromRaw("/match/this/prefix")},
 		},
 	}
 
@@ -139,7 +139,7 @@ func newMatch(p *pathMatcher) *match {
 	return &match{Path: p}
 }
 
-func newPathContext(s string) pathContext {
+func pathContextFromRaw(s string) pathContext {
 	if !strings.HasPrefix(s, "/") {
 		s = "/" + s
 	}

@@ -1,12 +1,16 @@
 package routing
 
 import (
+	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/cmp"
 )
+
+type RuleSets []*RuleSet
 
 // RuleSet defines a collection of routing rules attached to 1 or more
 // listeners.
@@ -34,6 +38,14 @@ type ResolvedRoute struct {
 	DestinationAddr string
 }
 
+// ruleSetMatch defines a match for a single [RuleSet]. This is needed in order
+// to track the ruleset the match originated from, which allows us to determine
+// precedence ties.
+type ruleSetMatch struct {
+	Match   *ruleMatch
+	RuleSet *RuleSet
+}
+
 // ruleMatch stores information about the best matching rule for the [RuleSet].
 type ruleMatch struct {
 	// Match is the most specific match of the [RuleSet] and is used to
@@ -42,6 +54,49 @@ type ruleMatch struct {
 	Match *match
 	// Backend resolves the backend selected by the match.
 	Backend backendResolver
+}
+
+// Route attempts to resolve the destination address for the given request per
+// the routing rules defined across the [RuleSets]. On success, it returns a
+// [ResolvedRoute] and true, otherwise the boolean return is false. Where a
+// request matches multiple rules, the match with the highest specificity and
+// precedence as defined by Kubernetes is selected deterministically.
+func (rs *RuleSets) Route(req *http.Request) (ResolvedRoute, bool) {
+	rc := routingContext{PathContext: newPathContext(req.URL)}
+
+	host := (&url.URL{Host: req.Host}).Hostname()
+	chosen := make([]*RuleSet, 0, len(*rs))
+	for _, r := range *rs {
+		if r.MatchesHost(host) {
+			chosen = append(chosen, r)
+		}
+	}
+
+	var best *ruleSetMatch
+	for _, r := range chosen {
+		rm, ok := r.BestMatch(rc)
+		if !ok {
+			continue
+		}
+		replace := best == nil
+		if !replace {
+			mPrec := best.Match.Match.CompareTo(rm.Match)
+			replace = (mPrec == 0 && r.HasGreaterPrecedence(best.RuleSet)) ||
+				mPrec < 0
+		}
+		if replace {
+			best = &ruleSetMatch{
+				Match:   rm,
+				RuleSet: r,
+			}
+		}
+	}
+
+	if best != nil {
+		return best.Match.Backend.Resolve(), true
+	}
+
+	return ResolvedRoute{}, false
 }
 
 // MatchesHost indicates whether the owning [RuleSet] matches the provided

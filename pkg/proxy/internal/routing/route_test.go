@@ -1,12 +1,26 @@
 package routing
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/cmp"
 )
+
+type deterministicBackendResolver struct {
+	want bool
+}
+
+func (d deterministicBackendResolver) Resolve() ResolvedRoute {
+	if d.want {
+		return ResolvedRoute{DestinationAddr: "pick-me:443"}
+	} else {
+		return ResolvedRoute{DestinationAddr: "bad-choice:80"}
+	}
+}
 
 func TestRuleSetMatchesHost(t *testing.T) {
 	tests := []struct {
@@ -235,7 +249,7 @@ func TestRuleSetBestMatch(t *testing.T) {
 				}
 				return rules, want
 			},
-			input: routingContext{PathContext: newPathContext("/foo/bar")},
+			input: routingContext{PathContext: pathContextFromRaw("/foo/bar")},
 		},
 		{
 			name: "selects the first match if multiple are equally as specific",
@@ -251,7 +265,7 @@ func TestRuleSetBestMatch(t *testing.T) {
 				}
 				return rules, want
 			},
-			input: routingContext{PathContext: newPathContext("/pick/me")},
+			input: routingContext{PathContext: pathContextFromRaw("/pick/me")},
 		},
 		{
 			name: "prioritises prefix path matches over regex",
@@ -268,14 +282,14 @@ func TestRuleSetBestMatch(t *testing.T) {
 				}
 				return rules, want
 			},
-			input: routingContext{PathContext: newPathContext("/pick/prefix/over/regex")},
+			input: routingContext{PathContext: pathContextFromRaw("/pick/prefix/over/regex")},
 		},
 		{
 			name: "returns false if no rules present",
 			setup: func() (rules []*rule, want *match) {
 				return []*rule{}, nil
 			},
-			input: routingContext{PathContext: newPathContext("/")},
+			input: routingContext{PathContext: pathContextFromRaw("/")},
 		},
 		{
 			name: "returns false if no rules match",
@@ -289,7 +303,7 @@ func TestRuleSetBestMatch(t *testing.T) {
 					},
 				}, nil
 			},
-			input: routingContext{PathContext: newPathContext("/match/me")},
+			input: routingContext{PathContext: pathContextFromRaw("/match/me")},
 		},
 	}
 
@@ -305,6 +319,193 @@ func TestRuleSetBestMatch(t *testing.T) {
 			}
 			if found && best.Match != want {
 				t.Errorf("best = %+v@%X, wanted %+v@%X", *best, &best, *want, &want)
+			}
+		})
+	}
+}
+
+func TestRuleSetsRoute(t *testing.T) {
+	wantBr := deterministicBackendResolver{want: true}
+	dontWantBr := deterministicBackendResolver{want: false}
+	now := time.Now()
+	tests := []struct {
+		name string
+		rs   *RuleSets
+		req  *http.Request
+		want bool
+	}{
+		{
+			name: "singular ruleset returns most specific rule",
+			rs: &RuleSets{
+				{
+					rules: []*rule{
+						{
+							Matches: []*match{
+								newMatch(newExactPathMatcher("/pick/me")),
+								newMatch(newPrefixPathMatcher("/pick/me/prefix")),
+							},
+							Backends: wantBr,
+						},
+						{
+							Matches: []*match{
+								newMatch(newPrefixPathMatcher("/")),
+								newMatch(newPrefixPathMatcher("/pick")),
+							},
+							Backends: dontWantBr,
+						},
+					},
+				},
+			},
+			req:  httptest.NewRequest("GET", "/pick/me", nil),
+			want: true,
+		},
+		{
+			name: "selects most specific match when multiple rulesets",
+			rs: &RuleSets{
+				{
+					rules: []*rule{
+						{
+							Matches:  []*match{newMatch(newPrefixPathMatcher("/foo/bar/baz"))},
+							Backends: wantBr,
+						},
+					},
+				},
+				{
+					rules: []*rule{
+						{
+							Matches:  []*match{newMatch(newPrefixPathMatcher("/foo/bar"))},
+							Backends: dontWantBr,
+						},
+					},
+				},
+			},
+			req:  httptest.NewRequest("GET", "/foo/bar/baz/qux", nil),
+			want: true,
+		},
+		{
+			name: "selects ruleset with earlier creation point when multiple match",
+			rs: &RuleSets{
+				{
+					CreatedAt: now.Add(-time.Nanosecond),
+					rules: []*rule{
+						{
+							Matches:  []*match{newMatch(newExactPathMatcher("/exact"))},
+							Backends: wantBr,
+						},
+					},
+				},
+				{
+					CreatedAt: now,
+					rules: []*rule{
+						{
+							Matches:  []*match{newMatch(newExactPathMatcher("/exact"))},
+							Backends: dontWantBr,
+						},
+					},
+				},
+			},
+			req:  httptest.NewRequest("GET", "/exact", nil),
+			want: true,
+		},
+		{
+			name: "selects ruleset with earlier namespace when multiple match created at same time",
+			rs: &RuleSets{
+				{
+					Namespace: "bc",
+					CreatedAt: now,
+					rules: []*rule{
+						{
+							Matches:  []*match{newMatch(newPrefixPathMatcher("/match/this"))},
+							Backends: dontWantBr,
+						},
+					},
+				},
+				{
+					Namespace: "abc",
+					CreatedAt: now,
+					rules: []*rule{
+						{
+							Matches:  []*match{newMatch(newPrefixPathMatcher("/match/this"))},
+							Backends: wantBr,
+						},
+					},
+				},
+			},
+			req:  httptest.NewRequest("GET", "/match/this/path", nil),
+			want: true,
+		},
+		{
+			name: "selects ruleset with earlier name when multiple match",
+			rs: &RuleSets{
+				{
+					Namespace: "namespace",
+					Name:      "abc",
+					CreatedAt: now,
+					rules: []*rule{
+						{
+							Matches:  []*match{newMatch(newPrefixPathMatcher("/match/this"))},
+							Backends: wantBr,
+						},
+					},
+				},
+				{
+					Namespace: "namespace",
+					Name:      "bc",
+					CreatedAt: now,
+					rules: []*rule{
+						{
+							Matches:  []*match{newMatch(newPrefixPathMatcher("/match/this"))},
+							Backends: dontWantBr,
+						},
+					},
+				},
+			},
+			req:  httptest.NewRequest("GET", "/match/this/path", nil),
+			want: true,
+		},
+		{
+			name: "returns false when no rulesets",
+			rs:   &RuleSets{},
+			req:  httptest.NewRequest("GET", "/foo", nil),
+			want: false,
+		},
+		{
+			name: "returns false when no rules in ruleset",
+			rs: &RuleSets{
+				{
+					Hostnames: sets.NewSimpleSetOf(cmp.NewExactMatcher("example.com")),
+					rules:     []*rule{},
+				},
+			},
+			req:  httptest.NewRequest("GET", "/foo", nil),
+			want: false,
+		},
+		{
+			name: "returns false when rules match but hostname does not",
+			rs: &RuleSets{
+				{
+					Hostnames: sets.NewSimpleSetOf(cmp.NewExactMatcher("foo.bar.com")),
+					rules: []*rule{
+						{
+							Matches:  []*match{newMatch(newExactPathMatcher("/hello"))},
+							Backends: dontWantBr,
+						},
+					},
+				},
+			},
+			req:  httptest.NewRequest("GET", "https://example.com/hello", nil),
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := tc.rs.Route(tc.req)
+			if ok != tc.want {
+				t.Errorf("Route(...), ok = %t, wanted %t", ok, tc.want)
+			}
+			if (got.DestinationAddr == "pick-me:443") != tc.want {
+				t.Errorf("destination = %s", got.DestinationAddr)
 			}
 		})
 	}
