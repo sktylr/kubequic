@@ -1,6 +1,7 @@
 package routing
 
 import (
+	"net/url"
 	"strings"
 
 	"github.com/sktylr/kubequic/pkg/proxy/internal/cmp"
@@ -30,6 +31,28 @@ type pathContext struct {
 	Segments []string
 	// Raw is the raw decoded path.
 	Raw string
+}
+
+// newPathContext constructs a [pathContext] from the given [url.URL].
+func newPathContext(u *url.URL) pathContext {
+	raw := u.Path
+	if !strings.HasPrefix(raw, "/") {
+		raw = "/" + raw
+	}
+	segments := strings.Split(u.Path, "/")
+	decoded := make([]string, 0, len(segments)+1)
+	for i, seg := range segments {
+		if i == 0 && seg != "" {
+			decoded = append(decoded, "")
+		}
+		// TODO: we currently swallow this error, should fix
+		dseg, _ := url.PathUnescape(seg)
+		decoded = append(decoded, dseg)
+	}
+	return pathContext{
+		Raw:      raw,
+		Segments: decoded,
+	}
 }
 
 // newExactPathMatcher defines a [pathMatcher] that only accepts exactly the
