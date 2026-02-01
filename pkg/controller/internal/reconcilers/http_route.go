@@ -23,6 +23,7 @@ var (
 	ErrHTTPRouteReconcilerSetupFailed = errors.New("reconcilers/route: failed to setup reconciler")
 	errUnrecognisedBackendKind        = errors.New("reconcilers/route: unrecognised BackendRef Kind")
 	errUnrecognisedBackendGroup       = errors.New("reconcilers/route: unrecognised BackendRef Group")
+	errExpectedPortNumberForService   = errors.New("reconcilers/route: expected port number for BackendRef")
 )
 
 type httpRouteReconciler struct {
@@ -238,6 +239,13 @@ func constructRuleBackend(req ctrl.Request, beRef gwv1.HTTPBackendRef) (gateway.
 			return gateway.RuleBackendRef{}, fmt.Errorf("%w: Kind=%s", errUnrecognisedBackendKind, *beRef.Kind)
 		}
 		ref.Kind = string(*beRef.Kind)
+	}
+	if beRef.Port == nil {
+		return gateway.RuleBackendRef{}, errExpectedPortNumberForService
+	} else {
+		// #nosec G115: UDP and TCP ports are bounded to 0 -> 65535, which is
+		// exactly covered by an unsigned 16-bit integer.
+		ref.Port = uint16(*beRef.Port)
 	}
 	if beRef.Weight != nil {
 		ref.Weight = *beRef.Weight
