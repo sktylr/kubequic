@@ -46,6 +46,7 @@ kubequic-deploy: kubequic-load kubequic-tls
 	kubectl apply -f ../../k8s/service.yaml
 	kubectl apply -f k8s/manifests/gatewayclass.yaml
 	kubectl apply -f k8s/manifests/gateway.yaml
+	kubectl apply -f k8s/manifests/http-route.yaml
 
 kubequic-undeploy:
 	kubectl delete -f ../../k8s/namespace.yaml --ignore-not-found
@@ -56,6 +57,7 @@ kubequic-undeploy:
 	kubectl delete -f ../../k8s/service.yaml --ignore-not-found
 	kubectl delete -f k8s/manifests/gatewayclass.yaml --ignore-not-found
 	kubectl delete -f k8s/manifests/gateway.yaml --ignore-not-found
+	kubectl delete -f k8s/manifests/http-route.yaml --ignore-not-found
 	kubectl delete secret gw-tls --ignore-not-found
 
 kubequic-restart:
