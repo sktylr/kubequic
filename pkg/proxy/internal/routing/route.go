@@ -23,6 +23,8 @@ type RuleSet struct {
 	// The set of hostnames the RuleSet matches against. If empty, it is
 	// understood to match against any hostnames.
 	Hostnames sets.Set[cmp.StringMatcher]
+	// rules are the list of rules used in this specific [RuleSet].
+	rules []*rule
 }
 
 // ResolvedRoute is the routing context that the request has been resolved to.
@@ -30,6 +32,16 @@ type ResolvedRoute struct {
 	// DestinationAddr is the target backend the request should be sent to,
 	// typically in the form "service.namespace:port".
 	DestinationAddr string
+}
+
+// ruleMatch stores information about the best matching rule for the [RuleSet].
+type ruleMatch struct {
+	// Match is the most specific match of the [RuleSet] and is used to
+	// separate ties when multiple [RuleSet]s attached to a single listener
+	// match the request.
+	Match *match
+	// Backend resolves the backend selected by the match.
+	Backend backendResolver
 }
 
 // MatchesHost indicates whether the owning [RuleSet] matches the provided
@@ -63,4 +75,24 @@ func (rs *RuleSet) HasGreaterPrecedence(other *RuleSet) bool {
 		return strings.Compare(rs.Name, other.Name) < 0
 	}
 	return strings.Compare(rs.Namespace, other.Namespace) < 0
+}
+
+// BestMatch finds the best match per the rules given the [routingContext]. If
+// no match can be found, we return false. Where multiple matches are found, we
+// return the match with the greatest specificity, per the Kubernetes
+// guidelines.
+func (rs *RuleSet) BestMatch(rc routingContext) (*ruleMatch, bool) {
+	var best *ruleMatch
+	found := false
+	for _, rule := range rs.rules {
+		bm, ok := rule.BestMatch(rc)
+		if ok && (best == nil || bm.CompareTo(best.Match) > 0) {
+			found = true
+			best = &ruleMatch{
+				Match:   bm,
+				Backend: rule.Backends,
+			}
+		}
+	}
+	return best, found
 }

@@ -206,3 +206,106 @@ func TestRuleSetHasGreaterPrecedence(t *testing.T) {
 		})
 	}
 }
+
+func TestRuleSetBestMatch(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func() (rules []*rule, want *match)
+		input routingContext
+	}{
+		{
+			name: "prioritises rule with exact path match",
+			setup: func() (rules []*rule, want *match) {
+				want = newMatch(newExactPathMatcher("/foo/bar"))
+				re, _ := newRegexPathMatcher("^/[a-zA-Z0-9/]+")
+				rules = []*rule{
+					{
+						Matches: []*match{newMatch(newPrefixPathMatcher("/foo"))},
+					},
+					{
+						Matches: []*match{
+							newMatch(newPrefixPathMatcher("/foo/bar")),
+							want,
+							newMatch(re),
+						},
+					},
+					{
+						Matches: []*match{newMatch(re)},
+					},
+				}
+				return rules, want
+			},
+			input: routingContext{PathContext: newPathContext("/foo/bar")},
+		},
+		{
+			name: "selects the first match if multiple are equally as specific",
+			setup: func() (rules []*rule, want *match) {
+				want = newMatch(newExactPathMatcher("/pick/me"))
+				rules = []*rule{
+					{
+						Matches: []*match{want},
+					},
+					{
+						Matches: []*match{newMatch(newExactPathMatcher("/pick/me"))},
+					},
+				}
+				return rules, want
+			},
+			input: routingContext{PathContext: newPathContext("/pick/me")},
+		},
+		{
+			name: "prioritises prefix path matches over regex",
+			setup: func() (rules []*rule, want *match) {
+				want = newMatch(newPrefixPathMatcher("/pick/prefix"))
+				re, _ := newRegexPathMatcher("^/[A-Za-z0-9/]+")
+				rules = []*rule{
+					{
+						Matches: []*match{newMatch(re)},
+					},
+					{
+						Matches: []*match{want},
+					},
+				}
+				return rules, want
+			},
+			input: routingContext{PathContext: newPathContext("/pick/prefix/over/regex")},
+		},
+		{
+			name: "returns false if no rules present",
+			setup: func() (rules []*rule, want *match) {
+				return []*rule{}, nil
+			},
+			input: routingContext{PathContext: newPathContext("/")},
+		},
+		{
+			name: "returns false if no rules match",
+			setup: func() (rules []*rule, want *match) {
+				return []*rule{
+					{
+						Matches: []*match{newMatch(newPrefixPathMatcher("/foo"))},
+					},
+					{
+						Matches: []*match{newMatch(newExactPathMatcher("/foo/bar"))},
+					},
+				}, nil
+			},
+			input: routingContext{PathContext: newPathContext("/match/me")},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rules, want := tc.setup()
+			rs := &RuleSet{rules: rules}
+
+			best, found := rs.BestMatch(tc.input)
+
+			if found != (want != nil) {
+				t.Fatalf("found = %t, wanted %t", found, want != nil)
+			}
+			if found && best.Match != want {
+				t.Errorf("best = %+v@%X, wanted %+v@%X", *best, &best, *want, &want)
+			}
+		})
+	}
+}

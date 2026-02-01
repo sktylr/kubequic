@@ -6,20 +6,6 @@ import (
 )
 
 func TestRuleBestMatch(t *testing.T) {
-	newMatch := func(p *pathMatcher) *match {
-		return &match{Path: p}
-	}
-
-	newPathContext := func(s string) pathContext {
-		if !strings.HasPrefix(s, "/") {
-			s = "/" + s
-		}
-		return pathContext{
-			Segments: strings.Split(s, "/"),
-			Raw:      s,
-		}
-	}
-
 	tests := []struct {
 		name  string
 		setup func() (matches []*match, want *match)
@@ -146,5 +132,19 @@ func TestRuleBestMatch(t *testing.T) {
 				t.Errorf("best = %+v@%X, wanted %+v@%X", *best, &best, *want, &want)
 			}
 		})
+	}
+}
+
+func newMatch(p *pathMatcher) *match {
+	return &match{Path: p}
+}
+
+func newPathContext(s string) pathContext {
+	if !strings.HasPrefix(s, "/") {
+		s = "/" + s
+	}
+	return pathContext{
+		Segments: strings.Split(s, "/"),
+		Raw:      s,
 	}
 }
