@@ -107,6 +107,7 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name: "svc-1",
 											Kind: ptr(gwv1.Kind("Service")),
+											Port: ptr(gwv1.PortNumber(8443)),
 										},
 									},
 								},
@@ -126,6 +127,7 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 									BackendRef: gwv1.BackendRef{
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name: "svc-2",
+											Port: ptr(gwv1.PortNumber(80)),
 										},
 									},
 								},
@@ -133,6 +135,7 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 									BackendRef: gwv1.BackendRef{
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name: "svc-3",
+											Port: ptr(gwv1.PortNumber(81)),
 										},
 										Weight: ptr(int32(2)),
 									},
@@ -142,6 +145,7 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name: "svc-4",
 											Kind: ptr(gwv1.Kind("Service")),
+											Port: ptr(gwv1.PortNumber(443)),
 										},
 									},
 								},
@@ -167,6 +171,17 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name:      "svc-5",
 											Namespace: ptr(gwv1.Namespace("ns-2")),
+											Port:      ptr(gwv1.PortNumber(53)),
+										},
+									},
+								},
+								{
+									BackendRef: gwv1.BackendRef{
+										BackendObjectReference: gwv1.BackendObjectReference{
+											Name: "svc-11",
+											// Due to not having a port, this
+											// won't be selected.
+											Port: nil,
 										},
 									},
 								},
@@ -228,7 +243,7 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 									},
 								},
 								BackendRefs: sets.NewSimpleSetOf(
-									gateway.RuleBackendRef{Name: "svc-1", Namespace: req.Namespace, Kind: "Service", Weight: 1},
+									gateway.RuleBackendRef{Name: "svc-1", Namespace: req.Namespace, Kind: "Service", Weight: 1, Port: 8443},
 								),
 							},
 							{
@@ -238,10 +253,10 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 									},
 								},
 								BackendRefs: sets.NewSimpleSetOf(
-									gateway.RuleBackendRef{Name: "svc-2", Namespace: req.Namespace, Kind: "Service", Weight: 1},
-									gateway.RuleBackendRef{Name: "svc-3", Namespace: req.Namespace, Kind: "Service", Weight: 2},
-									gateway.RuleBackendRef{Name: "svc-4", Namespace: req.Namespace, Kind: "Service", Weight: 1},
-									gateway.RuleBackendRef{Name: "svc-5", Namespace: "ns-2", Kind: "Service", Weight: 1},
+									gateway.RuleBackendRef{Name: "svc-2", Namespace: req.Namespace, Kind: "Service", Weight: 1, Port: 80},
+									gateway.RuleBackendRef{Name: "svc-3", Namespace: req.Namespace, Kind: "Service", Weight: 2, Port: 81},
+									gateway.RuleBackendRef{Name: "svc-4", Namespace: req.Namespace, Kind: "Service", Weight: 1, Port: 443},
+									gateway.RuleBackendRef{Name: "svc-5", Namespace: "ns-2", Kind: "Service", Weight: 1, Port: 53},
 								),
 							},
 						},
