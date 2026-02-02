@@ -14,8 +14,8 @@ func (f *fakeSnapshot) ListenerForHost(_ string) (*gateway.Listener, error) {
 	return nil, nil
 }
 
-func TestNewConnectionContext(t *testing.T) {
-	t.Run("initializes gateway snapshot", func(t *testing.T) {
+func TestGatewaySnapshot(t *testing.T) {
+	t.Run("round-trip", func(t *testing.T) {
 		fake := &fakeSnapshot{}
 		ctx := NewConnectionContext(t.Context(), fake)
 
@@ -28,42 +28,40 @@ func TestNewConnectionContext(t *testing.T) {
 		}
 	})
 
-	t.Run("initializes selected listener", func(t *testing.T) {
-		ctx := NewConnectionContext(t.Context(), &fakeSnapshot{})
-
-		ln := SelectedListenerFromContext(ctx)
-		if ln == nil {
-			t.Fatal("expected listener to be non-nil")
+	t.Run("missing snapshot returns error", func(t *testing.T) {
+		if _, err := GatewaySnapshotFromContext(t.Context()); err == nil {
+			t.Fatal("expected error when snapshot is missing")
 		}
 	})
 }
 
 func TestSelectedListener(t *testing.T) {
-	t.Run("returns previously stored listener", func(t *testing.T) {
-		ctx := NewConnectionContext(t.Context(), &fakeSnapshot{})
-		initial := SelectedListenerFromContext(ctx)
+	ctx := NewConnectionContext(t.Context(), &fakeSnapshot{})
 
+	t.Run("store listener sets canonical listener", func(t *testing.T) {
 		ln := &gateway.Listener{}
-		StoreSelectedListener(ctx, ln)
+		canonical := StoreSelectedListener(ctx, ln)
 
-		after := SelectedListenerFromContext(ctx)
-
-		if initial != after {
-			t.Fatal("expected same listener pointer after mutation")
-		}
-		if *after != *ln {
-			t.Fatal("expected listener contents to be overwritten")
+		got := SelectedListenerFromContext(ctx)
+		if got != canonical {
+			t.Fatal("expected canonical listener to be returned")
 		}
 	})
 
-	t.Run("panics if missing", func(t *testing.T) {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Fatal("expected panic when listener is missing")
-			}
-		}()
+	t.Run("losing a race returns existing canonical listener", func(t *testing.T) {
+		ln1 := &gateway.Listener{}
+		ln2 := &gateway.Listener{}
 
-		_ = SelectedListenerFromContext(context.Background())
+		canonical1 := StoreSelectedListener(ctx, ln1)
+		canonical2 := StoreSelectedListener(ctx, ln2)
+
+		if canonical2 != canonical1 {
+			t.Fatal("expected second store to return first canonical listener")
+		}
+		got := SelectedListenerFromContext(ctx)
+		if got != canonical1 {
+			t.Fatal("expected SelectedListenerFromContext to return first canonical listener")
+		}
 	})
 }
 
