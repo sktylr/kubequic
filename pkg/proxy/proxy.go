@@ -96,7 +96,7 @@ func (p *Proxy) Serve() error {
 	}
 
 	p.server = &http3.Server{
-		Handler:    p.hostMiddleware(routingMiddleware(proxy)),
+		Handler:    ensureListenerMiddleware(p.hostMiddleware(routingMiddleware(proxy))),
 		QUICConfig: quicConf,
 	}
 
@@ -118,6 +118,36 @@ func (p *Proxy) Close() error {
 // events pushed by the control plane.
 func (p *Proxy) Receiver() *events.EventReceiver {
 	return p.receiver
+}
+
+// ensureListenerMiddleware ensures that the context of the request has a
+// [gateway.Listener] attached. Due to how the 0-RTT TLS 1.3 handshake works,
+// application data may be sent in the first portion of the handshake. This
+// means there is a race between the transport and application sections of the
+// proxy, occasionally resulting in the middleware running before the TLS
+// handshake has completed. The ultimate result of this is that the listener is
+// not attached to the connection context yet. This middleware ensures the
+// listener is attached and relies on [ctx.StoreSelectedListener] to be thread-
+// safe.
+func ensureListenerMiddleware(next http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c := r.Context()
+		if ctx.SelectedListenerFromContext(c) == nil {
+			ss, err := ctx.GatewaySnapshotFromContext(c)
+			if err != nil {
+				http.Error(w, "Service temporarily unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			ln, err := ss.ListenerForHost(r.TLS.ServerName)
+			if err != nil {
+				http.Error(w, "Server Name Indication not recognised", http.StatusMisdirectedRequest)
+				return
+			}
+			ctx.StoreSelectedListener(c, ln)
+		}
+
+		next.ServeHTTP(w, r)
+	}
 }
 
 // hostMiddleware returns a middleware handler that validates the requests Host
