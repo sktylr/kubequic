@@ -44,18 +44,14 @@ func BuildRuleSet(in client.Route) *RuleSet {
 func buildMatches(matches []client.RouteRuleMatch) []*match {
 	result := make([]*match, 0, len(matches))
 	for _, m := range matches {
-		path := &pathMatcher{}
+		var path *pathMatcher
 		if m.Path.Exact != "" {
-			segments := strings.Split(m.Path.Exact, "/")
-			path.SegmentMatcher = cmp.NewExactSliceMatcher(segments)
-			path.Exact = true
+			path = newExactPathMatcher(m.Path.Exact)
 		} else if m.Path.Prefix != "" {
-			segments := strings.Split(m.Path.Prefix, "/")
-			path.SegmentMatcher = cmp.NewPrefixSliceMatcher(segments)
-			path.NumSegments = uint(len(segments))
+			path = newPrefixPathMatcher(m.Path.Prefix)
 		} else {
 			// TODO: should avoid swallowing this error
-			path.RawMatcher, _ = cmp.NewRegexMatcher(m.Path.Regex)
+			path, _ = newRegexPathMatcher(m.Path.Regex)
 		}
 		result = append(result, &match{Path: path})
 	}

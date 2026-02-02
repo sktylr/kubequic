@@ -1,7 +1,6 @@
 package routing
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -140,11 +139,9 @@ func newMatch(p *pathMatcher) *match {
 }
 
 func pathContextFromRaw(s string) pathContext {
-	if !strings.HasPrefix(s, "/") {
-		s = "/" + s
-	}
+	segments, raw := splitPathIntoSegments(s)
 	return pathContext{
-		Segments: strings.Split(s, "/"),
-		Raw:      s,
+		Segments: segments,
+		Raw:      raw,
 	}
 }
