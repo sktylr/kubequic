@@ -3,7 +3,6 @@ package proxy
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -15,19 +14,10 @@ import (
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/sktylr/kubequic/internal/config"
+	ctx "github.com/sktylr/kubequic/pkg/proxy/internal/context"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/events"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
-	"github.com/sktylr/kubequic/pkg/proxy/internal/routing"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/transport"
-)
-
-var (
-	gatewaySnapshotKey        = gatewaySnapshotKeyType{}
-	errGatewaySnapshotMissing = errors.New("proxy: gateway is missing. This is unexpected")
-
-	selectedListenerKey = selectedListenerKeyType{}
-
-	routingContextKey = routingContextKeyType{}
 )
 
 type Proxy struct {
@@ -38,12 +28,6 @@ type Proxy struct {
 	server     *http3.Server
 	gw         *gateway.Gateway
 }
-
-type gatewaySnapshotKeyType struct{}
-
-type selectedListenerKeyType struct{}
-
-type routingContextKeyType struct{}
 
 func NewProxy() *Proxy {
 	baseTLS := &tls.Config{
@@ -56,21 +40,16 @@ func NewProxy() *Proxy {
 
 	gwTLS := baseTLS.Clone()
 	gwTLS.GetCertificate = func(ch *tls.ClientHelloInfo) (*tls.Certificate, error) {
-		ss, ok := ch.Context().Value(gatewaySnapshotKey).(gateway.Snapshot)
-		if !ok {
-			return nil, errGatewaySnapshotMissing
+		ss, err := ctx.GatewaySnapshotFromContext(ch.Context())
+		if err != nil {
+			return nil, err
 		}
 		ln, err := ss.ListenerForHost(ch.ServerName)
 		if err != nil {
 			return nil, err
 		}
 
-		// We can't directly mutate the context, however by storing a pointer
-		// to the listener, we can mutate the listener itself by pointer
-		// re-assignment. This ensures that the listener context is persisted
-		// across the entire connection.
-		selectedLn := ch.Context().Value(selectedListenerKey).(*gateway.Listener)
-		*selectedLn = *ln
+		ctx.StoreSelectedListener(ch.Context(), ln)
 
 		return ln.Certificate, err
 	}
@@ -83,7 +62,7 @@ func (p *Proxy) Serve() error {
 		Director: func(req *http.Request) {
 			fmt.Printf("Received request: %s %s\n", req.Method, req.URL)
 			req.URL.Scheme = "https"
-			rc := req.Context().Value(routingContextKey).(*routing.ResolvedRoute)
+			rc := ctx.ResolvedRouteFromContext(req.Context())
 			req.URL.Host = rc.DestinationAddr
 		},
 		Transport: p.clusterTR,
@@ -104,12 +83,9 @@ func (p *Proxy) Serve() error {
 		// from it when handling the ClientHello. It is imperative that this is
 		// the only point in the connection lifecycle that mutates this context
 		// value.
-		ConnContext: func(ctx context.Context, _ *quic.ClientInfo) (context.Context, error) {
+		ConnContext: func(c context.Context, _ *quic.ClientInfo) (context.Context, error) {
 			ss := p.gw.Snapshot()
-			ln := &gateway.Listener{}
-			ctx = context.WithValue(ctx, gatewaySnapshotKey, ss)
-			ctx = context.WithValue(ctx, selectedListenerKey, ln)
-			return ctx, nil
+			return ctx.NewConnectionContext(c, ss), nil
 		},
 	}
 	gwTLS := http3.ConfigureTLSConfig(p.gwTLS)
@@ -161,7 +137,7 @@ func (p *Proxy) hostMiddleware(next http.Handler) http.HandlerFunc {
 		host := (&url.URL{Host: r.Host}).Hostname()
 
 		if host != r.TLS.ServerName {
-			ln := r.Context().Value(selectedListenerKey).(*gateway.Listener)
+			ln := ctx.SelectedListenerFromContext(r.Context())
 			if !ln.MatchesHost(host) {
 				http.Error(w, "Server Name Indication does not match Host header", http.StatusMisdirectedRequest)
 				return
@@ -179,15 +155,15 @@ func (p *Proxy) hostMiddleware(next http.Handler) http.HandlerFunc {
 // accessed in [httputil.ReverseProxy.Director].
 func routingMiddleware(next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ln := r.Context().Value(selectedListenerKey).(*gateway.Listener)
+		ln := ctx.SelectedListenerFromContext(r.Context())
 		route, found := ln.Routing.Route(r)
 		if !found {
 			http.NotFound(w, r)
 			return
 		}
 
-		ctx := context.WithValue(r.Context(), routingContextKey, &route)
-		r = r.WithContext(ctx)
+		c := ctx.StoreResolvedRoute(r.Context(), route)
+		r = r.WithContext(c)
 
 		next.ServeHTTP(w, r)
 	}
