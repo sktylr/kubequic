@@ -132,7 +132,7 @@ func (p *Proxy) Receiver() *events.EventReceiver {
 func ensureListenerMiddleware(next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c := r.Context()
-		if ctx.SelectedListenerFromContext(c) == nil {
+		if ln, err := ctx.SelectedListenerFromContext(c); err != nil || ln == nil {
 			ss, err := ctx.GatewaySnapshotFromContext(c)
 			if err != nil {
 				http.Error(w, "Service temporarily unavailable", http.StatusServiceUnavailable)
@@ -167,7 +167,9 @@ func (p *Proxy) hostMiddleware(next http.Handler) http.HandlerFunc {
 		host := (&url.URL{Host: r.Host}).Hostname()
 
 		if host != r.TLS.ServerName {
-			ln := ctx.SelectedListenerFromContext(r.Context())
+			// We can ignore the error here since we know it will have been
+			// dealt with previously in the middleware stack.
+			ln, _ := ctx.SelectedListenerFromContext(r.Context())
 			if !ln.MatchesHost(host) {
 				http.Error(w, "Server Name Indication does not match Host header", http.StatusMisdirectedRequest)
 				return
@@ -185,7 +187,9 @@ func (p *Proxy) hostMiddleware(next http.Handler) http.HandlerFunc {
 // accessed in [httputil.ReverseProxy.Director].
 func routingMiddleware(next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ln := ctx.SelectedListenerFromContext(r.Context())
+		// We can ignore the error here since we know it will have been dealt
+		// with previously in the middleware stack.
+		ln, _ := ctx.SelectedListenerFromContext(r.Context())
 		route, found := ln.Routing.Route(r)
 		if !found {
 			http.NotFound(w, r)

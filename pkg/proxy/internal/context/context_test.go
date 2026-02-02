@@ -2,6 +2,7 @@ package context
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
@@ -42,7 +43,10 @@ func TestSelectedListener(t *testing.T) {
 		ln := &gateway.Listener{}
 		canonical := StoreSelectedListener(ctx, ln)
 
-		got := SelectedListenerFromContext(ctx)
+		got, err := SelectedListenerFromContext(ctx)
+		if err != nil {
+			t.Fatalf("unexpected error = %+v", err)
+		}
 		if got != canonical {
 			t.Fatal("expected canonical listener to be returned")
 		}
@@ -58,9 +62,22 @@ func TestSelectedListener(t *testing.T) {
 		if canonical2 != canonical1 {
 			t.Fatal("expected second store to return first canonical listener")
 		}
-		got := SelectedListenerFromContext(ctx)
+		got, err := SelectedListenerFromContext(ctx)
+		if err != nil {
+			t.Fatalf("unexpected error = %+v", err)
+		}
 		if got != canonical1 {
 			t.Fatal("expected SelectedListenerFromContext to return first canonical listener")
+		}
+	})
+
+	t.Run("returns error when context has not been initialised", func(t *testing.T) {
+		ln, err := SelectedListenerFromContext(t.Context())
+		if !errors.Is(err, errConnectionStateMissing) {
+			t.Fatalf("err = %+v, wanted %+v", err, errConnectionStateMissing)
+		}
+		if ln != nil {
+			t.Fatalf("ln = %+v, wanted <nil>", ln)
 		}
 	})
 }
