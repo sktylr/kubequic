@@ -2,7 +2,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: sconent-whatsapp-net-deployment
+  name: scontent-whatsapp-net-deployment
 spec:
   replicas: 1
   selector:
