@@ -50,7 +50,7 @@ func buildMatches(matches []client.RouteRuleMatch) []*match {
 			path.SegmentMatcher = cmp.NewExactSliceMatcher(segments)
 			path.Exact = true
 		} else if m.Path.Prefix != "" {
-			segments := strings.Split(m.Path.Exact, "/")
+			segments := strings.Split(m.Path.Prefix, "/")
 			path.SegmentMatcher = cmp.NewPrefixSliceMatcher(segments)
 			path.NumSegments = uint(len(segments))
 		} else {
