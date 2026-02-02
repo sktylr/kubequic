@@ -35,16 +35,9 @@ type pathContext struct {
 
 // newPathContext constructs a [pathContext] from the given [url.URL].
 func newPathContext(u *url.URL) pathContext {
-	raw := u.Path
-	if !strings.HasPrefix(raw, "/") {
-		raw = "/" + raw
-	}
-	segments := strings.Split(u.Path, "/")
-	decoded := make([]string, 0, len(segments)+1)
-	for i, seg := range segments {
-		if i == 0 && seg != "" {
-			decoded = append(decoded, "")
-		}
+	segments, raw := splitPathIntoSegments(u.Path)
+	decoded := make([]string, 0, len(segments))
+	for _, seg := range segments {
 		// TODO: we currently swallow this error, should fix
 		dseg, _ := url.PathUnescape(seg)
 		decoded = append(decoded, dseg)
@@ -58,10 +51,7 @@ func newPathContext(u *url.URL) pathContext {
 // newExactPathMatcher defines a [pathMatcher] that only accepts exactly the
 // given string.
 func newExactPathMatcher(p string) *pathMatcher {
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
-	}
-	segments := strings.Split(p, "/")
+	segments, _ := splitPathIntoSegments(p)
 	return &pathMatcher{
 		SegmentMatcher: cmp.NewExactSliceMatcher(segments),
 		Exact:          true,
@@ -71,10 +61,7 @@ func newExactPathMatcher(p string) *pathMatcher {
 // newPrefixPathMatcher defines a [pathMatcher] accepting any path with the
 // given prefix, including the prefix itself.
 func newPrefixPathMatcher(p string) *pathMatcher {
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
-	}
-	segments := strings.Split(p, "/")
+	segments, _ := splitPathIntoSegments(p)
 	return &pathMatcher{
 		SegmentMatcher: cmp.NewPrefixSliceMatcher(segments),
 		Exact:          false,
@@ -124,4 +111,19 @@ func (m *pathMatcher) CompareTo(other *pathMatcher) int {
 		return -1
 	}
 	return 0
+}
+
+// splitPathIntoSegments splits a path into segments over the / character,
+// returning the segments and normalised path.
+func splitPathIntoSegments(p string) ([]string, string) {
+	if p == "" || p == "/" {
+		if p == "" {
+			p = "/"
+		}
+		return []string{""}, p
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return strings.Split(p, "/"), p
 }

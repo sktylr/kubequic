@@ -121,11 +121,39 @@ func TestBuildRuleSet(t *testing.T) {
 							},
 						},
 					},
+					{
+						BackendRefs: []client.RouteRuleBackendRef{
+							{
+								Name:      "svc-4",
+								Namespace: "default",
+								Port:      8081,
+							},
+						},
+						Matches: []client.RouteRuleMatch{
+							{
+								Path: client.RouteRuleMatchPath{Exact: "/"},
+							},
+						},
+					},
+					{
+						BackendRefs: []client.RouteRuleBackendRef{
+							{
+								Name:      "svc-5",
+								Namespace: "default",
+								Port:      8081,
+							},
+						},
+						Matches: []client.RouteRuleMatch{
+							{
+								Path: client.RouteRuleMatchPath{Prefix: "/"},
+							},
+						},
+					},
 				},
 			},
 			verify: func(t *testing.T, rs *RuleSet) {
-				if len(rs.rules) != 3 {
-					t.Fatalf("expected 3 rules, got = %+v", rs.rules)
+				if len(rs.rules) != 5 {
+					t.Fatalf("expected 5 rules, got = %+v", rs.rules)
 				}
 
 				verify := func(rule *rule, in string, want string) {
@@ -143,6 +171,11 @@ func TestBuildRuleSet(t *testing.T) {
 				verify(rs.rules[0], "/this/is/exact", "svc-1.default:8443")
 				verify(rs.rules[1], "/prefix/match", "svc-2.default:443")
 				verify(rs.rules[2], "/use/regex/here", "svc-3.default:8080")
+				verify(rs.rules[3], "/", "svc-4.default:8081")
+				verify(rs.rules[3], "", "svc-4.default:8081")
+				verify(rs.rules[4], "/", "svc-5.default:8081")
+				verify(rs.rules[4], "", "svc-5.default:8081")
+				verify(rs.rules[4], "/path/with/segments", "svc-5.default:8081")
 			},
 		},
 	}
