@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	errGatewaySnapshotMissing = errors.New("proxy/context: gateway is missing. This is unexpected")
+	errConnectionStateMissing = errors.New("proxy/context: connection state is missing")
 
 	routingContextKey = routingContextKeyType{}
 
@@ -43,7 +43,7 @@ func NewConnectionContext(ctx context.Context, ss gateway.Snapshot) context.Cont
 func GatewaySnapshotFromContext(ctx context.Context) (gateway.Snapshot, error) {
 	state, ok := ctx.Value(connectionStateKey).(*connectionState)
 	if !ok || state.Snapshot == nil {
-		return nil, errGatewaySnapshotMissing
+		return nil, errConnectionStateMissing
 	}
 	return state.Snapshot, nil
 }
@@ -63,9 +63,12 @@ func StoreSelectedListener(ctx context.Context, ln *gateway.Listener) *gateway.L
 
 // SelectedListenerFromContext extracts the [gateway.Listener] stored in the
 // context.
-func SelectedListenerFromContext(ctx context.Context) *gateway.Listener {
-	state := ctx.Value(connectionStateKey).(*connectionState)
-	return state.Listener.Load()
+func SelectedListenerFromContext(ctx context.Context) (*gateway.Listener, error) {
+	state, ok := ctx.Value(connectionStateKey).(*connectionState)
+	if !ok {
+		return nil, errConnectionStateMissing
+	}
+	return state.Listener.Load(), nil
 }
 
 // StoreResolvedRoute stores the given routing information in the context.
