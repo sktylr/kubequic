@@ -35,8 +35,12 @@ class AssetHTMLParser(HTMLParser):
             rel = elems.get("rel", "")
             if not rel or "stylesheet" in rel or "preload" in rel or "modulepreload" in rel:
                 self.assets.append(elems["href"])
-        elif tag == "img" and "src" in elems:
-            self.assets.append(elems["src"])
+        elif tag == "img":
+            if "src" in elems:
+                self.assets.append(elems["src"])
+            if "srcset" in elems:
+                groups = elems["srcset"].split(", ")
+                self.assets.extend([g.split(" ")[0] for g in groups])
         elif tag in ("video", "audio") and "src" in elems:
             self.assets.append(elems["src"])
         elif tag == "source" and "src" in elems:
