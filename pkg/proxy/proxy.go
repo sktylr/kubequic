@@ -49,7 +49,7 @@ func NewProxy() *Proxy {
 			return nil, err
 		}
 
-		ctx.StoreSelectedListener(ch.Context(), ln)
+		ln = ctx.StoreSelectedListener(ch.Context(), ln)
 
 		return ln.Certificate, err
 	}

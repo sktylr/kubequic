@@ -3,59 +3,69 @@ package context
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/routing"
 )
 
 var (
-	gatewaySnapshotKey        = gatewaySnapshotKeyType{}
 	errGatewaySnapshotMissing = errors.New("proxy/context: gateway is missing. This is unexpected")
 
-	selectedListenerKey = selectedListenerKeyType{}
-
 	routingContextKey = routingContextKeyType{}
+
+	connectionStateKey = connectionStateKeyType{}
 )
 
-type gatewaySnapshotKeyType struct{}
-
-type selectedListenerKeyType struct{}
-
 type routingContextKeyType struct{}
+
+type connectionStateKeyType struct{}
+
+// connectionState is state scoped across the entire connection.
+type connectionState struct {
+	// Snapshot is the state of the gateway at the time of connection
+	// establishment.
+	Snapshot gateway.Snapshot
+	// Listener is the listener selected for the connection. It must be set
+	// once and only once.
+	Listener atomic.Pointer[gateway.Listener]
+}
 
 // NewConnectionContext attaches gateway state to the given context to be used
 // for a new connection.
 func NewConnectionContext(ctx context.Context, ss gateway.Snapshot) context.Context {
-	ln := &gateway.Listener{}
-	ctx = context.WithValue(ctx, gatewaySnapshotKey, ss)
-	ctx = context.WithValue(ctx, selectedListenerKey, ln)
+	ctx = context.WithValue(ctx, connectionStateKey, &connectionState{Snapshot: ss})
 	return ctx
 }
 
 // GatewaySnapshotFromContext returns the [gateway.Snapshot] attached to the
 // context at connection establishment. If not present, it returns an error.
 func GatewaySnapshotFromContext(ctx context.Context) (gateway.Snapshot, error) {
-	ss, ok := ctx.Value(gatewaySnapshotKey).(gateway.Snapshot)
-	if !ok {
+	state, ok := ctx.Value(connectionStateKey).(*connectionState)
+	if !ok || state.Snapshot == nil {
 		return nil, errGatewaySnapshotMissing
 	}
-	return ss, nil
+	return state.Snapshot, nil
 }
 
-// StoreSelectedListener stores the given listener under the context.
-func StoreSelectedListener(ctx context.Context, ln *gateway.Listener) {
-	// We can't directly mutate the context, however by storing a pointer
-	// to the listener, we can mutate the listener itself by pointer
-	// re-assignment. This ensures that the listener context is persisted
-	// across the entire connection.
-	selectedLn := ctx.Value(selectedListenerKey).(*gateway.Listener)
-	*selectedLn = *ln
+// StoreSelectedListener stores the given listener under the context, returning
+// the canonical listener per the connection context.
+func StoreSelectedListener(ctx context.Context, ln *gateway.Listener) *gateway.Listener {
+	state := ctx.Value(connectionStateKey).(*connectionState)
+	if state.Listener.CompareAndSwap(nil, ln) {
+		return ln
+	}
+
+	// If we didn't win the race to store, then return the currently stored
+	// value.
+	return state.Listener.Load()
 }
 
 // SelectedListenerFromContext extracts the [gateway.Listener] stored in the
 // context.
 func SelectedListenerFromContext(ctx context.Context) *gateway.Listener {
-	return ctx.Value(selectedListenerKey).(*gateway.Listener)
+	state := ctx.Value(connectionStateKey).(*connectionState)
+	return state.Listener.Load()
 }
 
 // StoreResolvedRoute stores the given routing information in the context.
