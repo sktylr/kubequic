@@ -89,7 +89,7 @@ func (p *Proxy) Serve() error {
 		},
 	}
 	gwTLS := http3.ConfigureTLSConfig(p.gwTLS)
-	quicConf := &quic.Config{Allow0RTT: false}
+	quicConf := &quic.Config{Allow0RTT: true}
 	ln, err := p.externalTR.ListenEarly(gwTLS, quicConf)
 	if err != nil {
 		return err
