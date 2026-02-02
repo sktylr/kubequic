@@ -80,6 +80,7 @@ kubequic-deploy: kubequic-load
 	kubectl apply -f ../../k8s/service.yaml
 	kubectl apply -f k8s/gatewayclass.yaml
 	kubectl apply -f k8s/gateway.yaml
+	kubectl apply -f k8s/routing/
 
 kubequic-undeploy:
 	kubectl delete -f ../../k8s/namespace.yaml --ignore-not-found
@@ -90,6 +91,7 @@ kubequic-undeploy:
 	kubectl delete -f ../../k8s/service.yaml --ignore-not-found
 	kubectl delete -f k8s/gatewayclass.yaml --ignore-not-found
 	kubectl delete -f k8s/gateway.yaml --ignore-not-found
+	kubectl delete -f k8s/routing/ --ignore-not-found
 
 kubequic-restart:
 	kubectl rollout restart deployment/kubequic -n kubequic
