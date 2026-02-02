@@ -1,0 +1,39 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: googleapis
+  namespace: default
+spec:
+  parentRefs:
+    - name: kubequic-gateway
+  hostnames:
+    - "*.googleapis.com"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /css
+      backendRefs:
+        - name: fonts-googleapis-com-service
+          port: 443
+
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /css2
+      backendRefs:
+        - name: fonts-googleapis-com-service
+          port: 443
+
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /gweb-uniblog-publish-prod
+      backendRefs:
+        - name: storage-googleapis-com-service
+          port: 443
+
+    - backendRefs:
+        - name: storage-googleapis-com-service
+          port: 443

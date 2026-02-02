@@ -1,0 +1,15 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: blog-google
+  namespace: default
+spec:
+  parentRefs:
+    - name: kubequic-gateway
+  hostnames:
+    - blog.google.com
+  rules:
+    - backendRefs:
+        - name: blog-google-com-service
+          port: 443
