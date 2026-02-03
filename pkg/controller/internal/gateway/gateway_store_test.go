@@ -1443,6 +1443,9 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 								Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Namespace: "default", Name: "cert"}),
 							},
 						},
+						InternalClientCertificate: &tls.CertificateRef{
+							Name: "name", Namespace: "namespace", Kind: "Secret",
+						},
 					},
 				)
 			},
@@ -1463,6 +1466,9 @@ func TestGatewayStoreReadonlyClone(t *testing.T) {
 							{Hostname: "*.example.com", Port: 443}: {
 								Certificates: sets.NewSimpleSetOf(tls.CertificateRef{Namespace: "default", Name: "cert", Group: "core"}),
 							},
+						},
+						InternalClientCertificate: &tls.CertificateRef{
+							Name: "name", Namespace: "namespace", Kind: "Secret", Group: "core",
 						},
 					},
 				}),
