@@ -75,6 +75,11 @@ type requestBuildingContext struct {
 func NewBackendTLSManager(certMgr CertificateManager, c kclient.Client, log logr.Logger, onChangeFn OnBackendChangeFunc) BackendManager {
 	m := &backendManager{certMgr: certMgr, client: c, log: log, store: newBackendStore(), onChangeFn: onChangeFn}
 	m.certMgr.RegisterListener(func(cce CertificateChangeEvent) {
+		if !m.store.IsWatchedCertificate(cce.Ref) {
+			log.Info("Skipping CertificateChangeEvent as certificate is not watched", "event", cce)
+			return
+		}
+		log.Info("Handling CertificateChangeEvent", "event", cce)
 		m.onChange()
 	})
 	// We initialise the version with the current unix timestamp to avoid the
