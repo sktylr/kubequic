@@ -63,9 +63,13 @@ type ServiceTLS struct {
 type BackendTLSCertificate []byte
 
 type GatewayTLS struct {
-	// Certificates represents the index of the certificate object within
+	// ServerCertificates represents the index of the certificate object within
 	// [UpsertGatewayRequest.Certificates]
-	Certificates []uint `json:"certificates"`
+	ServerCertificates []uint `json:"server_certificates"`
+	// ClientCertificate represents the index of the certificate object in
+	// [UpsertGatewayRequest.Certificates]. It should be used during an mTLS
+	// handshake when communicating with a backend.
+	ClientCertificate *uint `json:"client_certificate,omitempty"`
 	// Routes represents the index of the route object within
 	// [UpsertGatewayRequest.Routes].
 	Routes []uint `json:"routes"`
