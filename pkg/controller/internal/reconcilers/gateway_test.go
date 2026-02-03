@@ -256,6 +256,78 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "includes client certificate if present",
+			client: func(b *fake.ClientBuilder) client.Client {
+				return b.WithObjects(&gwv1.Gateway{
+					ObjectMeta: om,
+					Spec: gwv1.GatewaySpec{
+						GatewayClassName: "gwc",
+						TLS: &gwv1.GatewayTLSConfig{
+							Backend: &gwv1.GatewayBackendTLS{
+								ClientCertificateRef: &gwv1.SecretObjectReference{
+									Namespace: ptr(gwv1.Namespace("ns")),
+									Name:      "tls-secret-1",
+									Kind:      &secretKind,
+								},
+							},
+						},
+					},
+				}).Build()
+			},
+			status: gateway.GatewayClassStatusManaged,
+			wantUpserts: []testutil.UpsertGatewayArgs{
+				{
+					Ref: ref,
+					Gateway: gateway.Gateway{
+						CreatedAt: now,
+						Class:     gateway.GatewayClassRef("gwc"),
+						InternalClientCertificate: &tls.CertificateRef{
+							Namespace: "ns",
+							Name:      "tls-secret-1",
+							Kind:      "Secret",
+							Group:     "",
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "client certificate takes gateway namespace if not provided",
+			client: func(b *fake.ClientBuilder) client.Client {
+				return b.WithObjects(&gwv1.Gateway{
+					ObjectMeta: om,
+					Spec: gwv1.GatewaySpec{
+						GatewayClassName: "gwc",
+						TLS: &gwv1.GatewayTLSConfig{
+							Backend: &gwv1.GatewayBackendTLS{
+								ClientCertificateRef: &gwv1.SecretObjectReference{
+									Name:  "tls-secret-1",
+									Kind:  &secretKind,
+									Group: &coreGroup,
+								},
+							},
+						},
+					},
+				}).Build()
+			},
+			status: gateway.GatewayClassStatusManaged,
+			wantUpserts: []testutil.UpsertGatewayArgs{
+				{
+					Ref: ref,
+					Gateway: gateway.Gateway{
+						CreatedAt: now,
+						Class:     gateway.GatewayClassRef("gwc"),
+						InternalClientCertificate: &tls.CertificateRef{
+							Namespace: "default",
+							Name:      "tls-secret-1",
+							Kind:      "Secret",
+							Group:     "core",
+						},
+					},
+				},
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -282,6 +354,8 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 				return a.Ref == b.Ref &&
 					a.Gateway.CreatedAt.Equal(b.Gateway.CreatedAt) &&
 					a.Gateway.Class == b.Gateway.Class &&
+					((a.Gateway.InternalClientCertificate == nil && b.Gateway.InternalClientCertificate == nil) ||
+						*a.Gateway.InternalClientCertificate == *b.Gateway.InternalClientCertificate) &&
 					maps.EqualFunc(a.Gateway.Listeners, b.Gateway.Listeners, func(a, b gateway.Listener) bool {
 						return sets.Equal(a.Certificates, b.Certificates)
 					})
