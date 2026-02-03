@@ -53,6 +53,9 @@ func (s *gatewayStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 		ln.Certificates = certs
 		gw.Listeners[lnRef] = ln
 	}
+	if gw.InternalClientCertificate != nil {
+		gw.InternalClientCertificate.Normalise()
+	}
 	ref.normalise()
 
 	s.mu.Lock()
@@ -74,6 +77,14 @@ func (s *gatewayStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 	oldCerts := sets.NewSimpleSet[tls.CertificateRef]()
 	for _, ln := range old.Listeners {
 		ln.Certificates.ForEach(oldCerts.Add)
+	}
+	if !areClientCertificatesEqual(old.InternalClientCertificate, gw.InternalClientCertificate) {
+		if old.InternalClientCertificate != nil {
+			oldCerts.Add(*old.InternalClientCertificate)
+		}
+		if gw.InternalClientCertificate != nil {
+			gwCerts.Add(*gw.InternalClientCertificate)
+		}
 	}
 	s.deleteGatewayFromCertificates(ref, sets.Less(oldCerts, gwCerts))
 	gwCerts.ForEach(func(cr tls.CertificateRef) {
@@ -121,6 +132,9 @@ func (s *gatewayStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
 	certs := sets.NewSimpleSet[tls.CertificateRef]()
 	for _, ln := range old.Listeners {
 		ln.Certificates.ForEach(certs.Add)
+	}
+	if old.InternalClientCertificate != nil {
+		certs.Add(*old.InternalClientCertificate)
 	}
 	s.deleteGatewayFromCertificates(ref, certs)
 	delete(s.gateways, ref)

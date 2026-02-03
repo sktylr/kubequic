@@ -184,6 +184,65 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 			},
 		},
 		{
+			name: "client certificate changed",
+			initial: map[GatewayRef]Gateway{
+				ref: {
+					CreatedAt: time.Date(2026, time.January, 8, 7, 6, 5, 4, time.UTC),
+					Class:     gwc,
+					Listeners: map[ListenerRef]Listener{},
+					InternalClientCertificate: &tls.CertificateRef{
+						Name: "tls-1", Namespace: "default", Kind: "Secret",
+					},
+				},
+			},
+			gw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 8, 7, 6, 5, 4, time.UTC),
+				Class:     gwc,
+				Listeners: map[ListenerRef]Listener{},
+				InternalClientCertificate: &tls.CertificateRef{
+					Name: "tls-2", Namespace: "default", Kind: "Secret",
+				},
+			},
+			want: true,
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref),
+					Status:   GatewayClassStatusManaged,
+				},
+			},
+			wantCerts: map[tls.CertificateRef]watchedCertificate{
+				{Name: "tls-2", Namespace: "default", Kind: "Secret", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(ref),
+				},
+			},
+		},
+		{
+			name: "client certificate removed",
+			initial: map[GatewayRef]Gateway{
+				ref: {
+					CreatedAt: time.Date(2026, time.January, 8, 7, 6, 5, 4, time.UTC),
+					Class:     gwc,
+					Listeners: map[ListenerRef]Listener{},
+					InternalClientCertificate: &tls.CertificateRef{
+						Name: "tls-1", Namespace: "default", Kind: "Secret",
+					},
+				},
+			},
+			gw: Gateway{
+				CreatedAt:                 time.Date(2026, time.January, 8, 7, 6, 5, 4, time.UTC),
+				Class:                     gwc,
+				Listeners:                 map[ListenerRef]Listener{},
+				InternalClientCertificate: nil,
+			},
+			want: true,
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref),
+					Status:   GatewayClassStatusManaged,
+				},
+			},
+		},
+		{
 			name: "listeners changed certificate references",
 			initial: map[GatewayRef]Gateway{
 				ref: {
@@ -327,7 +386,7 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 			},
 		},
 		{
-			name: "certificate deleted",
+			name: "listener certificate deleted",
 			initial: map[GatewayRef]Gateway{
 				ref: {
 					CreatedAt: time.Date(2026, time.January, 8, 0, 0, 0, 0, time.UTC),
@@ -545,20 +604,30 @@ func TestGatewayStoreDeleteGateway(t *testing.T) {
 		{
 			name: "does not delete certs referenced by other gateways",
 			setup: func(s *gatewayStore) {
-				cert := tls.CertificateRef{Name: "tls", Namespace: "default", Kind: "Secret"}
+				cert1 := tls.CertificateRef{Name: "tls-1", Namespace: "default", Kind: "Secret"}
+				cert2 := tls.CertificateRef{Name: "tls-2", Namespace: "default", Kind: "Secret"}
 				s.UpsertGateway(ref, Gateway{
 					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
 					Listeners: map[ListenerRef]Listener{
 						{Hostname: "example.com", Port: 443}: {
-							Certificates: sets.NewSimpleSetOf(cert),
+							Certificates: sets.NewSimpleSetOf(cert1),
 						},
 					},
-					Class: GatewayClassRef("gwc"),
+					InternalClientCertificate: &cert2,
+					Class:                     GatewayClassRef("gwc"),
 				})
 				s.UpsertGateway(GatewayRef{Name: "gw-2", Namespace: "ns"}, Gateway{
 					Listeners: map[ListenerRef]Listener{
 						{Hostname: "foo.bar.com", Port: 8080}: {
-							Certificates: sets.NewSimpleSetOf(cert),
+							Certificates: sets.NewSimpleSetOf(cert1),
+						},
+					},
+					Class: GatewayClassRef("gwc"),
+				})
+				s.UpsertGateway(GatewayRef{Name: "gw-3", Namespace: "ns"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "example.net", Port: 443}: {
+							Certificates: sets.NewSimpleSetOf(cert2),
 						},
 					},
 					Class: GatewayClassRef("gwc"),
@@ -570,21 +639,30 @@ func TestGatewayStoreDeleteGateway(t *testing.T) {
 				Listeners: map[ListenerRef]Listener{
 					{Hostname: "example.com", Port: 443}: {
 						Certificates: sets.NewSimpleSetOf(
-							tls.CertificateRef{Name: "tls", Namespace: "default", Kind: "Secret", Group: "core"},
+							tls.CertificateRef{Name: "tls-1", Namespace: "default", Kind: "Secret", Group: "core"},
 						),
 					},
+				},
+				InternalClientCertificate: &tls.CertificateRef{
+					Name: "tls-2", Namespace: "default", Kind: "Secret", Group: "core",
 				},
 				Class: GatewayClassRef("gwc"),
 			},
 			wantClasses: map[GatewayClassRef]gatewayClass{
-				"gwc": gatewayClass{
-					Gateways: sets.NewSimpleSetOf(GatewayRef{Name: "gw-2", Namespace: "ns"}),
-					Status:   GatewayClassStatusManaged,
+				"gwc": {
+					Gateways: sets.NewSimpleSetOf(
+						GatewayRef{Name: "gw-2", Namespace: "ns"},
+						GatewayRef{Name: "gw-3", Namespace: "ns"},
+					),
+					Status: GatewayClassStatusManaged,
 				},
 			},
 			wantCerts: map[tls.CertificateRef]watchedCertificate{
-				{Name: "tls", Namespace: "default", Kind: "Secret", Group: "core"}: {
+				{Name: "tls-1", Namespace: "default", Kind: "Secret", Group: "core"}: {
 					Gateways: sets.NewSimpleSetOf(GatewayRef{Name: "gw-2", Namespace: "ns"}),
+				},
+				{Name: "tls-2", Namespace: "default", Kind: "Secret", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(GatewayRef{Name: "gw-3", Namespace: "ns"}),
 				},
 			},
 		},
@@ -1552,6 +1630,16 @@ func TestGatewayStoreIsWatchedCertificate(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "client certificate referenced by gateway returns true",
+			setup: func(s *gatewayStore) {
+				s.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					InternalClientCertificate: &ref,
+					Class:                     GatewayClassRef("gwc"),
+				})
+			},
+			want: true,
+		},
+		{
 			name: "certificate referenced by multiple gateways returns true",
 			setup: func(s *gatewayStore) {
 				s.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
@@ -1565,6 +1653,22 @@ func TestGatewayStoreIsWatchedCertificate(t *testing.T) {
 						{Hostname: "foo.com", Port: 8443}: {Certificates: sets.NewSimpleSetOf(ref)},
 					},
 					Class: GatewayClassRef("gwc"),
+				})
+			},
+			want: true,
+		},
+		{
+			name: "certificate referenced by gateway listeners and client cert returns true",
+			setup: func(s *gatewayStore) {
+				s.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(ref)},
+					},
+					Class: GatewayClassRef("gwc"),
+				})
+				s.UpsertGateway(GatewayRef{Name: "gw-2", Namespace: "default"}, Gateway{
+					InternalClientCertificate: &ref,
+					Class:                     GatewayClassRef("gwc"),
 				})
 			},
 			want: true,
@@ -1589,7 +1693,7 @@ func TestGatewayStoreIsWatchedCertificate(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "certificate previously referenced by gateway returns false",
+			name: "certificate previously referenced by gateway listener returns false",
 			setup: func(s *gatewayStore) {
 				s.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
 					Listeners: map[ListenerRef]Listener{
@@ -1609,13 +1713,40 @@ func TestGatewayStoreIsWatchedCertificate(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "certificate previously referenced by deleted gateway returns false",
+			name: "certificate previously referenced by gateway for client returns false",
+			setup: func(s *gatewayStore) {
+				s.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					InternalClientCertificate: &ref,
+					Class:                     GatewayClassRef("gwc"),
+				})
+				s.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					InternalClientCertificate: &tls.CertificateRef{
+						Name: "new-tls", Kind: "Secret", Namespace: "default",
+					},
+					Class: GatewayClassRef("gwc"),
+				})
+			},
+			want: false,
+		},
+		{
+			name: "certificate previously referenced by deleted gateway listener returns false",
 			setup: func(s *gatewayStore) {
 				s.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
 					Listeners: map[ListenerRef]Listener{
 						{Hostname: "*.com", Port: 443}: {Certificates: sets.NewSimpleSetOf(ref)},
 					},
 					Class: GatewayClassRef("gwc"),
+				})
+				s.DeleteGateway(GatewayRef{Name: "gw-1", Namespace: "default"})
+			},
+			want: false,
+		},
+		{
+			name: "certificate previously referenced by deleted gateway client returns false",
+			setup: func(s *gatewayStore) {
+				s.UpsertGateway(GatewayRef{Name: "gw-1", Namespace: "default"}, Gateway{
+					InternalClientCertificate: &ref,
+					Class:                     GatewayClassRef("gwc"),
 				})
 				s.DeleteGateway(GatewayRef{Name: "gw-1", Namespace: "default"})
 			},
