@@ -1,4 +1,4 @@
-.PHONY: ca backend-service gw refresh clean
+.PHONY: ca backend-service mtls-service gw gw-internal refresh clean
 
 ca:
 	mv ca.key old-ca.key
@@ -24,6 +24,21 @@ backend-service:
 		-sha256 \
 		-copy_extensions copy
 
+mtls-service:
+	openssl req -new -nodes \
+		-newkey rsa:2048 \
+		-keyout mtls-service.key \
+		-subj "/CN=mtls-service/O=mtls-service" \
+		-addext "subjectAltName=DNS:mtls-service,DNS:mtls-service.default,DNS:mtls-service.default.svc,DNS:mtls-service.default.svc.cluster.local" \
+	| openssl x509 -req \
+		-CA ca.crt \
+		-CAkey ca.key \
+		-CAcreateserial \
+		-out mtls-service.crt \
+		-days 365 \
+		-sha256 \
+		-copy_extensions copy
+
 gw:
 	openssl req -new -nodes \
 		-newkey rsa:2048 \
@@ -39,7 +54,23 @@ gw:
 		-sha256 \
 		-copy_extensions copy
 
-refresh: ca backend-service gw clean
+gw-internal:
+	openssl req -new -nodes \
+		-newkey rsa:2048 \
+		-keyout gw-internal.key \
+		-subj "/CN=gateway-internal/O=kubequic-gateway" \
+		-addext "keyUsage = digitalSignature,keyEncipherment" \
+		-addext "extendedKeyUsage = clientAuth" \
+	| openssl x509 -req \
+		-CA ca.crt \
+		-CAkey ca.key \
+		-CAcreateserial \
+		-out gw-internal.crt \
+		-days 365 \
+		-sha256 \
+		-copy_extensions copy
+
+refresh: ca backend-service mtls-service gw gw-internal clean
 
 clean:
 	rm -rf *.csr *.srl

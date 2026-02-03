@@ -2,4 +2,6 @@
 !backend-service.key
 !ca.key
 !gw.key
+!gw-internal.key
+!mtls-service.key
 !old-ca.key
