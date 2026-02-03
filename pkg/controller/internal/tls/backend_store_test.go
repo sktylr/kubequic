@@ -945,3 +945,87 @@ func TestBackendStoreAreAllPortsDefined(t *testing.T) {
 		})
 	}
 }
+
+func TestBackendStoreIsWatchedCertificate(t *testing.T) {
+	ref := CertificateRef{Namespace: "ns", Name: "ca-1", Kind: "Secret", Group: "core"}
+	tests := []struct {
+		name  string
+		setup func(s *backendStore)
+		want  bool
+	}{
+		{
+			name:  "empty store returns false",
+			setup: func(s *backendStore) {},
+			want:  false,
+		},
+		{
+			name: "certificate referenced by policy returns true",
+			setup: func(s *backendStore) {
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Name: "p1", Namespace: "default"}, BackendTLSPolicy{
+					CACertificates: sets.NewSimpleSetOf(ref),
+				})
+			},
+			want: true,
+		},
+		{
+			name: "certificate referenced by multiple policies returns true",
+			setup: func(s *backendStore) {
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Name: "p1", Namespace: "default"}, BackendTLSPolicy{
+					CACertificates: sets.NewSimpleSetOf(ref),
+				})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Name: "p2", Namespace: "default"}, BackendTLSPolicy{
+					CACertificates: sets.NewSimpleSetOf(ref),
+				})
+			},
+			want: true,
+		},
+		{
+			name: "certificate referenced by multiple policies, one deleted, returns true",
+			setup: func(s *backendStore) {
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Name: "p1", Namespace: "default"}, BackendTLSPolicy{
+					CACertificates: sets.NewSimpleSetOf(ref),
+				})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Name: "p2", Namespace: "default"}, BackendTLSPolicy{
+					CACertificates: sets.NewSimpleSetOf(ref),
+				})
+				s.DeleteBackendPolicy(BackendTLSPolicyName{Name: "p2", Namespace: "default"})
+			},
+			want: true,
+		},
+		{
+			name: "certificate previously referenced by policy returns false",
+			setup: func(s *backendStore) {
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Name: "p1", Namespace: "default"}, BackendTLSPolicy{
+					CACertificates: sets.NewSimpleSetOf(ref),
+				})
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Name: "p1", Namespace: "default"}, BackendTLSPolicy{
+					CACertificates: sets.NewSimpleSet[CertificateRef](),
+				})
+			},
+			want: false,
+		},
+		{
+			name: "certificate previously referenced by deleted policy returns false",
+			setup: func(s *backendStore) {
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Name: "p1", Namespace: "default"}, BackendTLSPolicy{
+					CACertificates: sets.NewSimpleSetOf(ref),
+				})
+				s.DeleteBackendPolicy(BackendTLSPolicyName{Name: "p1", Namespace: "default"})
+			},
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newBackendStore()
+			tc.setup(s)
+
+			got := s.IsWatchedCertificate(ref)
+
+			if got != tc.want {
+				t.Errorf("IsWatchedCertificate(...) = %t, wanted %t", got, tc.want)
+			}
+		})
+	}
+}
