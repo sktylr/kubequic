@@ -183,6 +183,28 @@ func (m *gatewayManager) SnapshotToRequest() client.UpsertGatewayRequest {
 	certsToIndex := make(map[tls.CertificateRef]uint, clonedCerts.Size())
 	certs := make([]client.GatewayTLSCertificate, 0, clonedCerts.Size())
 	var fallback *client.GatewayTLS
+
+	// addCert adds the certificate under the given ref to the list of
+	// certificates, returning its index on success. If the cert does not
+	// exist, we return false.
+	addCert := func(cr tls.CertificateRef) (uint, bool) {
+		cert, exists := clonedCerts.Get(cr)
+		if !exists {
+			// TODO: could also be marked as invalid I think
+			return 0, false
+		}
+		index, ok := certsToIndex[cr]
+		if !ok {
+			index = uint(len(certs))
+			certsToIndex[cr] = index
+			certs = append(certs, client.GatewayTLSCertificate{
+				Cert: cert.Cert,
+				Key:  cert.Key,
+			})
+		}
+		return index, true
+	}
+
 	clone.classes.ForEach(func(gwcRef GatewayClassRef, gwc gatewayClass) {
 		if gwc.Status != GatewayClassStatusManaged {
 			return
@@ -195,32 +217,35 @@ func (m *gatewayManager) SnapshotToRequest() client.UpsertGatewayRequest {
 				return
 			}
 
+			var clientCert *uint
+			if gw.InternalClientCertificate != nil {
+				index, ok := addCert(*gw.InternalClientCertificate)
+				if !ok {
+					// TODO: could also be marked as invalid I think
+					return
+				}
+				clientCert = &index
+			}
+
 			for lnRef, ln := range gw.Listeners {
 				lnCerts := make([]uint, 0, ln.Certificates.Size())
 				ln.Certificates.ForEach(func(cr tls.CertificateRef) {
-					cert, exists := clonedCerts.Get(cr)
-					if !exists {
+					index, ok := addCert(cr)
+					if !ok {
 						// TODO: could also be marked as invalid I think
 						return
 					}
-					index, ok := certsToIndex[cr]
-					if !ok {
-						index = uint(len(certs))
-						certsToIndex[cr] = index
-						certs = append(certs, client.GatewayTLSCertificate{
-							Cert: cert.Cert,
-							Key:  cert.Key,
-						})
-					}
 					lnCerts = append(lnCerts, index)
 				})
+				gwTLS := client.GatewayTLS{
+					ServerCertificates: lnCerts,
+					ClientCertificate:  clientCert,
+					Routes:             make([]uint, 0, 10),
+				}
 				if lnRef.Hostname == Hostname("") {
-					fallback = &client.GatewayTLS{ServerCertificates: lnCerts}
+					fallback = &gwTLS
 				} else {
-					gws[string(lnRef.Hostname)] = client.GatewayTLS{
-						ServerCertificates: lnCerts,
-						Routes:             make([]uint, 0, 10),
-					}
+					gws[string(lnRef.Hostname)] = gwTLS
 				}
 			}
 		})
