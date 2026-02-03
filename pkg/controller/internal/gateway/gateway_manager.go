@@ -65,6 +65,11 @@ type OnGatewayChangeFunc func()
 func NewGatewayManager(certMgr tls.CertificateManager, log logr.Logger, onChange OnGatewayChangeFunc) GatewayManager {
 	m := &gatewayManager{certMgr: certMgr, log: log, s: newGatewayStore(), onChangeFn: onChange}
 	certMgr.RegisterListener(func(cce tls.CertificateChangeEvent) {
+		if !m.s.IsWatchedCertificate(cce.Ref) {
+			log.Info("Skipping CertificateChangeEvent as certificate is not watched", "event", cce)
+			return
+		}
+		log.Info("Handling CertificateChangeEvent", "event", cce)
 		m.onChange()
 	})
 	// We initialise the version with the current unix timestamp to avoid the
