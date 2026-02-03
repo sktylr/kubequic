@@ -91,6 +91,9 @@ func (m *gatewayManager) UpsertGateway(ref GatewayRef, gw Gateway) {
 	for _, ln := range gw.Listeners {
 		ln.Certificates.ForEach(certs.Add)
 	}
+	if gw.InternalClientCertificate != nil {
+		certs.Add(*gw.InternalClientCertificate)
+	}
 
 	certs.ForEach(func(cr tls.CertificateRef) {
 		if !cr.IsValid() {
