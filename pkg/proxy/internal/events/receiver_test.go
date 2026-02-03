@@ -490,6 +490,74 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 			},
 		},
 		{
+			name: "gateway with client certificate success",
+			req: client.UpsertGatewayRequest{
+				Version: 1,
+				Gateways: map[string]client.GatewayTLS{
+					"example.com": {
+						ServerCertificates: []uint{1},
+						ClientCertificate:  ptr(uint(0)),
+					},
+				},
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+			},
+			validate: func(t *testing.T, conf gateway.GatewayConfig) {
+				ln, ok := conf.PerHostListeners["example.com"]
+				if !ok {
+					t.Fatalf(`expected listener for host "example.com"`)
+				}
+				if ln == nil {
+					t.Fatal("listener is nil")
+				}
+				if ln.ClientCertificate == nil {
+					t.Error("client cert is nil")
+				}
+				if conf.Fallback != nil {
+					t.Fatal("did not expect fallback listener")
+				}
+			},
+		},
+		{
+			name: "gateway with client certificate on fallback success",
+			req: client.UpsertGatewayRequest{
+				Version: 1,
+				Fallback: &client.GatewayTLS{
+					ServerCertificates: []uint{1},
+					ClientCertificate:  ptr(uint(0)),
+				},
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+			},
+			validate: func(t *testing.T, conf gateway.GatewayConfig) {
+				if len(conf.PerHostListeners) != 0 {
+					t.Fatalf("got listeners = %+v, wanted none", conf.PerHostListeners)
+				}
+				if conf.Fallback == nil {
+					t.Fatal("did not expect fallback listener")
+				}
+				if conf.Fallback.ClientCertificate == nil {
+					t.Error("client cert is nil")
+				}
+			},
+		},
+		{
 			name: "invalid certificate data",
 			req: client.UpsertGatewayRequest{
 				Gateways: map[string]client.GatewayTLS{
@@ -690,4 +758,8 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 			}
 		})
 	}
+}
+
+func ptr[T any](t T) *T {
+	return &t
 }
