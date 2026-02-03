@@ -197,6 +197,12 @@ type RuleBackendRef struct {
 	Weight int32
 }
 
+// watchedCertificate is used to store references to the certificates of
+// interest to the gateway store.
+type watchedCertificate struct {
+	Gateways sets.Set[GatewayRef]
+}
+
 // equal compares two [Gateway] objects to determine if they are logically
 // equivalent.
 func (g Gateway) equal(other Gateway) bool {
