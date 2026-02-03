@@ -92,7 +92,11 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{}, errUnexpectedGatewayClassStatus
 	}
 
-	lns := make(map[gateway.ListenerRef]gateway.Listener, len(gw.Spec.Listeners))
+	toStore := gateway.Gateway{
+		CreatedAt: gw.CreationTimestamp.Time,
+		Class:     gwcRef,
+		Listeners: make(map[gateway.ListenerRef]gateway.Listener, len(gw.Spec.Listeners)),
+	}
 	for _, ln := range gw.Spec.Listeners {
 		if ln.Protocol != gwv1.HTTPSProtocolType {
 			// TODO: will need better validation here!
@@ -123,14 +127,28 @@ func (r *gatewayReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 				Group:     string(*cr.Group),
 			})
 		}
-		lns[lnRef] = gateway.Listener{Certificates: certs}
+		toStore.Listeners[lnRef] = gateway.Listener{Certificates: certs}
 	}
 
-	r.manager.UpsertGateway(ref, gateway.Gateway{
-		CreatedAt: gw.CreationTimestamp.Time,
-		Class:     gwcRef,
-		Listeners: lns,
-	})
+	if gw.Spec.TLS != nil && gw.Spec.TLS.Backend != nil && gw.Spec.TLS.Backend.ClientCertificateRef != nil {
+		cert := gw.Spec.TLS.Backend.ClientCertificateRef
+		ns := gw.Namespace
+		if cert.Namespace != nil && *cert.Namespace != "" {
+			ns = string(*cert.Namespace)
+		}
+		toStore.InternalClientCertificate = &tls.CertificateRef{
+			Name:      string(cert.Name),
+			Namespace: ns,
+		}
+		if cert.Kind != nil {
+			toStore.InternalClientCertificate.Kind = string(*cert.Kind)
+		}
+		if cert.Group != nil {
+			toStore.InternalClientCertificate.Group = string(*cert.Group)
+		}
+	}
+
+	r.manager.UpsertGateway(ref, toStore)
 	l.Info("Pushed Gateway to store")
 
 	return ctrl.Result{}, nil
