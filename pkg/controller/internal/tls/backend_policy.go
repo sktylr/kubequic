@@ -75,6 +75,12 @@ type targetRef struct {
 	Group     string
 }
 
+// watchedCertificate is used to store references to the certificates of
+// interest to the backend store.
+type watchedCertificate struct {
+	Policies sets.Set[BackendTLSPolicyName]
+}
+
 // normalise ensures that [targetRef.Group] is always non-empty. In Kubernetes,
 // an empty group is synonymous with a "core" group. However for equality
 // checks and hashing for map keys, we need to explicitly normalise this so
