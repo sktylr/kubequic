@@ -2,9 +2,11 @@ package main
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"log"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"time"
@@ -14,37 +16,65 @@ import (
 )
 
 const (
-	certFile = "/etc/tls/tls.crt"
-	keyFile  = "/etc/tls/tls.key"
+	certFile = "/etc/tls/leaf/tls.crt"
+	keyFile  = "/etc/tls/leaf/tls.key"
+	caFile   = "/etc/tls/ca/ca.crt"
 )
 
-var currentCert atomic.Value
+type tlsSnapshot struct {
+	cert      *tls.Certificate
+	clientCAs *x509.CertPool
+}
+
+var currentTLS atomic.Value
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
 	log.Println("starting HTTP/3 server")
 
-	if err := loadCertificate(); err != nil {
-		log.Fatal("initial TLS cert load failed:", err)
+	if err := reloadTLSState(); err != nil {
+		log.Fatal("initial TLS load failed:", err)
 	}
 
-	go watchCertificates(certFile)
+	go watchPath(certFile)
+	go watchPath(caFile)
 
 	srv := &http3.Server{
 		Addr: ":8443",
 		TLSConfig: &tls.Config{
 			MinVersion: tls.VersionTLS13,
 			NextProtos: []string{http3.NextProtoH3},
-			GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-				c := currentCert.Load()
-				if c == nil {
-					return nil, errors.New("TLS certificate not available")
+			GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
+				v := currentTLS.Load()
+				if v == nil {
+					return nil, errors.New("TLS not initialised")
 				}
-				return c.(*tls.Certificate), nil
+				snap := v.(*tlsSnapshot)
+
+				cfg := &tls.Config{
+					MinVersion:   tls.VersionTLS13,
+					NextProtos:   []string{http3.NextProtoH3},
+					Certificates: []tls.Certificate{*snap.cert},
+				}
+
+				if snap.clientCAs != nil {
+					cfg.ClientAuth = tls.RequireAndVerifyClientCert
+					cfg.ClientCAs = snap.clientCAs
+				} else {
+					cfg.ClientAuth = tls.NoClientCert
+				}
+
+				return cfg, nil
 			},
 		},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			log.Printf("%s HTTP/%d %s", r.Method, r.ProtoMajor, r.URL.Path)
+			log.Printf(
+				"%s HTTP/%d %s (mtls=%v)",
+				r.Method,
+				r.ProtoMajor,
+				r.URL.Path,
+				r.TLS != nil && len(r.TLS.PeerCertificates) > 0,
+			)
 			w.Write([]byte("Hello, QUIC World!\n"))
 		}),
 	}
@@ -53,8 +83,8 @@ func main() {
 	log.Fatal(srv.ListenAndServe())
 }
 
-// loadCertificate loads the TLS cert/key from disk and swaps it atomically.
-func loadCertificate() error {
+// reloadTLSState reloads leaf cert + CA bundle and swaps atomically.
+func reloadTLSState() error {
 	start := time.Now()
 
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
@@ -62,26 +92,45 @@ func loadCertificate() error {
 		return err
 	}
 
-	currentCert.Store(&cert)
-	if cert.Leaf != nil {
-		log.Printf(
-			"TLS cert loaded: CN=%q NotBefore=%s NotAfter=%s (took=%s)",
-			cert.Leaf.Subject.CommonName,
-			cert.Leaf.NotBefore.Format(time.RFC3339),
-			cert.Leaf.NotAfter.Format(time.RFC3339),
-			time.Since(start),
-		)
-	} else {
-		log.Printf("TLS cert loaded (took=%s)", time.Since(start))
+	clientCAs, err := loadClientCA(caFile)
+	if err != nil {
+		return err
 	}
 
+	currentTLS.Store(&tlsSnapshot{
+		cert:      &cert,
+		clientCAs: clientCAs,
+	})
+	log.Printf(
+		"TLS state updated: mtls=%v (took=%s)",
+		clientCAs != nil,
+		time.Since(start),
+	)
 	return nil
 }
 
-func watchCertificates(certPath string) {
-	dir := filepath.Dir(certPath)
+// loadClientCA loads PEM files from a directory.
+// Returns nil if the directory does not exist or contains no certs.
+func loadClientCA(path string) (*x509.CertPool, error) {
+	pem, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
 
-	log.Printf("watching TLS directory: %s", dir)
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, nil
+	}
+	return pool, nil
+}
+
+// watchPath watches a directory and triggers TLS reloads.
+func watchPath(path string) {
+	dir := filepath.Dir(path)
+	log.Printf("watching TLS path: %s", dir)
 
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -101,13 +150,10 @@ func watchCertificates(certPath string) {
 		select {
 		case event, ok := <-watcher.Events:
 			if !ok {
-				log.Println("fsnotify events channel closed")
 				return
 			}
 
-			log.Printf("fsnotify event: %s (%s)", event.Name, event.Op)
-
-			if event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) == 0 {
+			if event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Remove|fsnotify.Rename) == 0 {
 				continue
 			}
 			if time.Since(lastReload) < time.Second {
@@ -115,10 +161,10 @@ func watchCertificates(certPath string) {
 			}
 			lastReload = time.Now()
 
-			if err := loadCertificate(); err != nil {
-				log.Println("TLS cert reload failed:", err)
-			} else {
-				log.Println("TLS cert reloaded successfully")
+			log.Printf("fsnotify event: %s (%s)", event.Name, event.Op)
+
+			if err := reloadTLSState(); err != nil {
+				log.Println("TLS reload failed:", err)
 			}
 
 		case err, ok := <-watcher.Errors:

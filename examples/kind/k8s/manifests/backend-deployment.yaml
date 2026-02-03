@@ -23,7 +23,7 @@ spec:
             - containerPort: 8443
           volumeMounts:
             - name: tls-certs
-              mountPath: /etc/tls
+              mountPath: /etc/tls/leaf
               readOnly: true
           resources:
             requests:
