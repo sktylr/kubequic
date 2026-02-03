@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -68,14 +69,10 @@ func main() {
 			},
 		},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			log.Printf(
-				"%s HTTP/%d %s (mtls=%v)",
-				r.Method,
-				r.ProtoMajor,
-				r.URL.Path,
-				r.TLS != nil && len(r.TLS.PeerCertificates) > 0,
-			)
-			w.Write([]byte("Hello, QUIC World!\n"))
+			mtls := r.TLS != nil && len(r.TLS.PeerCertificates) > 0
+			log.Printf("%s HTTP/%d %s (mtls=%v)", r.Method, r.ProtoMajor, r.URL.Path, mtls)
+			res := fmt.Sprintf("Hello, QUIC World!\nUsing mTLS? = %t\n", mtls)
+			w.Write([]byte(res))
 		}),
 	}
 
