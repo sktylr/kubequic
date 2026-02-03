@@ -14,6 +14,7 @@ type backendStore struct {
 	mu       sync.RWMutex
 	policies map[BackendTLSPolicyName]BackendTLSPolicy
 	services map[targetRef]service
+	certs    map[CertificateRef]watchedCertificate
 }
 
 // readonlyBackendTLSStore is a store with similar structure to the
@@ -29,6 +30,7 @@ func newBackendStore() *backendStore {
 	return &backendStore{
 		policies: make(map[BackendTLSPolicyName]BackendTLSPolicy),
 		services: make(map[targetRef]service),
+		certs:    make(map[CertificateRef]watchedCertificate),
 	}
 }
 
@@ -58,6 +60,17 @@ func (s *backendStore) UpsertBackendPolicy(name BackendTLSPolicyName, tls Backen
 	srvsToDelete := sets.Less(old.TargetRefs, tls.TargetRefs)
 	s.deleteReferencedServices(name, srvsToDelete)
 	s.associateServicesWithPolicies(name, tls.TargetRefs)
+
+	s.deleteReferencedCertificates(name, sets.Less(old.CACertificates, tls.CACertificates))
+	tls.CACertificates.ForEach(func(cr CertificateRef) {
+		cert, ok := s.certs[cr]
+		if !ok {
+			cert = watchedCertificate{Policies: sets.NewSimpleSet[BackendTLSPolicyName]()}
+		}
+		cert.Policies.Add(name)
+		s.certs[cr] = cert
+	})
+
 	return true
 }
 
@@ -75,6 +88,7 @@ func (s *backendStore) DeleteBackendPolicy(name BackendTLSPolicyName) (BackendTL
 	}
 
 	s.deleteReferencedServices(name, pol.TargetRefs)
+	s.deleteReferencedCertificates(name, pol.CACertificates)
 	delete(s.policies, name)
 	return pol, true
 }
@@ -269,6 +283,23 @@ func (s *backendStore) deleteReferencedServices(policy BackendTLSPolicyName, ref
 		}
 		if srv.BasePolicies.Size() == 0 && len(srv.Sections) == 0 {
 			delete(s.services, key)
+		}
+	})
+}
+
+// deleteReferencedCertificates deletes any associations between the given
+// policy and certificates. If a certificate no longer references any policies,
+// we delete it entirely. This method MUST be called with a write lock over the
+// store.
+func (s *backendStore) deleteReferencedCertificates(policy BackendTLSPolicyName, certs sets.Set[CertificateRef]) {
+	certs.ForEach(func(cr CertificateRef) {
+		cert, ok := s.certs[cr]
+		if !ok {
+			return
+		}
+		cert.Policies.Remove(policy)
+		if cert.Policies.Size() == 0 {
+			delete(s.certs, cr)
 		}
 	})
 }

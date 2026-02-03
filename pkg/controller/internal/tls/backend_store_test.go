@@ -19,6 +19,7 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 		newValue     BackendTLSPolicy
 		wantChanged  bool
 		wantFinalVal BackendTLSPolicy
+		wantCerts    map[CertificateRef]watchedCertificate
 	}{
 		{
 			name:         "insert new backend",
@@ -73,6 +74,9 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 				SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com"),
 				CACertificates:  sets.NewSimpleSetOf(refA),
 			},
+			wantCerts: map[CertificateRef]watchedCertificate{
+				refA: {Policies: sets.NewSimpleSetOf(BackendTLSPolicyName{Namespace: "default", Name: "svc1"})},
+			},
 		},
 		{
 			name: "hostname differs",
@@ -97,7 +101,7 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 			wantFinalVal: BackendTLSPolicy{SubjectAltNames: sets.NewSimpleSetOf("a.example.com", "b.example.com")},
 		},
 		{
-			name: "CA certificates change changed",
+			name: "CA certificates added",
 			initial: map[BackendTLSPolicyName]BackendTLSPolicy{
 				{Namespace: "default", Name: "svc1"}: {CACertificates: sets.NewSimpleSetOf(refA)},
 			},
@@ -105,6 +109,36 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 			newValue:     BackendTLSPolicy{CACertificates: sets.NewSimpleSetOf(refA, refB)},
 			wantChanged:  true,
 			wantFinalVal: BackendTLSPolicy{CACertificates: sets.NewSimpleSetOf(refA, refB)},
+			wantCerts: map[CertificateRef]watchedCertificate{
+				refA: {Policies: sets.NewSimpleSetOf(BackendTLSPolicyName{Namespace: "default", Name: "svc1"})},
+				refB: {Policies: sets.NewSimpleSetOf(BackendTLSPolicyName{Namespace: "default", Name: "svc1"})},
+			},
+		},
+		{
+			name: "CA certificates removed",
+			initial: map[BackendTLSPolicyName]BackendTLSPolicy{
+				{Namespace: "default", Name: "svc1"}: {CACertificates: sets.NewSimpleSetOf(refA, refB)},
+			},
+			key:          BackendTLSPolicyName{Namespace: "default", Name: "svc1"},
+			newValue:     BackendTLSPolicy{CACertificates: sets.NewSimpleSetOf(refA)},
+			wantChanged:  true,
+			wantFinalVal: BackendTLSPolicy{CACertificates: sets.NewSimpleSetOf(refA)},
+			wantCerts: map[CertificateRef]watchedCertificate{
+				refA: {Policies: sets.NewSimpleSetOf(BackendTLSPolicyName{Namespace: "default", Name: "svc1"})},
+			},
+		},
+		{
+			name: "CA certificates swapped",
+			initial: map[BackendTLSPolicyName]BackendTLSPolicy{
+				{Namespace: "default", Name: "svc1"}: {CACertificates: sets.NewSimpleSetOf(refA)},
+			},
+			key:          BackendTLSPolicyName{Namespace: "default", Name: "svc1"},
+			newValue:     BackendTLSPolicy{CACertificates: sets.NewSimpleSetOf(refB)},
+			wantChanged:  true,
+			wantFinalVal: BackendTLSPolicy{CACertificates: sets.NewSimpleSetOf(refB)},
+			wantCerts: map[CertificateRef]watchedCertificate{
+				refB: {Policies: sets.NewSimpleSetOf(BackendTLSPolicyName{Namespace: "default", Name: "svc1"})},
+			},
 		},
 		{
 			name: "target refs changed",
@@ -165,8 +199,6 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 			store.mu.RLock()
 			got, ok := store.policies[tc.key]
 			services := store.services
-			store.mu.RUnlock()
-
 			if !ok {
 				t.Fatalf("expected backend to exist at key %q", tc.key)
 			}
@@ -199,6 +231,12 @@ func TestBackendStoreUpsertBackendPolicy(t *testing.T) {
 			if targetRefs.Size() != uint(len(services)) {
 				t.Errorf("TargetRefs = %+v, services = %+v, expected equivalence", targetRefs, services)
 			}
+			if !maps.EqualFunc(store.certs, tc.wantCerts, func(a, b watchedCertificate) bool {
+				return sets.Equal(a.Policies, b.Policies)
+			}) {
+				t.Errorf("certs = %+v, wanted %+v", store.certs, tc.wantCerts)
+			}
+			store.mu.RUnlock()
 		})
 	}
 }
@@ -210,6 +248,7 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 		initial      *backendStore
 		wantDeletion bool
 		wantServices map[targetRef]service
+		wantCerts    map[CertificateRef]watchedCertificate
 	}{
 		{
 			name:         "empty store",
@@ -325,6 +364,39 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "cleans up certificate associations",
+			key:  BackendTLSPolicyName{Namespace: "ns", Name: "foo"},
+			initial: func() *backendStore {
+				s := newBackendStore()
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "foo"}, BackendTLSPolicy{
+					CACertificates: sets.NewSimpleSetOf(
+						CertificateRef{Namespace: "ns", Group: "core", Kind: "Secret", Name: "ca-1"},
+						CertificateRef{Namespace: "ns", Group: "core", Kind: "ConfigMap", Name: "ca-2"},
+					),
+				})
+				return s
+			}(),
+			wantDeletion: true,
+		},
+		{
+			name: "does not delete certificate if still referenced",
+			key:  BackendTLSPolicyName{Namespace: "ns", Name: "pol1"},
+			initial: func() *backendStore {
+				s := newBackendStore()
+				ref := CertificateRef{Namespace: "ns", Group: "core", Kind: "Secret", Name: "ca-1"}
+				pol := BackendTLSPolicy{CACertificates: sets.NewSimpleSetOf(ref)}
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "pol1"}, pol)
+				s.UpsertBackendPolicy(BackendTLSPolicyName{Namespace: "ns", Name: "pol2"}, pol)
+				return s
+			}(),
+			wantDeletion: true,
+			wantCerts: map[CertificateRef]watchedCertificate{
+				{Namespace: "ns", Group: "core", Kind: "Secret", Name: "ca-1"}: {
+					Policies: sets.NewSimpleSetOf(BackendTLSPolicyName{Name: "pol2", Namespace: "ns"}),
+				},
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -361,6 +433,11 @@ func TestBackendStoreDeleteBackendPolicy(t *testing.T) {
 					})
 			}) {
 				t.Fatalf("services = %+v, wanted %+v", store.services, tc.wantServices)
+			}
+			if !maps.EqualFunc(store.certs, tc.wantCerts, func(a, b watchedCertificate) bool {
+				return sets.Equal(a.Policies, b.Policies)
+			}) {
+				t.Errorf("certs = %+v, wanted %+v", store.certs, tc.wantCerts)
 			}
 			store.mu.RUnlock()
 		})
