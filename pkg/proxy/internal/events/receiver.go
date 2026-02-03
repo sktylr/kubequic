@@ -19,6 +19,7 @@ var (
 	ErrSystemCertPoolFailed        = errors.New("receiver: failed to load system cert pool")
 	ErrInvalidCertificate          = errors.New("receiver: invalid certificate")
 	ErrCertificateIndexOutOfBounds = errors.New("receiver: certificate index is out of bounds")
+	ErrNoCertificatesForListener   = errors.New("receiver: no certificates present for listener")
 	ErrRouteIndexOutOfBounds       = errors.New("receiver: route index is out of bounds")
 )
 
@@ -98,29 +99,39 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 	}
 
 	for host, gw := range req.Gateways {
-		cert, err := serverCertificateForGateway(gw, req.Certificates)
+		i, err := serverCertificateIndexForGateway(gw, req.Certificates)
 		if err != nil {
-			if errors.Is(err, ErrCertificateIndexOutOfBounds) {
-				return err
-			}
+			return err
+		}
+		cert, err := certificateForGateway(i, req.Certificates)
+		if err != nil {
 			return errors.Join(ErrInvalidCertificate, err)
 		}
 		rs, err := routingRuleSetForGateway(gw, routes)
 		if err != nil {
 			return err
 		}
-		conf.PerHostListeners[host] = &gateway.Listener{
+		ln := gateway.Listener{
 			ServerCertificate: cert,
 			Routing:           rs,
 		}
+		if gw.ClientCertificate != nil {
+			clientCert, err := certificateForGateway(*gw.ClientCertificate, req.Certificates)
+			if err != nil {
+				return errors.Join(ErrInvalidCertificate, err)
+			}
+			ln.ClientCertificate = clientCert
+		}
+		conf.PerHostListeners[host] = &ln
 	}
 
 	if req.Fallback != nil {
-		fb, err := serverCertificateForGateway(*req.Fallback, req.Certificates)
+		i, err := serverCertificateIndexForGateway(*req.Fallback, req.Certificates)
 		if err != nil {
-			if errors.Is(err, ErrCertificateIndexOutOfBounds) {
-				return err
-			}
+			return err
+		}
+		fb, err := certificateForGateway(i, req.Certificates)
+		if err != nil {
 			return errors.Join(ErrInvalidCertificate, err)
 		}
 		rs, err := routingRuleSetForGateway(*req.Fallback, routes)
@@ -130,6 +141,13 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 		conf.Fallback = &gateway.Listener{
 			ServerCertificate: fb,
 			Routing:           rs,
+		}
+		if req.Fallback.ClientCertificate != nil {
+			clientCert, err := certificateForGateway(*req.Fallback.ClientCertificate, req.Certificates)
+			if err != nil {
+				return errors.Join(ErrInvalidCertificate, err)
+			}
+			conf.Fallback.ClientCertificate = clientCert
 		}
 	}
 
@@ -183,12 +201,15 @@ func isBackendTLSSet(conf client.BackendTLS) bool {
 		conf.Invalid
 }
 
-// serverCertificateForGateway finds the first eligible server certificate for
-// the given gateway, returning an error if any indexes are invalid or any part
-// of parsing the certificate fails.
-func serverCertificateForGateway(gw client.GatewayTLS, certs []client.GatewayTLSCertificate) (*stdtls.Certificate, error) {
-	var certIndex uint
-	for _, certIndex = range gw.ServerCertificates {
+// serverCertificateIndexForGateway extracts the index for the certificate for
+// the gateway to use. If the [client.GatewayTLS.ServerCertificates] slice is
+// empty, we return an error. We then check the first element of the slice, if
+// that is in bounds we returns it otherwise we return an error.
+func serverCertificateIndexForGateway(gw client.GatewayTLS, certs []client.GatewayTLSCertificate) (uint, error) {
+	if len(gw.ServerCertificates) == 0 {
+		return 0, ErrNoCertificatesForListener
+	} else {
+		i := gw.ServerCertificates[0]
 		// The K8s spec allows multiple certificates to be selected for a given
 		// listener, however it notes the behaviour is ambiguous and is left up
 		// to the implementation. We take the fist certificate presented for a
@@ -196,10 +217,16 @@ func serverCertificateForGateway(gw client.GatewayTLS, certs []client.GatewayTLS
 		// these in [sets.Set], the iteration order is non-deterministic, so
 		// the certificate selected in two consecutive upsertions is not
 		// guaranteed to be the same.
-		if l := uint(len(certs)); certIndex >= l {
-			return nil, fmt.Errorf("%w: index %d in %d", ErrCertificateIndexOutOfBounds, certIndex, l)
+		if l := uint(len(certs)); i >= l {
+			return 0, fmt.Errorf("%w: index %d in %d", ErrCertificateIndexOutOfBounds, i, l)
 		}
+		return i, nil
 	}
+}
+
+// certificateForGateway finds and decodes the certificate under the given
+// index. It assumes the index has already been validated.
+func certificateForGateway(certIndex uint, certs []client.GatewayTLSCertificate) (*stdtls.Certificate, error) {
 	rawCert := certs[certIndex]
 	certPem, err := rawCert.DecodeCert()
 	if err != nil {
