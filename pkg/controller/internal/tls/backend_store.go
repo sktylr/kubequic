@@ -212,6 +212,16 @@ func (s *backendStore) AreAllPortsDefined(ref targetRef) bool {
 	return true
 }
 
+// IsWatchedCertificate indicates whether the given certificate is referenced
+// by at least 1 policy.
+func (s *backendStore) IsWatchedCertificate(ref CertificateRef) bool {
+	ref.Normalise()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.certs[ref]
+	return ok
+}
+
 // associateServicesWithPolicies associates services (target refs) with TLS
 // policies that reference them. The caller MUST have a write lock on the store
 // to invoke this.
