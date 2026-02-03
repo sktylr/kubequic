@@ -18,6 +18,7 @@ type gatewayStore struct {
 	gateways map[GatewayRef]Gateway
 	classes  map[GatewayClassRef]gatewayClass
 	routes   map[RouteRef]route
+	certs    map[tls.CertificateRef]watchedCertificate
 }
 
 // readonlyGatewayStore is a structural clone of [gatewayStore] whose
@@ -33,6 +34,7 @@ func newGatewayStore() *gatewayStore {
 		gateways: make(map[GatewayRef]Gateway),
 		classes:  make(map[GatewayClassRef]gatewayClass),
 		routes:   make(map[RouteRef]route),
+		certs:    make(map[tls.CertificateRef]watchedCertificate),
 	}
 }
 
@@ -40,11 +42,13 @@ func newGatewayStore() *gatewayStore {
 // If the object was inserted or was different to the previously stored object,
 // this function returns true.
 func (s *gatewayStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
+	gwCerts := sets.NewSimpleSet[tls.CertificateRef]()
 	for lnRef, ln := range gw.Listeners {
 		certs := sets.NewSimpleSet[tls.CertificateRef]()
 		ln.Certificates.ForEach(func(cr tls.CertificateRef) {
 			cr.Normalise()
 			certs.Add(cr)
+			gwCerts.Add(cr)
 		})
 		ln.Certificates = certs
 		gw.Listeners[lnRef] = ln
@@ -66,6 +70,21 @@ func (s *gatewayStore) UpsertGateway(ref GatewayRef, gw Gateway) bool {
 		// don't store it as it is a nonsensical value.
 		return true
 	}
+
+	oldCerts := sets.NewSimpleSet[tls.CertificateRef]()
+	for _, ln := range old.Listeners {
+		ln.Certificates.ForEach(oldCerts.Add)
+	}
+	s.deleteGatewayFromCertificates(ref, sets.Less(oldCerts, gwCerts))
+	gwCerts.ForEach(func(cr tls.CertificateRef) {
+		cert, ok := s.certs[cr]
+		if !ok {
+			cert = watchedCertificate{Gateways: sets.NewSimpleSet[GatewayRef]()}
+		}
+		cert.Gateways.Add(ref)
+		s.certs[cr] = cert
+	})
+
 	if gw.Class == old.Class {
 		return true
 	}
@@ -99,6 +118,11 @@ func (s *gatewayStore) DeleteGateway(ref GatewayRef) (Gateway, bool) {
 	if old.Class != (GatewayClassRef("")) {
 		s.deleteGatewayFromClass(old.Class, ref)
 	}
+	certs := sets.NewSimpleSet[tls.CertificateRef]()
+	for _, ln := range old.Listeners {
+		ln.Certificates.ForEach(certs.Add)
+	}
+	s.deleteGatewayFromCertificates(ref, certs)
 	delete(s.gateways, ref)
 
 	return old, exists
@@ -307,4 +331,21 @@ func (s *gatewayStore) deleteGatewayFromClass(class GatewayClassRef, gw GatewayR
 	if gwc.Gateways.Size() == 0 {
 		delete(s.classes, class)
 	}
+}
+
+// deleteReferencedCertificates deletes any associations between the given
+// gateway and certificates. If a certificate no longer references any gateways
+// we delete it entirely. This method MUST be called with a write lock over the
+// store.
+func (s *gatewayStore) deleteGatewayFromCertificates(ref GatewayRef, certs sets.Set[tls.CertificateRef]) {
+	certs.ForEach(func(cr tls.CertificateRef) {
+		cert, ok := s.certs[cr]
+		if !ok {
+			return
+		}
+		cert.Gateways.Remove(ref)
+		if cert.Gateways.Size() == 0 {
+			delete(s.certs, cr)
+		}
+	})
 }

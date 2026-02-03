@@ -19,6 +19,7 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 		gw          Gateway
 		want        bool
 		wantClasses map[GatewayClassRef]gatewayClass
+		wantCerts   map[tls.CertificateRef]watchedCertificate
 	}{
 		{
 			name:    "empty store",
@@ -39,6 +40,11 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 				gwc: {
 					Gateways: sets.NewSimpleSetOf(ref),
 					Status:   GatewayClassStatusManaged,
+				},
+			},
+			wantCerts: map[tls.CertificateRef]watchedCertificate{
+				{Namespace: "default", Name: "tls", Kind: "Secret", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(ref),
 				},
 			},
 		},
@@ -95,6 +101,14 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 				gwc: {
 					Gateways: sets.NewSimpleSetOf(ref),
 					Status:   GatewayClassStatusManaged,
+				},
+			},
+			wantCerts: map[tls.CertificateRef]watchedCertificate{
+				{Namespace: "ns", Name: "tls-1", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(ref),
+				},
+				{Namespace: "ns", Name: "tls-2", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(ref),
 				},
 			},
 		},
@@ -200,7 +214,7 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 					},
 					{Hostname: "test.example.com", Port: 8443}: {
 						Certificates: sets.NewSimpleSetOf(
-							tls.CertificateRef{Namespace: "ns", Name: "tls-1"},
+							tls.CertificateRef{Namespace: "ns", Name: "tls-3"},
 						),
 					},
 				},
@@ -210,6 +224,14 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 				gwc: {
 					Gateways: sets.NewSimpleSetOf(ref),
 					Status:   GatewayClassStatusManaged,
+				},
+			},
+			wantCerts: map[tls.CertificateRef]watchedCertificate{
+				{Namespace: "ns", Name: "tls-2", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(ref),
+				},
+				{Namespace: "ns", Name: "tls-3", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(ref),
 				},
 			},
 		},
@@ -251,6 +273,11 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 					Status:   GatewayClassStatusManaged,
 				},
 			},
+			wantCerts: map[tls.CertificateRef]watchedCertificate{
+				{Namespace: "ns", Name: "tls-1", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(ref),
+				},
+			},
 		},
 		{
 			name: "listener added",
@@ -290,6 +317,54 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 					Status:   GatewayClassStatusManaged,
 				},
 			},
+			wantCerts: map[tls.CertificateRef]watchedCertificate{
+				{Namespace: "ns", Name: "tls-1", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(ref),
+				},
+				{Namespace: "ns", Name: "tls-2", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(ref),
+				},
+			},
+		},
+		{
+			name: "certificate deleted",
+			initial: map[GatewayRef]Gateway{
+				ref: {
+					CreatedAt: time.Date(2026, time.January, 8, 0, 0, 0, 0, time.UTC),
+					Class:     gwc,
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "*.example.com", Port: 8443}: {
+							Certificates: sets.NewSimpleSetOf(
+								tls.CertificateRef{Namespace: "ns", Name: "tls-1"},
+								tls.CertificateRef{Namespace: "ns", Name: "tls-2"},
+							),
+						},
+					},
+				},
+			},
+			gw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 8, 0, 0, 0, 0, time.UTC),
+				Class:     gwc,
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "*.example.com", Port: 8443}: {
+						Certificates: sets.NewSimpleSetOf(
+							tls.CertificateRef{Namespace: "ns", Name: "tls-1"},
+						),
+					},
+				},
+			},
+			want: true,
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {
+					Gateways: sets.NewSimpleSetOf(ref),
+					Status:   GatewayClassStatusManaged,
+				},
+			},
+			wantCerts: map[tls.CertificateRef]watchedCertificate{
+				{Namespace: "ns", Name: "tls-1", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(ref),
+				},
+			},
 		},
 		{
 			name: "normalises ref",
@@ -327,8 +402,6 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 			store.mu.RLock()
 			gw := store.gateways[ref]
 			classes := store.classes
-			store.mu.RUnlock()
-
 			if got != tc.want {
 				t.Errorf("UpsertGateway = %t, wanted %t", got, tc.want)
 			}
@@ -340,6 +413,12 @@ func TestGatewayStoreUpsertGateway(t *testing.T) {
 			}) {
 				t.Errorf("classes = %+v, wanted %+v", classes, tc.wantClasses)
 			}
+			if !stdmaps.EqualFunc(store.certs, tc.wantCerts, func(a, b watchedCertificate) bool {
+				return sets.Equal(a.Gateways, b.Gateways)
+			}) {
+				t.Errorf("certs = %+v, wanted %+v", store.certs, tc.wantCerts)
+			}
+			store.mu.RUnlock()
 		})
 	}
 }
@@ -352,6 +431,7 @@ func TestGatewayStoreDeleteGateway(t *testing.T) {
 		wantDelete  bool
 		wantGw      Gateway
 		wantClasses map[GatewayClassRef]gatewayClass
+		wantCerts   map[tls.CertificateRef]watchedCertificate
 	}{
 		{
 			name:        "empty store",
@@ -462,6 +542,52 @@ func TestGatewayStoreDeleteGateway(t *testing.T) {
 			},
 			wantClasses: map[GatewayClassRef]gatewayClass{},
 		},
+		{
+			name: "does not delete certs referenced by other gateways",
+			setup: func(s *gatewayStore) {
+				cert := tls.CertificateRef{Name: "tls", Namespace: "default", Kind: "Secret"}
+				s.UpsertGateway(ref, Gateway{
+					CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "example.com", Port: 443}: {
+							Certificates: sets.NewSimpleSetOf(cert),
+						},
+					},
+					Class: GatewayClassRef("gwc"),
+				})
+				s.UpsertGateway(GatewayRef{Name: "gw-2", Namespace: "ns"}, Gateway{
+					Listeners: map[ListenerRef]Listener{
+						{Hostname: "foo.bar.com", Port: 8080}: {
+							Certificates: sets.NewSimpleSetOf(cert),
+						},
+					},
+					Class: GatewayClassRef("gwc"),
+				})
+			},
+			wantDelete: true,
+			wantGw: Gateway{
+				CreatedAt: time.Date(2026, time.January, 1, 2, 3, 4, 5, time.UTC),
+				Listeners: map[ListenerRef]Listener{
+					{Hostname: "example.com", Port: 443}: {
+						Certificates: sets.NewSimpleSetOf(
+							tls.CertificateRef{Name: "tls", Namespace: "default", Kind: "Secret", Group: "core"},
+						),
+					},
+				},
+				Class: GatewayClassRef("gwc"),
+			},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				"gwc": gatewayClass{
+					Gateways: sets.NewSimpleSetOf(GatewayRef{Name: "gw-2", Namespace: "ns"}),
+					Status:   GatewayClassStatusManaged,
+				},
+			},
+			wantCerts: map[tls.CertificateRef]watchedCertificate{
+				{Name: "tls", Namespace: "default", Kind: "Secret", Group: "core"}: {
+					Gateways: sets.NewSimpleSetOf(GatewayRef{Name: "gw-2", Namespace: "ns"}),
+				},
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -485,6 +611,11 @@ func TestGatewayStoreDeleteGateway(t *testing.T) {
 				return a.CreatedAt.Equal(b.CreatedAt) && sets.Equal(a.Gateways, b.Gateways)
 			}) {
 				t.Errorf("classes = %+v, wanted %+v", store.classes, tc.wantClasses)
+			}
+			if !stdmaps.EqualFunc(store.certs, tc.wantCerts, func(a, b watchedCertificate) bool {
+				return sets.Equal(a.Gateways, b.Gateways)
+			}) {
+				t.Errorf("certs = %+v, wanted %+v", store.certs, tc.wantCerts)
 			}
 			store.mu.RUnlock()
 		})
