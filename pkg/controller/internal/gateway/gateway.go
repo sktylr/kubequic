@@ -75,6 +75,9 @@ type Gateway struct {
 	Listeners map[ListenerRef]Listener
 	// The class that the gateway belongs to.
 	Class GatewayClassRef
+	// The client certificate to use when using mTLS between the gateway and
+	// backend services.
+	InternalClientCertificate *tls.CertificateRef
 }
 
 // ListenerRef defines the (hostname, pair) that a listener binds to.
@@ -207,6 +210,7 @@ type watchedCertificate struct {
 // equivalent.
 func (g Gateway) equal(other Gateway) bool {
 	return g.CreatedAt.Equal(other.CreatedAt) &&
+		areClientCertificatesEqual(g.InternalClientCertificate, other.InternalClientCertificate) &&
 		maps.EqualFunc(g.Listeners, other.Listeners, func(a, b Listener) bool {
 			return sets.Equal(a.Certificates, b.Certificates)
 		})
@@ -248,4 +252,14 @@ func (be *RuleBackendRef) normalise() {
 // object.
 func (ref RouteParentRef) isGateway() bool {
 	return ref.Kind == "Gateway" && ref.Group == "" || ref.Group == "gateway.networking.k8s.io"
+}
+
+// areClientCertificatesEqual indicates whether the two given certificate refs
+// are equivalent. They are equivalent if both are nil, or if both are non-nil
+// and have the same value.
+func areClientCertificatesEqual(a, b *tls.CertificateRef) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
