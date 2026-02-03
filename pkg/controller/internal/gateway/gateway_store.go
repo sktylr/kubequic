@@ -319,6 +319,16 @@ func (s *gatewayStore) ReadonlyClone() readonlyGatewayStore {
 	}
 }
 
+// IsWatchedCertificate indicates whether the given certificate is referenced
+// by at least 1 gateway.
+func (s *gatewayStore) IsWatchedCertificate(ref tls.CertificateRef) bool {
+	ref.Normalise()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.certs[ref]
+	return ok
+}
+
 // deleteGatewayFromClass removes a gateway from its owning class, deleting the
 // class if it no longer has any gateways. The calling function MUST have a
 // write lock on the store.
