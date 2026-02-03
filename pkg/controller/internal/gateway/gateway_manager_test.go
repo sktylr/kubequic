@@ -45,7 +45,7 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 		wantClasses  map[GatewayClassRef]gatewayClass
 	}{
 		{
-			name:   "empty store, certificate fetches fail",
+			name:   "empty store, listener certificate fetches fail",
 			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			setup:  func(m *gatewayManager) {},
 			gw: Gateway{
@@ -67,7 +67,24 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 			},
 		},
 		{
-			name:   "empty store, certificate has invalid kind",
+			name:   "empty store, client certificate fetch fails",
+			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
+			setup:  func(m *gatewayManager) {},
+			gw: Gateway{
+				CreatedAt:                 time.Now(),
+				InternalClientCertificate: &secretRef,
+				Class:                     gwc,
+			},
+			wantCallback: true,
+			wantCerts: map[tls.CertificateRef]tls.LeafCertificate{
+				secretRef: {},
+			},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+			},
+		},
+		{
+			name:   "empty store, listener certificate has invalid kind",
 			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
 			setup:  func(m *gatewayManager) {},
 			gw: Gateway{
@@ -86,7 +103,22 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 			},
 		},
 		{
-			name: "empty store, certificates succeed but invalid content",
+			name:   "empty store, client certificate has invalid kind",
+			client: func(cb *fake.ClientBuilder) kclient.Client { return cb.Build() },
+			setup:  func(m *gatewayManager) {},
+			gw: Gateway{
+				CreatedAt:                 time.Now(),
+				InternalClientCertificate: &invalidKindRef,
+				Class:                     gwc,
+			},
+			wantCallback: true,
+			wantCerts:    map[tls.CertificateRef]tls.LeafCertificate{},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+			},
+		},
+		{
+			name: "empty store, listener certificates succeed but invalid content",
 			client: func(cb *fake.ClientBuilder) kclient.Client {
 				secret := corev1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
@@ -129,6 +161,44 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 			},
 		},
 		{
+			name: "empty store, client certificates succeed but invalid content",
+			client: func(cb *fake.ClientBuilder) kclient.Client {
+				secret := corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      secretRef.Name,
+						Namespace: secretRef.Namespace,
+					},
+					Data: map[string][]byte{
+						// We have the correct keys here, but the encoding is
+						// wrong so it fails.
+						"tls.crt": testdata.LeafCertificateBase64,
+						"tls.key": testdata.LeafPrivateKeyBase64,
+					},
+				}
+				cm := corev1.ConfigMap{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      cmRef.Name,
+						Namespace: cmRef.Namespace,
+					},
+					Data: map[string]string{},
+				}
+				return cb.WithObjects(&secret, &cm).Build()
+			},
+			setup: func(m *gatewayManager) {},
+			gw: Gateway{
+				CreatedAt:                 time.Now(),
+				InternalClientCertificate: &secretRef,
+				Class:                     gwc,
+			},
+			wantCallback: true,
+			wantCerts: map[tls.CertificateRef]tls.LeafCertificate{
+				secretRef: {},
+			},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+			},
+		},
+		{
 			name: "empty store, certificates partially succeed",
 			client: func(cb *fake.ClientBuilder) kclient.Client {
 				return cb.WithObjects(&corev1.Secret{
@@ -165,7 +235,7 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 			},
 		},
 		{
-			name: "empty store, certificates succeed",
+			name: "empty store, listener certificates succeed",
 			client: func(cb *fake.ClientBuilder) kclient.Client {
 				secret := corev1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
@@ -209,6 +279,37 @@ func TestGatewayManagerUpsertGateway(t *testing.T) {
 					Key:  testdata.LeafPrivateKeyBase64,
 				},
 				cmRef: {
+					Cert: testdata.LeafCertificateBase64,
+					Key:  testdata.LeafPrivateKeyBase64,
+				},
+			},
+			wantClasses: map[GatewayClassRef]gatewayClass{
+				gwc: {Gateways: sets.NewSimpleSetOf(ref)},
+			},
+		},
+		{
+			name: "empty store, client certificate succeeds",
+			client: func(cb *fake.ClientBuilder) kclient.Client {
+				return cb.WithObjects(&corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      secretRef.Name,
+						Namespace: secretRef.Namespace,
+					},
+					Data: map[string][]byte{
+						"tls.crt": testdata.LeafCertificatePEM,
+						"tls.key": testdata.LeafPrivateKeyPEM,
+					},
+				}).Build()
+			},
+			setup: func(m *gatewayManager) {},
+			gw: Gateway{
+				CreatedAt:                 time.Now(),
+				InternalClientCertificate: &secretRef,
+				Class:                     gwc,
+			},
+			wantCallback: true,
+			wantCerts: map[tls.CertificateRef]tls.LeafCertificate{
+				secretRef: {
 					Cert: testdata.LeafCertificateBase64,
 					Key:  testdata.LeafPrivateKeyBase64,
 				},
