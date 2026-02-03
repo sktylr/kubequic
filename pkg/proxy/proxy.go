@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -20,6 +21,8 @@ import (
 	"github.com/sktylr/kubequic/pkg/proxy/internal/transport"
 )
 
+var errNoClientCertificate = errors.New("proxy: no client certificate for this listener")
+
 type Proxy struct {
 	receiver   *events.EventReceiver
 	clusterTR  transport.CloseableTransport
@@ -34,11 +37,22 @@ func NewProxy() *Proxy {
 		NextProtos: []string{http3.NextProtoH3},
 		MinVersion: tls.VersionTLS13,
 	}
+	gwTLS := baseTLS.Clone()
+	baseTLS.GetClientCertificate = func(cri *tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		ln, err := ctx.SelectedListenerFromContext(cri.Context())
+		if err != nil {
+			return nil, err
+		}
+		if ln.ClientCertificate == nil {
+			return nil, errNoClientCertificate
+		}
+		return ln.ClientCertificate, nil
+	}
+
 	tr := transport.NewTransport(baseTLS)
 	gw := gateway.NewGateway()
 	receiver := events.NewEventReceiver(tr, gw)
 
-	gwTLS := baseTLS.Clone()
 	gwTLS.GetCertificate = func(ch *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		ss, err := ctx.GatewaySnapshotFromContext(ch.Context())
 		if err != nil {
