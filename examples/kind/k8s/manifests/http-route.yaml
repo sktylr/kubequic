@@ -9,8 +9,13 @@ spec:
     - matches:
         - path:
             type: PathPrefix
-            value: /
+            value: /mtls
       backendRefs:
+        - name: mtls-service
+          namespace: default
+          port: 8443
+
+    - backendRefs:
         - name: backend-service
           namespace: default
           port: 8443

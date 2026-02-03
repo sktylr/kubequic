@@ -1,0 +1,14 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mtls-service
+spec:
+  selector:
+    app: mtls-service
+  ports:
+    - name: quic
+      protocol: UDP
+      port: 8443
+      targetPort: 8443
+  type: ClusterIP
