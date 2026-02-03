@@ -42,7 +42,11 @@ type GatewayConfig struct {
 // specific hostname.
 type Listener struct {
 	// The certificate the gateway should present to the client.
-	Certificate *tls.Certificate
+	ServerCertificate *tls.Certificate
+	// ClientCertificate is the certificate that should be used when the
+	// gateway is forwarding the request to the backend service and is asked
+	// for a client certificate.
+	ClientCertificate *tls.Certificate
 	// Routing defines the routing rules attached to this listener.
 	Routing   *routing.RuleSets
 	hnMatcher cmp.StringMatcher
