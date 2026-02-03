@@ -215,11 +215,11 @@ func (m *gatewayManager) SnapshotToRequest() client.UpsertGatewayRequest {
 					lnCerts = append(lnCerts, index)
 				})
 				if lnRef.Hostname == Hostname("") {
-					fallback = &client.GatewayTLS{Certificates: lnCerts}
+					fallback = &client.GatewayTLS{ServerCertificates: lnCerts}
 				} else {
 					gws[string(lnRef.Hostname)] = client.GatewayTLS{
-						Certificates: lnCerts,
-						Routes:       make([]uint, 0, 10),
+						ServerCertificates: lnCerts,
+						Routes:             make([]uint, 0, 10),
 					}
 				}
 			}

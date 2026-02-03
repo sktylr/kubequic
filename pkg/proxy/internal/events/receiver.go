@@ -98,7 +98,7 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 	}
 
 	for host, gw := range req.Gateways {
-		cert, err := certificateForGateway(gw, req.Certificates)
+		cert, err := serverCertificateForGateway(gw, req.Certificates)
 		if err != nil {
 			if errors.Is(err, ErrCertificateIndexOutOfBounds) {
 				return err
@@ -116,7 +116,7 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 	}
 
 	if req.Fallback != nil {
-		fb, err := certificateForGateway(*req.Fallback, req.Certificates)
+		fb, err := serverCertificateForGateway(*req.Fallback, req.Certificates)
 		if err != nil {
 			if errors.Is(err, ErrCertificateIndexOutOfBounds) {
 				return err
@@ -183,12 +183,12 @@ func isBackendTLSSet(conf client.BackendTLS) bool {
 		conf.Invalid
 }
 
-// certificateForGateway finds the first eligible certificate for the given
-// gateway, returning an error if any indexes are invalid or any part of
-// parsing the certificate fails.
-func certificateForGateway(gw client.GatewayTLS, certs []client.GatewayTLSCertificate) (*stdtls.Certificate, error) {
+// serverCertificateForGateway finds the first eligible server certificate for
+// the given gateway, returning an error if any indexes are invalid or any part
+// of parsing the certificate fails.
+func serverCertificateForGateway(gw client.GatewayTLS, certs []client.GatewayTLSCertificate) (*stdtls.Certificate, error) {
 	var certIndex uint
-	for _, certIndex = range gw.Certificates {
+	for _, certIndex = range gw.ServerCertificates {
 		// The K8s spec allows multiple certificates to be selected for a given
 		// listener, however it notes the behaviour is ambiguous and is left up
 		// to the implementation. We take the fist certificate presented for a

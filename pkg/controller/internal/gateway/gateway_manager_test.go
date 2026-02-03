@@ -1194,8 +1194,8 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 					},
 				},
 				Gateways: map[string]client.GatewayTLS{
-					"test.example.com": {Certificates: []uint{0}},
-					"*.example.com":    {Certificates: []uint{0}},
+					"test.example.com": {ServerCertificates: []uint{0}},
+					"*.example.com":    {ServerCertificates: []uint{0}},
 				},
 			},
 		},
@@ -1295,12 +1295,12 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 				},
 				Gateways: map[string]client.GatewayTLS{
 					"test.example.com": {
-						Certificates: []uint{0},
-						Routes:       []uint{0, 1},
+						ServerCertificates: []uint{0},
+						Routes:             []uint{0, 1},
 					},
 					"*.example.com": {
-						Certificates: []uint{0},
-						Routes:       []uint{0, 1},
+						ServerCertificates: []uint{0},
+						Routes:             []uint{0, 1},
 					},
 				},
 				Routes: []client.Route{
@@ -1404,8 +1404,8 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 					{},
 				},
 				Gateways: map[string]client.GatewayTLS{
-					"test.example.com": {Certificates: []uint{1}},
-					"*.example.com":    {Certificates: []uint{0}},
+					"test.example.com": {ServerCertificates: []uint{1}},
+					"*.example.com":    {ServerCertificates: []uint{0}},
 				},
 			},
 		},
@@ -1449,8 +1449,8 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 					},
 				},
 				Gateways: map[string]client.GatewayTLS{
-					"a.example.com": {Certificates: []uint{0}},
-					"b.example.com": {Certificates: []uint{0}},
+					"a.example.com": {ServerCertificates: []uint{0}},
+					"b.example.com": {ServerCertificates: []uint{0}},
 				},
 			},
 		},
@@ -1527,16 +1527,16 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 				},
 				Gateways: map[string]client.GatewayTLS{
 					"test.example.com": {
-						Certificates: []uint{0},
-						Routes:       []uint{0},
+						ServerCertificates: []uint{0},
+						Routes:             []uint{0},
 					},
 					"*.example.com": {
-						Certificates: []uint{0},
-						Routes:       []uint{0},
+						ServerCertificates: []uint{0},
+						Routes:             []uint{0},
 					},
 					"*.com": {
-						Certificates: []uint{0},
-						Routes:       []uint{0},
+						ServerCertificates: []uint{0},
+						Routes:             []uint{0},
 					},
 				},
 				Routes: []client.Route{
@@ -1587,7 +1587,7 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 			want: client.UpsertGatewayRequest{
 				Version: 2,
 				Gateways: map[string]client.GatewayTLS{
-					"nocert.example.com": {Certificates: []uint{}},
+					"nocert.example.com": {ServerCertificates: []uint{}},
 				},
 			},
 		},
@@ -1626,7 +1626,7 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 						Key:  testdata.LeafPrivateKeyBase64,
 					},
 				},
-				Fallback: &client.GatewayTLS{Certificates: []uint{0}},
+				Fallback: &client.GatewayTLS{ServerCertificates: []uint{0}},
 			},
 		},
 		{
@@ -1667,8 +1667,8 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 					{Cert: testdata.LeafCertificateBase64, Key: testdata.LeafPrivateKeyBase64},
 				},
 				Gateways: map[string]client.GatewayTLS{
-					"a.example.com": {Certificates: []uint{0}},
-					"b.example.com": {Certificates: []uint{0}},
+					"a.example.com": {ServerCertificates: []uint{0}},
+					"b.example.com": {ServerCertificates: []uint{0}},
 				},
 			},
 		},
@@ -1733,11 +1733,11 @@ func gatewayTLSEqual(a, b *client.GatewayTLS) bool {
 		return a == b
 	}
 
-	slices.Sort(a.Certificates)
-	slices.Sort(b.Certificates)
+	slices.Sort(a.ServerCertificates)
+	slices.Sort(b.ServerCertificates)
 	slices.Sort(a.Routes)
 	slices.Sort(b.Routes)
-	return slices.Equal(a.Certificates, b.Certificates) &&
+	return slices.Equal(a.ServerCertificates, b.ServerCertificates) &&
 		slices.Equal(a.Routes, b.Routes)
 }
 

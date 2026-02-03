@@ -434,7 +434,7 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 				Version: 1,
 				Gateways: map[string]client.GatewayTLS{
 					"example.com": {
-						Certificates: []uint{0},
+						ServerCertificates: []uint{0},
 					},
 				},
 				Certificates: []client.GatewayTLSCertificate{
@@ -463,11 +463,11 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 				Version: 2,
 				Gateways: map[string]client.GatewayTLS{
 					"a.example.com": {
-						Certificates: []uint{0},
+						ServerCertificates: []uint{0},
 					},
 				},
 				Fallback: &client.GatewayTLS{
-					Certificates: []uint{1},
+					ServerCertificates: []uint{1},
 				},
 				Certificates: []client.GatewayTLSCertificate{
 					{
@@ -494,7 +494,7 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 			req: client.UpsertGatewayRequest{
 				Gateways: map[string]client.GatewayTLS{
 					"example.com": {
-						Certificates: []uint{0},
+						ServerCertificates: []uint{0},
 					},
 				},
 				Certificates: []client.GatewayTLSCertificate{
@@ -511,7 +511,7 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 			req: client.UpsertGatewayRequest{
 				Gateways: map[string]client.GatewayTLS{
 					"example.com": {
-						Certificates: []uint{0},
+						ServerCertificates: []uint{0},
 					},
 				},
 				Certificates: []client.GatewayTLSCertificate{},
@@ -523,7 +523,7 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 			req: client.UpsertGatewayRequest{
 				Gateways: map[string]client.GatewayTLS{},
 				Fallback: &client.GatewayTLS{
-					Certificates: []uint{0},
+					ServerCertificates: []uint{0},
 				},
 				Certificates: []client.GatewayTLSCertificate{},
 			},
@@ -534,8 +534,8 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 			req: client.UpsertGatewayRequest{
 				Gateways: map[string]client.GatewayTLS{
 					"example.com": {
-						Routes:       []uint{0},
-						Certificates: []uint{0},
+						Routes:             []uint{0},
+						ServerCertificates: []uint{0},
 					},
 				},
 				Routes: []client.Route{},
@@ -553,8 +553,8 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 			req: client.UpsertGatewayRequest{
 				Gateways: map[string]client.GatewayTLS{},
 				Fallback: &client.GatewayTLS{
-					Routes:       []uint{0},
-					Certificates: []uint{0},
+					Routes:             []uint{0},
+					ServerCertificates: []uint{0},
 				},
 				Routes: []client.Route{},
 				Certificates: []client.GatewayTLSCertificate{
@@ -571,12 +571,12 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 			req: client.UpsertGatewayRequest{
 				Gateways: map[string]client.GatewayTLS{
 					"*.example.com": {
-						Certificates: []uint{0},
-						Routes:       []uint{0, 1},
+						ServerCertificates: []uint{0},
+						Routes:             []uint{0, 1},
 					},
 					"*.example.net": {
-						Certificates: []uint{0},
-						Routes:       []uint{0, 2},
+						ServerCertificates: []uint{0},
+						Routes:             []uint{0, 2},
 					},
 				},
 				Certificates: []client.GatewayTLSCertificate{
@@ -623,13 +623,13 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 			req: client.UpsertGatewayRequest{
 				Gateways: map[string]client.GatewayTLS{
 					"foo.com": {
-						Certificates: []uint{0},
-						Routes:       []uint{0},
+						ServerCertificates: []uint{0},
+						Routes:             []uint{0},
 					},
 				},
 				Fallback: &client.GatewayTLS{
-					Certificates: []uint{0},
-					Routes:       []uint{0},
+					ServerCertificates: []uint{0},
+					Routes:             []uint{0},
 				},
 				Certificates: []client.GatewayTLSCertificate{
 					{
