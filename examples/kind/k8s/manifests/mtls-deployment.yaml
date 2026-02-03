@@ -1,0 +1,44 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mtls-service
+  labels:
+    app: mtls-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mtls-service
+  template:
+    metadata:
+      labels:
+        app: mtls-service
+    spec:
+      containers:
+        - name: backend-service
+          image: backend-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8443
+          volumeMounts:
+            - name: tls-certs
+              mountPath: /etc/tls/leaf
+              readOnly: true
+            - name: ca-cert
+              mountPath: /etc/tls/ca
+              readOnly: true
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+      volumes:
+        - name: tls-certs
+          secret:
+            secretName: mtls-service-tls
+        - name: ca-cert
+          secret:
+            secretName: ca-cert

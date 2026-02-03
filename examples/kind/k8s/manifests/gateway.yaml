@@ -20,3 +20,8 @@ spec:
           - name: gw-tls
             kind: Secret
             namespace: default
+  tls:
+    backend:
+      clientCertificateRef:
+        name: gw-internal-tls
+        kind: Secret

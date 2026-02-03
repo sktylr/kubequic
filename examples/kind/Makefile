@@ -10,6 +10,7 @@ cluster-down:
 
 apply-crd:
 	kubectl apply -k "github.com/kubernetes-sigs/gateway-api/config/crd"
+	kubectl apply -k "github.com/kubernetes-sigs/gateway-api/config/crd/experimental"
 
 ca:
 	kubectl create secret generic rotated-ca-cert \
@@ -21,7 +22,7 @@ ca:
 		-n default \
 		--dry-run=client -o yaml | kubectl apply -f -
 
-tls: backend-tls ca kubequic-tls
+tls: backend-tls mtls-tls ca kubequic-tls
 
 rotate-tls:
 	$(MAKE) -C certs refresh
@@ -71,6 +72,10 @@ kubequic-tls:
 		--cert=certs/gw.crt \
 		--key=certs/gw.key \
 		-n default --dry-run=client -o yaml | kubectl apply -f -
+	kubectl create secret tls gw-internal-tls \
+		--cert=certs/gw-internal.crt \
+		--key=certs/gw-internal.key \
+		-n default --dry-run=client -o yaml | kubectl apply -f -
 
 ### END kubequic specific targets
 
@@ -106,3 +111,30 @@ backend-port-forward:
 	kubectl relay service/backend-service 8443:8443@udp
 
 ### END backend-service specific targets
+
+### mtls-service specific targets
+
+.PHONY: mtls-tls mtls-deploy mtls-undeploy mtls-restart mtls-port-forward
+
+mtls-tls:
+	kubectl create secret tls mtls-service-tls \
+		--cert=certs/mtls-service.crt \
+		--key=certs/mtls-service.key \
+		-n default --dry-run=client -o yaml | kubectl apply -f -
+	kubectl apply -f k8s/manifests/mtls-tls-policy.yaml
+
+mtls-deploy: backend-load mtls-tls
+	kubectl apply -f k8s/manifests/mtls-deployment.yaml
+	kubectl apply -f k8s/manifests/mtls-service.yaml
+
+mtls-undeploy:
+	kubectl delete -f k8s/manifests/mtls-deployment.yaml --ignore-not-found
+	kubectl delete -f k8s/manifests/mtls-service.yaml --ignore-not-found
+
+mtls-restart:
+	kubectl rollout restart deployment/mtls-service
+
+mtls-port-forward:
+	kubectl relay service/mtls-service 8443:8443@udp
+
+### END mtls-service specific targets
