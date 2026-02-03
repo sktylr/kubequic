@@ -293,9 +293,10 @@ func (s *gatewayStore) ReadonlyClone() readonlyGatewayStore {
 					}
 				}
 				out[ref] = Gateway{
-					CreatedAt: gw.CreatedAt,
-					Class:     gw.Class,
-					Listeners: lns,
+					CreatedAt:                 gw.CreatedAt,
+					Class:                     gw.Class,
+					Listeners:                 lns,
+					InternalClientCertificate: gw.InternalClientCertificate,
 				}
 			}
 			return out
