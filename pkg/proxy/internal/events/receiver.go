@@ -110,8 +110,8 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 			return err
 		}
 		conf.PerHostListeners[host] = &gateway.Listener{
-			Certificate: cert,
-			Routing:     rs,
+			ServerCertificate: cert,
+			Routing:           rs,
 		}
 	}
 
@@ -128,8 +128,8 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 			return err
 		}
 		conf.Fallback = &gateway.Listener{
-			Certificate: fb,
-			Routing:     rs,
+			ServerCertificate: fb,
+			Routing:           rs,
 		}
 	}
 

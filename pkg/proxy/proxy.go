@@ -51,7 +51,7 @@ func NewProxy() *Proxy {
 
 		ln = ctx.StoreSelectedListener(ch.Context(), ln)
 
-		return ln.Certificate, err
+		return ln.ServerCertificate, err
 	}
 
 	return &Proxy{receiver: receiver, clusterTR: tr, gwTLS: gwTLS, gw: gw}
