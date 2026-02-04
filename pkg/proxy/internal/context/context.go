@@ -12,14 +12,14 @@ import (
 var (
 	errConnectionStateMissing = errors.New("proxy/context: connection state is missing")
 
-	routingContextKey = routingContextKeyType{}
-
 	connectionStateKey = connectionStateKeyType{}
+
+	requestStateKey = requestStateKeyType{}
 )
 
-type routingContextKeyType struct{}
-
 type connectionStateKeyType struct{}
+
+type requestStateKeyType struct{}
 
 // connectionState is state scoped across the entire connection.
 type connectionState struct {
@@ -29,6 +29,11 @@ type connectionState struct {
 	// Listener is the listener selected for the connection. It must be set
 	// once and only once.
 	Listener atomic.Pointer[gateway.Listener]
+}
+
+// requestState is scoped across a single HTTP request.
+type requestState struct {
+	Routing *routing.ResolvedRoute
 }
 
 // NewConnectionContext attaches gateway state to the given context to be used
@@ -73,11 +78,16 @@ func SelectedListenerFromContext(ctx context.Context) (*gateway.Listener, error)
 
 // StoreResolvedRoute stores the given routing information in the context.
 func StoreResolvedRoute(ctx context.Context, r routing.ResolvedRoute) context.Context {
-	return context.WithValue(ctx, routingContextKey, &r)
+	req, ok := ctx.Value(requestStateKey).(*requestState)
+	if !ok {
+		req = &requestState{}
+	}
+	req.Routing = &r
+	return context.WithValue(ctx, requestStateKey, req)
 }
 
 // ResolvedRouteFromContext accesses the stored routing information from the
 // context.
 func ResolvedRouteFromContext(ctx context.Context) *routing.ResolvedRoute {
-	return ctx.Value(routingContextKey).(*routing.ResolvedRoute)
+	return ctx.Value(requestStateKey).(*requestState).Routing
 }
