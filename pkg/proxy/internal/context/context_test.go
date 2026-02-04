@@ -84,19 +84,7 @@ func TestSelectedListener(t *testing.T) {
 
 func TestResolvedRoute(t *testing.T) {
 	t.Run("round-trip", func(t *testing.T) {
-		ctx := context.Background()
-
-		route := routing.ResolvedRoute{DestinationAddr: "this-one-please"}
-		ctx = StoreResolvedRoute(ctx, route)
-
-		got := ResolvedRouteFromContext(ctx)
-		if got == nil || *got != route {
-			t.Fatalf("expected %v, got %v", route, got)
-		}
-	})
-
-	t.Run("replaces value of incorrect type", func(t *testing.T) {
-		ctx := context.WithValue(context.Background(), requestStateKey, &routing.ResolvedRoute{})
+		ctx := NewRequestContext(context.Background(), RequestTracing{})
 
 		route := routing.ResolvedRoute{DestinationAddr: "this-one-please"}
 		ctx = StoreResolvedRoute(ctx, route)
@@ -120,22 +108,8 @@ func TestResolvedRoute(t *testing.T) {
 
 func TestRequestID(t *testing.T) {
 	t.Run("round-trip", func(t *testing.T) {
-		ctx := context.Background()
-
 		rid := "my-request-id"
-		ctx = StoreRequestID(ctx, rid)
-
-		got := RequestIDFromContext(ctx)
-		if got != rid {
-			t.Fatalf("expected %s, got %s", rid, got)
-		}
-	})
-
-	t.Run("replaces value of incorrect type", func(t *testing.T) {
-		ctx := context.WithValue(context.Background(), requestStateKey, nil)
-
-		rid := "my-request-id"
-		ctx = StoreRequestID(ctx, rid)
+		ctx := NewRequestContext(context.Background(), RequestTracing{ID: rid})
 
 		got := RequestIDFromContext(ctx)
 		if got != rid {
