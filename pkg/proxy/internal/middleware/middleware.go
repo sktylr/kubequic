@@ -10,13 +10,17 @@ import (
 
 // Middleware configures the middleware needed for the proxy.
 func Middleware(handler http.Handler) http.HandlerFunc {
-	return ensureListenerMiddleware(
-		requestIDMiddleware(
-			hostMiddleware(
-				routingMiddleware(handler),
-			),
-		),
-	)
+	middlewares := []func(http.Handler) http.HandlerFunc{
+		ensureListenerMiddleware,
+		requestIDMiddleware,
+		hostMiddleware,
+		routingMiddleware,
+	}
+	next := handler
+	for i := len(middlewares) - 1; i >= 0; i-- {
+		next = middlewares[i](next)
+	}
+	return next.ServeHTTP
 }
 
 // ensureListenerMiddleware ensures that the context of the request has a
