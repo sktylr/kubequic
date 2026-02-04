@@ -117,3 +117,39 @@ func TestResolvedRoute(t *testing.T) {
 		_ = ResolvedRouteFromContext(context.Background())
 	})
 }
+
+func TestRequestID(t *testing.T) {
+	t.Run("round-trip", func(t *testing.T) {
+		ctx := context.Background()
+
+		rid := "my-request-id"
+		ctx = StoreRequestID(ctx, rid)
+
+		got := RequestIDFromContext(ctx)
+		if got != rid {
+			t.Fatalf("expected %s, got %s", rid, got)
+		}
+	})
+
+	t.Run("replaces value of incorrect type", func(t *testing.T) {
+		ctx := context.WithValue(context.Background(), requestStateKey, nil)
+
+		rid := "my-request-id"
+		ctx = StoreRequestID(ctx, rid)
+
+		got := RequestIDFromContext(ctx)
+		if got != rid {
+			t.Fatalf("expected %s, got %s", rid, got)
+		}
+	})
+
+	t.Run("panics if missing", func(t *testing.T) {
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected panic when request state is missing")
+			}
+		}()
+
+		_ = RequestIDFromContext(context.Background())
+	})
+}
