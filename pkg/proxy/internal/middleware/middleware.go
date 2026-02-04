@@ -1,8 +1,10 @@
 package middleware
 
 import (
+	"log"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/google/uuid"
 	ctx "github.com/sktylr/kubequic/pkg/proxy/internal/context"
@@ -11,8 +13,8 @@ import (
 // Middleware configures the middleware needed for the proxy.
 func Middleware(handler http.Handler) http.HandlerFunc {
 	middlewares := []func(http.Handler) http.HandlerFunc{
+		traceRequestMiddleware,
 		ensureListenerMiddleware,
-		requestIDMiddleware,
 		hostMiddleware,
 		routingMiddleware,
 	}
@@ -53,10 +55,12 @@ func ensureListenerMiddleware(next http.Handler) http.HandlerFunc {
 	}
 }
 
-// requestIDMiddleware attaches an ID to the request context and response. If
-// the X-Request-Id header is populated, we take it from there, otherwise we
-// generate a V7 UUID.
-func requestIDMiddleware(next http.Handler) http.HandlerFunc {
+// traceRequestMiddleware attaches tracing context to the request so that we
+// can obtain metrics for the requests. If the request has the X-Request-Id
+// header populated, we use that, otherwise the request is given a v7 UUID
+// as its ID. Timing data, including entire proxy and upstream timing is also
+// recorded.
+func traceRequestMiddleware(next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		rid := r.Header.Get("X-Request-Id")
 		if rid == "" {
@@ -65,10 +69,28 @@ func requestIDMiddleware(next http.Handler) http.HandlerFunc {
 			}
 		}
 
-		c := ctx.StoreRequestID(r.Context(), rid)
+		trace := &ctx.RequestTracing{
+			Start: time.Now(),
+			ID:    rid,
+		}
+		c := ctx.NewRequestContext(r.Context(), trace)
 		r = r.WithContext(c)
 
 		w.Header().Set("X-Request-Id", rid)
+
+		// We use a deferred function here so that if the serving of the
+		// request results in a panic, we still track metrics.
+		defer func() {
+			trace.TotalDuration = time.Since(trace.Start)
+			// TODO: improve logging!
+			log.Printf(
+				"request_id=%s, upstream_ms=%d, total_ms=%d, upstream_status=%d",
+				trace.ID,
+				trace.UpstreamDuration.Milliseconds(),
+				trace.TotalDuration.Milliseconds(),
+				trace.UpstreamStatus,
+			)
+		}()
 
 		next.ServeHTTP(w, r)
 	}
