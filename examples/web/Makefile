@@ -61,6 +61,21 @@ public-tls:
 
 ### END TLS specific targets
 
+### tracing specific targets
+
+.PHONY: trace-install trace
+
+trace-install:
+	docker pull dockersec/tcpdump:latest
+	kubectl krew install sniff
+
+trace: out ?= "trace.pcap"
+trace:
+	@pod=$$(kubectl get pods -n kubequic -o name | awk -F/ '{ print $$2 }'); \
+	kubectl sniff $$pod -o $(out) -n kubequic -c tcpdump
+
+### END tracing specific targets
+
 ### kubequic specific targets
 
 .PHONY: kubequic-build kubequic-load kubequic-deploy kubequic-undeploy kubequic-restart kubequic-port-forward kubequic-master-port-forward
@@ -76,7 +91,7 @@ kubequic-deploy: kubequic-load
 	kubectl apply -f ../../k8s/service-account.yaml
 	kubectl apply -f ../../k8s/cluster-role.yaml
 	kubectl apply -f ../../k8s/cluster-role-binding.yaml
-	kubectl apply -f ../../k8s/deployment.yaml
+	kubectl apply -f k8s/kubequic-deployment.yaml
 	kubectl apply -f ../../k8s/service.yaml
 	kubectl apply -f k8s/gatewayclass.yaml
 	kubectl apply -f k8s/gateway.yaml
@@ -87,7 +102,7 @@ kubequic-undeploy:
 	kubectl delete -f ../../k8s/service-account.yaml --ignore-not-found
 	kubectl delete -f ../../k8s/cluster-role.yaml --ignore-not-found
 	kubectl delete -f ../../k8s/cluster-role-binding.yaml --ignore-not-found
-	kubectl delete -f ../../k8s/deployment.yaml --ignore-not-found
+	kubectl delete -f k8s/kubequic-deployment.yaml --ignore-not-found
 	kubectl delete -f ../../k8s/service.yaml --ignore-not-found
 	kubectl delete -f k8s/gatewayclass.yaml --ignore-not-found
 	kubectl delete -f k8s/gateway.yaml --ignore-not-found

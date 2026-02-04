@@ -1,0 +1,36 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubequic
+  namespace: kubequic
+  labels:
+    app: kubequic-controller
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kubequic-controller
+  template:
+    metadata:
+      labels:
+        app: kubequic-controller
+    spec:
+      serviceAccountName: kubequic-controller
+      containers:
+        - name: kubequic-controller
+          image: kubequic:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8443
+              protocol: UDP
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+        - name: tcpdump
+          image: dockersec/tcpdump:latest
+          imagePullPolicy: IfNotPresent

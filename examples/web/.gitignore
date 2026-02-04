@@ -1,0 +1,3 @@
+### Packet captures are generally hard to anonymise so
+### we only want to include ones we are certain about.
+*.pcap
