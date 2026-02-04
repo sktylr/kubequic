@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync/atomic"
+	"time"
 
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/routing"
@@ -34,7 +35,18 @@ type connectionState struct {
 // requestState is scoped across a single HTTP request.
 type requestState struct {
 	Routing *routing.ResolvedRoute
-	ID      string
+	Tracing RequestTracing
+}
+
+// RequestTracing tracks metrics regarding a request's lifecycle within the
+// reverse proxy.
+type RequestTracing struct {
+	ID               string
+	Start            time.Time
+	TotalDuration    time.Duration
+	UpstreamStart    time.Time
+	UpstreamDuration time.Duration
+	UpstreamStatus   int
 }
 
 // NewConnectionContext attaches gateway state to the given context to be used
@@ -77,12 +89,17 @@ func SelectedListenerFromContext(ctx context.Context) (*gateway.Listener, error)
 	return state.Listener.Load(), nil
 }
 
+// NewRequestContext initialises the context needed for a request.
+func NewRequestContext(ctx context.Context, tracing RequestTracing) context.Context {
+	state := &requestState{
+		Tracing: tracing,
+	}
+	return context.WithValue(ctx, requestStateKey, state)
+}
+
 // StoreResolvedRoute stores the given routing information in the context.
 func StoreResolvedRoute(ctx context.Context, r routing.ResolvedRoute) context.Context {
-	req, ok := ctx.Value(requestStateKey).(*requestState)
-	if !ok {
-		req = &requestState{}
-	}
+	req := ctx.Value(requestStateKey).(*requestState)
 	req.Routing = &r
 	return context.WithValue(ctx, requestStateKey, req)
 }
@@ -93,18 +110,7 @@ func ResolvedRouteFromContext(ctx context.Context) *routing.ResolvedRoute {
 	return ctx.Value(requestStateKey).(*requestState).Routing
 }
 
-// StoreRequestID stores the given request ID in the context, returning a new
-// context containing the request ID.
-func StoreRequestID(ctx context.Context, rid string) context.Context {
-	req, ok := ctx.Value(requestStateKey).(*requestState)
-	if !ok {
-		req = &requestState{}
-	}
-	req.ID = rid
-	return context.WithValue(ctx, requestStateKey, req)
-}
-
 // RequestIDFromContext extracts the request ID from the context.
 func RequestIDFromContext(ctx context.Context) string {
-	return ctx.Value(requestStateKey).(*requestState).ID
+	return ctx.Value(requestStateKey).(*requestState).Tracing.ID
 }
