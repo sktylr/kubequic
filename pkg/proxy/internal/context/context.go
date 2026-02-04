@@ -36,12 +36,12 @@ type connectionState struct {
 type requestState struct {
 	Routing *routing.ResolvedRoute
 	Tracing *RequestTracing
+	ID      string
 }
 
 // RequestTracing tracks metrics regarding a request's lifecycle within the
 // reverse proxy.
 type RequestTracing struct {
-	ID               string
 	Start            time.Time
 	TotalDuration    time.Duration
 	UpstreamStart    time.Time
@@ -90,8 +90,9 @@ func SelectedListenerFromContext(ctx context.Context) (*gateway.Listener, error)
 }
 
 // NewRequestContext initialises the context needed for a request.
-func NewRequestContext(ctx context.Context, tracing *RequestTracing) context.Context {
+func NewRequestContext(ctx context.Context, tracing *RequestTracing, id string) context.Context {
 	state := &requestState{
+		ID:      id,
 		Tracing: tracing,
 	}
 	return context.WithValue(ctx, requestStateKey, state)
@@ -112,7 +113,7 @@ func ResolvedRouteFromContext(ctx context.Context) *routing.ResolvedRoute {
 
 // RequestIDFromContext extracts the request ID from the context.
 func RequestIDFromContext(ctx context.Context) string {
-	return ctx.Value(requestStateKey).(*requestState).Tracing.ID
+	return ctx.Value(requestStateKey).(*requestState).ID
 }
 
 // RequestTracingFromContext returns the [RequestTracing] associated with the

@@ -71,9 +71,8 @@ func traceRequestMiddleware(next http.Handler) http.HandlerFunc {
 
 		trace := &ctx.RequestTracing{
 			Start: time.Now(),
-			ID:    rid,
 		}
-		c := ctx.NewRequestContext(r.Context(), trace)
+		c := ctx.NewRequestContext(r.Context(), trace, rid)
 		r = r.WithContext(c)
 
 		w.Header().Set("X-Request-Id", rid)
@@ -85,7 +84,7 @@ func traceRequestMiddleware(next http.Handler) http.HandlerFunc {
 			// TODO: improve logging!
 			log.Printf(
 				"request_id=%s, upstream_ms=%d, total_ms=%d, upstream_status=%d",
-				trace.ID,
+				rid,
 				trace.UpstreamDuration.Milliseconds(),
 				trace.TotalDuration.Milliseconds(),
 				trace.UpstreamStatus,

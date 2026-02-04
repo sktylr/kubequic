@@ -85,7 +85,7 @@ func TestSelectedListener(t *testing.T) {
 
 func TestResolvedRoute(t *testing.T) {
 	t.Run("round-trip", func(t *testing.T) {
-		ctx := NewRequestContext(context.Background(), nil)
+		ctx := NewRequestContext(context.Background(), nil, "id")
 
 		route := routing.ResolvedRoute{DestinationAddr: "this-one-please"}
 		ctx = StoreResolvedRoute(ctx, route)
@@ -110,7 +110,7 @@ func TestResolvedRoute(t *testing.T) {
 func TestRequestID(t *testing.T) {
 	t.Run("round-trip", func(t *testing.T) {
 		rid := "my-request-id"
-		ctx := NewRequestContext(context.Background(), &RequestTracing{ID: rid})
+		ctx := NewRequestContext(context.Background(), nil, rid)
 
 		got := RequestIDFromContext(ctx)
 		if got != rid {
@@ -137,7 +137,7 @@ func TestRequestTracing(t *testing.T) {
 			UpstreamDuration: 100 * time.Millisecond,
 			TotalDuration:    102 * time.Millisecond,
 		}
-		ctx := NewRequestContext(context.Background(), tr)
+		ctx := NewRequestContext(context.Background(), tr, "id")
 
 		got := RequestTracingFromContext(ctx)
 		if got != tr || *got != *tr {
