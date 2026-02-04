@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"strconv"
 
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
@@ -73,13 +74,9 @@ func NewProxy() *Proxy {
 
 func (p *Proxy) Serve() error {
 	proxy := &httputil.ReverseProxy{
-		Director: func(req *http.Request) {
-			fmt.Printf("Received request: %s %s\n", req.Method, req.URL)
-			req.URL.Scheme = "https"
-			rc := ctx.ResolvedRouteFromContext(req.Context())
-			req.URL.Host = rc.DestinationAddr
-		},
-		Transport: p.clusterTR,
+		Director:       p.director,
+		Transport:      p.clusterTR,
+		ModifyResponse: p.modifyResponse,
 	}
 	addr := &net.UDPAddr{IP: net.IPv4zero, Port: config.ProxyPort}
 
@@ -132,4 +129,27 @@ func (p *Proxy) Close() error {
 // events pushed by the control plane.
 func (p *Proxy) Receiver() *events.EventReceiver {
 	return p.receiver
+}
+
+// director mutates the request so that the reverse proxy can forward it to the
+// correct destination.
+func (p *Proxy) director(req *http.Request) {
+	fmt.Printf("Received request: %s %s\n", req.Method, req.URL)
+	req.URL.Scheme = "https"
+	rc := ctx.ResolvedRouteFromContext(req.Context())
+	req.URL.Host = rc.DestinationAddr
+}
+
+// modifyResponse is called after a successful (successful meaning no error,
+// not necessarily a 2xx status code) response from the upstream. We use it to
+// modify response headers before passing back to the client.
+func (p *Proxy) modifyResponse(res *http.Response) error {
+	trace := ctx.RequestTracingFromContext(res.Request.Context())
+	if trace != nil {
+		res.Header.Set(
+			config.ResponseHeaderUpstreamServiceTime,
+			strconv.FormatInt(trace.UpstreamDuration.Milliseconds(), 10),
+		)
+	}
+	return nil
 }

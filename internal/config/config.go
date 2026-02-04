@@ -17,6 +17,11 @@ var (
 	TransportHTTP1      transportOption = 3
 	TransportHTTP1Clear transportOption = 4
 	TransportOption     transportOption = TransportHTTP3
+
+	// Public HTTP headers
+	ResponseHeaderRequestID           = "X-Request-Id"
+	RequestHeaderRequestID            = ResponseHeaderRequestID
+	ResponseHeaderUpstreamServiceTime = "X-Kubequic-Upstream-Service-Time"
 )
 
 type transportOption uint8
