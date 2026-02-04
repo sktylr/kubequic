@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"testing"
 
 	ctx "github.com/sktylr/kubequic/pkg/proxy/internal/context"
@@ -13,6 +14,7 @@ import (
 
 type nextRecorder struct {
 	called bool
+	req    *http.Request
 }
 
 type fakeSnapshot struct {
@@ -22,6 +24,7 @@ type fakeSnapshot struct {
 
 func (n *nextRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	n.called = true
+	n.req = r
 }
 
 func (f *fakeSnapshot) ListenerForHost(host string) (*gateway.Listener, error) {
@@ -86,6 +89,63 @@ func TestEnsureListenerMiddleware(t *testing.T) {
 				if ln != tc.snapshot.(*fakeSnapshot).Listener {
 					t.Fatalf("got listener = %+v, wanted %+v", ln, tc.snapshot.(*fakeSnapshot).Listener)
 				}
+			}
+		})
+	}
+}
+
+func TestRequestIDMiddleware(t *testing.T) {
+	tests := []struct {
+		name     string
+		setup    func(*http.Request)
+		validate func(*testing.T, string)
+	}{
+		{
+			name:  "generates new ID if not provided in request header",
+			setup: func(r *http.Request) {},
+			validate: func(t *testing.T, s string) {
+				p := `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`
+				re, err := regexp.Compile(p)
+				if err != nil {
+					t.Fatalf("failed to compile UUID regex: %+v", err)
+				}
+				if !re.MatchString(s) {
+					t.Errorf("request ID = %s, wanted to be UUID", s)
+				}
+			},
+		},
+		{
+			name: `uses value in "X-Request-Id" header if present`,
+			setup: func(r *http.Request) {
+				r.Header.Set("X-Request-Id", "use-this-id")
+			},
+			validate: func(t *testing.T, s string) {
+				if s != "use-this-id" {
+					t.Errorf(`request ID = %s, wanted "use-this-id"`, s)
+				}
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "https://example.com", nil)
+			req = req.WithContext(t.Context())
+			tc.setup(req)
+			rec := httptest.NewRecorder()
+			next := &nextRecorder{}
+			handler := requestIDMiddleware(next)
+
+			handler.ServeHTTP(rec, req)
+
+			if !next.called {
+				t.Fatal("expected next middleware to be called")
+			}
+			rid := rec.Result().Header.Get("X-Request-Id")
+			tc.validate(t, rid)
+			ctxID := ctx.RequestIDFromContext(next.req.Context())
+			if rid != ctxID {
+				t.Errorf("header ID = %s, context ID = %s, expected equality", rid, ctxID)
 			}
 		})
 	}

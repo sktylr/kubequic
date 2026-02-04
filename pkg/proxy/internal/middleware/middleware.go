@@ -4,14 +4,17 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/google/uuid"
 	ctx "github.com/sktylr/kubequic/pkg/proxy/internal/context"
 )
 
 // Middleware configures the middleware needed for the proxy.
 func Middleware(handler http.Handler) http.HandlerFunc {
 	return ensureListenerMiddleware(
-		hostMiddleware(
-			routingMiddleware(handler),
+		requestIDMiddleware(
+			hostMiddleware(
+				routingMiddleware(handler),
+			),
 		),
 	)
 }
@@ -41,6 +44,27 @@ func ensureListenerMiddleware(next http.Handler) http.HandlerFunc {
 			}
 			ctx.StoreSelectedListener(c, ln)
 		}
+
+		next.ServeHTTP(w, r)
+	}
+}
+
+// requestIDMiddleware attaches an ID to the request context and response. If
+// the X-Request-Id header is populated, we take it from there, otherwise we
+// generate a V7 UUID.
+func requestIDMiddleware(next http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rid := r.Header.Get("X-Request-Id")
+		if rid == "" {
+			if id, err := uuid.NewV7(); err == nil {
+				rid = id.String()
+			}
+		}
+
+		c := ctx.StoreRequestID(r.Context(), rid)
+		r = r.WithContext(c)
+
+		w.Header().Set("X-Request-Id", rid)
 
 		next.ServeHTTP(w, r)
 	}
