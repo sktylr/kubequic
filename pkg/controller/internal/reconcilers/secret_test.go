@@ -489,6 +489,65 @@ func TestSecretReconciler_certificateRefsForGateway(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "enqueues client certificate if present",
+			pol: &gwv1.Gateway{
+				ObjectMeta: v1.ObjectMeta{
+					Name:      "gw1",
+					Namespace: "namespace",
+				},
+				Spec: gwv1.GatewaySpec{
+					TLS: &gwv1.GatewayTLSConfig{
+						Backend: &gwv1.GatewayBackendTLS{
+							ClientCertificateRef: &gwv1.SecretObjectReference{
+								Name:      "secret-1",
+								Kind:      ptr(gwv1.Kind("Secret")),
+								Group:     ptr(gwv1.Group("")),
+								Namespace: ptr(gwv1.Namespace("ns")),
+							},
+						},
+					},
+				},
+			},
+			status: gateway.GatewayClassStatusManaged,
+			want: []ctrl.Request{
+				{
+					NamespacedName: types.NamespacedName{
+						Name:      "secret-1",
+						Namespace: "ns",
+					},
+				},
+			},
+		},
+		{
+			name: "enqueues client certificate if present and falls back to gateway namespace",
+			pol: &gwv1.Gateway{
+				ObjectMeta: v1.ObjectMeta{
+					Name:      "gw1",
+					Namespace: "namespace",
+				},
+				Spec: gwv1.GatewaySpec{
+					TLS: &gwv1.GatewayTLSConfig{
+						Backend: &gwv1.GatewayBackendTLS{
+							ClientCertificateRef: &gwv1.SecretObjectReference{
+								Name:  "secret-1",
+								Kind:  ptr(gwv1.Kind("Secret")),
+								Group: ptr(gwv1.Group("core")),
+							},
+						},
+					},
+				},
+			},
+			status: gateway.GatewayClassStatusManaged,
+			want: []ctrl.Request{
+				{
+					NamespacedName: types.NamespacedName{
+						Name:      "secret-1",
+						Namespace: "namespace",
+					},
+				},
+			},
+		},
 	}
 
 	for _, tc := range tests {

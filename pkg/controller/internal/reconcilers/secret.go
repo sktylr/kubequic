@@ -138,30 +138,43 @@ func (r *secretReconciler) certificateRefsForGateway(_ context.Context, o client
 			continue
 		}
 		for _, ref := range ln.TLS.CertificateRefs {
-			if ref.Kind == nil ||
-				*ref.Kind != "Secret" ||
-				(ref.Group != nil && !isGroupCore(*ref.Group)) {
-				continue
+			req := r.requestFromCertificate(ref, gw.Namespace)
+			if req != nil {
+				l.Info("Adding Certificate to Gateway fan-out query", "req", *req)
+				reqs = append(reqs, *req)
 			}
-			var ns string
-			if ref.Namespace != nil {
-				ns = string(*ref.Namespace)
-			}
-			if ns == "" {
-				ns = gw.Namespace
-			}
-			req := ctrl.Request{
-				NamespacedName: types.NamespacedName{
-					Name:      string(ref.Name),
-					Namespace: ns,
-				},
-			}
-			l.Info("Adding Certificate to Gateway fan-out query", "req", req)
-			reqs = append(reqs, req)
+		}
+	}
+
+	if gw.Spec.TLS != nil && gw.Spec.TLS.Backend != nil && gw.Spec.TLS.Backend.ClientCertificateRef != nil {
+		req := r.requestFromCertificate(*gw.Spec.TLS.Backend.ClientCertificateRef, gw.Namespace)
+		if req != nil {
+			l.Info("Adding client Certificate to Gateway fan-out query", "req", *req)
+			reqs = append(reqs, *req)
 		}
 	}
 
 	return reqs
+}
+
+// requestFromCertificate constructs a [ctrl.Request] from the given secret
+// object reference. If no request can be constructed (e.g. due to poorly
+// formed references), we return nil.
+func (r *secretReconciler) requestFromCertificate(ref gwv1.SecretObjectReference, ns string) *ctrl.Request {
+	if ref.Kind == nil ||
+		*ref.Kind != "Secret" ||
+		(ref.Group != nil && !isGroupCore(*ref.Group)) {
+		return nil
+	}
+	if ref.Namespace != nil && *ref.Namespace != "" {
+		ns = string(*ref.Namespace)
+	}
+	return &ctrl.Request{
+		NamespacedName: types.NamespacedName{
+			Name:      string(ref.Name),
+			Namespace: ns,
+		},
+	}
 }
 
 // isCertificateErrorTransient indicates whether the given error returned from
