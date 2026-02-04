@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/routing"
@@ -125,5 +126,22 @@ func TestRequestID(t *testing.T) {
 		}()
 
 		_ = RequestIDFromContext(context.Background())
+	})
+}
+
+func TestRequestTracing(t *testing.T) {
+	t.Run("round trip", func(t *testing.T) {
+		tr := &RequestTracing{
+			Start:            time.Now(),
+			UpstreamStart:    time.Now().Add(time.Millisecond),
+			UpstreamDuration: 100 * time.Millisecond,
+			TotalDuration:    102 * time.Millisecond,
+		}
+		ctx := NewRequestContext(context.Background(), tr)
+
+		got := RequestTracingFromContext(ctx)
+		if got != tr || *got != *tr {
+			t.Fatalf("got = %+v, wanted %+v", got, tr)
+		}
 	})
 }

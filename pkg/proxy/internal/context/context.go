@@ -114,3 +114,9 @@ func ResolvedRouteFromContext(ctx context.Context) *routing.ResolvedRoute {
 func RequestIDFromContext(ctx context.Context) string {
 	return ctx.Value(requestStateKey).(*requestState).Tracing.ID
 }
+
+// RequestTracingFromContext returns the [RequestTracing] associated with the
+// given request from the context.
+func RequestTracingFromContext(ctx context.Context) *RequestTracing {
+	return ctx.Value(requestStateKey).(*requestState).Tracing
+}
