@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sktylr/kubequic/internal/config"
 	ctx "github.com/sktylr/kubequic/pkg/proxy/internal/context"
 )
 
@@ -62,7 +63,7 @@ func ensureListenerMiddleware(next http.Handler) http.HandlerFunc {
 // recorded.
 func traceRequestMiddleware(next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		rid := r.Header.Get("X-Request-Id")
+		rid := r.Header.Get(config.RequestHeaderRequestID)
 		if rid == "" {
 			if id, err := uuid.NewV7(); err == nil {
 				rid = id.String()
@@ -75,7 +76,7 @@ func traceRequestMiddleware(next http.Handler) http.HandlerFunc {
 		c := ctx.NewRequestContext(r.Context(), trace, rid)
 		r = r.WithContext(c)
 
-		w.Header().Set("X-Request-Id", rid)
+		w.Header().Set(config.ResponseHeaderRequestID, rid)
 
 		// We use a deferred function here so that if the serving of the
 		// request results in a panic, we still track metrics.
