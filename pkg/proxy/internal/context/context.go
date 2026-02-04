@@ -34,6 +34,7 @@ type connectionState struct {
 // requestState is scoped across a single HTTP request.
 type requestState struct {
 	Routing *routing.ResolvedRoute
+	ID      string
 }
 
 // NewConnectionContext attaches gateway state to the given context to be used
@@ -90,4 +91,20 @@ func StoreResolvedRoute(ctx context.Context, r routing.ResolvedRoute) context.Co
 // context.
 func ResolvedRouteFromContext(ctx context.Context) *routing.ResolvedRoute {
 	return ctx.Value(requestStateKey).(*requestState).Routing
+}
+
+// StoreRequestID stores the given request ID in the context, returning a new
+// context containing the request ID.
+func StoreRequestID(ctx context.Context, rid string) context.Context {
+	req, ok := ctx.Value(requestStateKey).(*requestState)
+	if !ok {
+		req = &requestState{}
+	}
+	req.ID = rid
+	return context.WithValue(ctx, requestStateKey, req)
+}
+
+// RequestIDFromContext extracts the request ID from the context.
+func RequestIDFromContext(ctx context.Context) string {
+	return ctx.Value(requestStateKey).(*requestState).ID
 }
