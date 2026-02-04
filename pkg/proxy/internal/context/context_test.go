@@ -95,6 +95,18 @@ func TestResolvedRoute(t *testing.T) {
 		}
 	})
 
+	t.Run("replaces value of incorrect type", func(t *testing.T) {
+		ctx := context.WithValue(context.Background(), requestStateKey, &routing.ResolvedRoute{})
+
+		route := routing.ResolvedRoute{DestinationAddr: "this-one-please"}
+		ctx = StoreResolvedRoute(ctx, route)
+
+		got := ResolvedRouteFromContext(ctx)
+		if got == nil || *got != route {
+			t.Fatalf("expected %v, got %v", route, got)
+		}
+	})
+
 	t.Run("panics if missing", func(t *testing.T) {
 		defer func() {
 			if r := recover(); r == nil {
