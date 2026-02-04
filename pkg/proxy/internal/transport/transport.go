@@ -8,10 +8,12 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/sktylr/kubequic/internal/config"
+	ctx "github.com/sktylr/kubequic/pkg/proxy/internal/context"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
 
@@ -73,7 +75,18 @@ func NewTransport(base *stdtls.Config) *Transport {
 // RoundTrip performs a HTTP request.
 func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	tr := t.transportForRequest(req)
-	return tr.RoundTrip(req)
+
+	trace := ctx.RequestTracingFromContext(req.Context())
+	trace.UpstreamStart = time.Now()
+
+	res, err := tr.RoundTrip(req)
+
+	trace.UpstreamDuration = time.Since(trace.UpstreamStart)
+	if res != nil {
+		trace.UpstreamStatus = res.StatusCode
+	}
+
+	return res, err
 }
 
 // Close closes the connections this transport uses. A Transport is unusable
