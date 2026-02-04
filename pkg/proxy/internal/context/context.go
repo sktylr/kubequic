@@ -35,7 +35,7 @@ type connectionState struct {
 // requestState is scoped across a single HTTP request.
 type requestState struct {
 	Routing *routing.ResolvedRoute
-	Tracing RequestTracing
+	Tracing *RequestTracing
 }
 
 // RequestTracing tracks metrics regarding a request's lifecycle within the
@@ -90,7 +90,7 @@ func SelectedListenerFromContext(ctx context.Context) (*gateway.Listener, error)
 }
 
 // NewRequestContext initialises the context needed for a request.
-func NewRequestContext(ctx context.Context, tracing RequestTracing) context.Context {
+func NewRequestContext(ctx context.Context, tracing *RequestTracing) context.Context {
 	state := &requestState{
 		Tracing: tracing,
 	}

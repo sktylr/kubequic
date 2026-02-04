@@ -94,16 +94,16 @@ func TestEnsureListenerMiddleware(t *testing.T) {
 	}
 }
 
-func TestRequestIDMiddleware(t *testing.T) {
+func TestTraceRequestMiddleware(t *testing.T) {
 	tests := []struct {
-		name     string
-		setup    func(*http.Request)
-		validate func(*testing.T, string)
+		name       string
+		setup      func(*http.Request)
+		validateID func(*testing.T, string)
 	}{
 		{
 			name:  "generates new ID if not provided in request header",
 			setup: func(r *http.Request) {},
-			validate: func(t *testing.T, s string) {
+			validateID: func(t *testing.T, s string) {
 				p := `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`
 				re, err := regexp.Compile(p)
 				if err != nil {
@@ -119,7 +119,7 @@ func TestRequestIDMiddleware(t *testing.T) {
 			setup: func(r *http.Request) {
 				r.Header.Set("X-Request-Id", "use-this-id")
 			},
-			validate: func(t *testing.T, s string) {
+			validateID: func(t *testing.T, s string) {
 				if s != "use-this-id" {
 					t.Errorf(`request ID = %s, wanted "use-this-id"`, s)
 				}
@@ -134,7 +134,7 @@ func TestRequestIDMiddleware(t *testing.T) {
 			tc.setup(req)
 			rec := httptest.NewRecorder()
 			next := &nextRecorder{}
-			handler := requestIDMiddleware(next)
+			handler := traceRequestMiddleware(next)
 
 			handler.ServeHTTP(rec, req)
 
@@ -142,7 +142,7 @@ func TestRequestIDMiddleware(t *testing.T) {
 				t.Fatal("expected next middleware to be called")
 			}
 			rid := rec.Result().Header.Get("X-Request-Id")
-			tc.validate(t, rid)
+			tc.validateID(t, rid)
 			ctxID := ctx.RequestIDFromContext(next.req.Context())
 			if rid != ctxID {
 				t.Errorf("header ID = %s, context ID = %s, expected equality", rid, ctxID)
