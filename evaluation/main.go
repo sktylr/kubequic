@@ -27,8 +27,16 @@ type Config struct {
 	ParetoAlpha float64
 	Duration    time.Duration
 	Workers     int
-	URL         string
-	Method      string
+	Requests    Requests
+}
+
+type Request struct {
+	Method string
+	URL    string
+}
+
+type Requests struct {
+	r []Request
 }
 
 func main() {
@@ -57,12 +65,7 @@ func main() {
 	}
 
 	sc := &scenario.Scenario{
-		Requests: []scenario.ScenarioRequest{
-			{
-				Method: conf.Method,
-				URL:    conf.URL,
-			},
-		},
+		Requests:          make([]scenario.ScenarioRequest, conf.Requests.Len()),
 		Pool:              http.NewConnPool(tlsConf, conf.Connections),
 		Duration:          conf.Duration,
 		ConcurrentWorkers: conf.Workers,
@@ -75,6 +78,13 @@ func main() {
 		sc.Arrival = distribution.NewDeterministicArrival(conf.RPS)
 	case "pareto":
 		sc.Arrival = distribution.NewParetoArrival(conf.ParetoAlpha, conf.RPS)
+	}
+
+	for i, req := range conf.Requests.r {
+		sc.Requests[i] = scenario.ScenarioRequest{
+			Method: req.Method,
+			URL:    req.URL,
+		}
 	}
 
 	a := analysis.NewAnalyser(sc)
@@ -94,8 +104,7 @@ func parseFlags() (*Config, error) {
 	flag.Float64Var(&conf.ParetoAlpha, "pareto-alpha", 0, "pareto alpha (>0 if set)")
 	flag.DurationVar(&conf.Duration, "duration", time.Minute, "test duration (default: 1 minute)")
 	flag.IntVar(&conf.Workers, "workers", 10, "worker count (>0)")
-	flag.StringVar(&conf.URL, "url", "", "target URL (required)")
-	flag.StringVar(&conf.Method, "method", "GET", "HTTP method: GET|HEAD|POST|DELETE|PUT|PATCH")
+	flag.Var(&conf.Requests, "request", "Request definition: [METHOD:]URL (repeatable)")
 	flag.Parse()
 
 	if conf.Connections <= 0 {
@@ -107,11 +116,11 @@ func parseFlags() (*Config, error) {
 	if conf.RPS <= 0 {
 		return nil, errors.New("--rps must be > 0")
 	}
-	if conf.URL == "" {
-		return nil, errors.New("--url is required")
-	}
 	if conf.Duration <= 0 {
 		return nil, errors.New("--duration must be > 0")
+	}
+	if conf.Requests.Len() == 0 {
+		return nil, errors.New("--request must be set at least once")
 	}
 
 	switch arrival := strings.ToLower(conf.Arrival); arrival {
@@ -124,27 +133,13 @@ func parseFlags() (*Config, error) {
 		}
 	}
 
-	method := strings.ToUpper(conf.Method)
-	switch method {
-	case nethttp.MethodGet,
-		nethttp.MethodHead,
-		nethttp.MethodPost,
-		nethttp.MethodDelete,
-		nethttp.MethodPut,
-		nethttp.MethodPatch:
-		conf.Method = method
-	default:
-		return nil, fmt.Errorf("invalid --method: %s", conf.Method)
-	}
-
 	return conf, nil
 }
 
 func (c *Config) String() string {
 	var sb strings.Builder
 
-	fmt.Fprintf(&sb, "- Request method: %s\n", c.Method)
-	fmt.Fprintf(&sb, "- Request URL: %s\n", c.URL)
+	fmt.Fprintf(&sb, "- Requests: \n%s", &c.Requests)
 	fmt.Fprintf(&sb, "- Connections: %d\n", c.Connections)
 	fmt.Fprintf(&sb, "- CA certificate file: %s\n", c.CACert)
 	fmt.Fprintf(&sb, "- Duration: %s\n", c.Duration.String())
@@ -158,4 +153,41 @@ func (c *Config) String() string {
 	}
 
 	return sb.String()
+}
+
+func (r *Requests) String() string {
+	var sb strings.Builder
+	for _, req := range r.r {
+		fmt.Fprintf(&sb, "\t- %s %s\n", req.Method, req.URL)
+	}
+	return sb.String()
+}
+
+func (r *Requests) Set(s string) error {
+	parts := strings.SplitN(s, ":", 2)
+	req := Request{Method: nethttp.MethodGet, URL: s}
+
+	if len(parts) == 2 {
+		switch candidate := strings.ToUpper(parts[0]); candidate {
+		case nethttp.MethodGet,
+			nethttp.MethodHead,
+			nethttp.MethodPost,
+			nethttp.MethodDelete,
+			nethttp.MethodPut,
+			nethttp.MethodPatch:
+			req.Method = candidate
+			req.URL = parts[1]
+		}
+	}
+
+	if req.URL == "" {
+		return errors.New("empty URL in --request")
+	}
+
+	r.r = append(r.r, req)
+	return nil
+}
+
+func (r *Requests) Len() int {
+	return len(r.r)
 }
