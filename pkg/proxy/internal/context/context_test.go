@@ -96,14 +96,11 @@ func TestResolvedRoute(t *testing.T) {
 		}
 	})
 
-	t.Run("panics if missing", func(t *testing.T) {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Fatal("expected panic when resolved route is missing")
-			}
-		}()
-
-		_ = ResolvedRouteFromContext(context.Background())
+	t.Run("returns nil if missing", func(t *testing.T) {
+		got := ResolvedRouteFromContext(context.Background())
+		if got != nil {
+			t.Fatalf("got %+s, wanted <nil>", got)
+		}
 	})
 }
 
@@ -118,14 +115,11 @@ func TestRequestID(t *testing.T) {
 		}
 	})
 
-	t.Run("panics if missing", func(t *testing.T) {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Fatal("expected panic when request state is missing")
-			}
-		}()
-
-		_ = RequestIDFromContext(context.Background())
+	t.Run("returns empty if missing", func(t *testing.T) {
+		rid := RequestIDFromContext(context.Background())
+		if rid != "" {
+			t.Fatalf("got %+s, wanted empty string", rid)
+		}
 	})
 }
 
