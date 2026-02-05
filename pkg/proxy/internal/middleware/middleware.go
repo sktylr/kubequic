@@ -1,7 +1,7 @@
 package middleware
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/sktylr/kubequic/internal/config"
 	ctx "github.com/sktylr/kubequic/pkg/proxy/internal/context"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/logging"
 )
 
 // Middleware configures the middleware needed for the proxy.
@@ -62,10 +63,14 @@ func ensureListenerMiddleware(next http.Handler) http.HandlerFunc {
 // as its ID. Timing data, including entire proxy and upstream timing is also
 // recorded.
 func traceRequestMiddleware(next http.Handler) http.HandlerFunc {
+	l := logging.Named("tracing")
 	return func(w http.ResponseWriter, r *http.Request) {
 		rid := r.Header.Get(config.RequestHeaderRequestID)
 		if rid == "" {
-			if id, err := uuid.NewV7(); err == nil {
+			id, err := uuid.NewV7()
+			if err != nil {
+				l.Error("Failed to generate request ID", "err", err)
+			} else {
 				rid = id.String()
 			}
 		}
@@ -82,13 +87,14 @@ func traceRequestMiddleware(next http.Handler) http.HandlerFunc {
 		// request results in a panic, we still track metrics.
 		defer func() {
 			trace.TotalDuration = time.Since(trace.Start)
-			// TODO: improve logging!
-			log.Printf(
-				"request_id=%s, upstream_ms=%d, total_ms=%d, upstream_status=%d",
-				rid,
-				trace.UpstreamDuration.Milliseconds(),
-				trace.TotalDuration.Milliseconds(),
-				trace.UpstreamStatus,
+			l.InfoContext(
+				c,
+				"Handling request",
+				slog.String("method", r.Method),
+				slog.String("path", r.URL.Path),
+				slog.Int("upstream_status", trace.UpstreamStatus),
+				slog.Int64("upstream_ms", trace.UpstreamDuration.Milliseconds()),
+				slog.Int64("total_ms", trace.TotalDuration.Milliseconds()),
 			)
 		}()
 
