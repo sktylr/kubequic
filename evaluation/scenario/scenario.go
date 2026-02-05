@@ -13,7 +13,9 @@ import (
 	"github.com/sktylr/kubequic/evaluation/http"
 )
 
-const CSVHeader = "scheduled,start,first_write,first_response_byte,end,size,status"
+const (
+	CSVHeader = "scheduled,start,first_write,first_response_byte,end,request_payload_size,status,response_payload_size"
+)
 
 // Scenario captures a specific situation the server should be tested against.
 type Scenario struct {
@@ -48,6 +50,10 @@ type RunResult struct {
 type Sample struct {
 	sample
 	Status int
+	// ResponsePayloadSize is the number of bytes in the HTTP response body. It
+	// does not include any bytes relating to HTTP headers, QUIC, UDP or IP
+	// packets.
+	ResponsePayloadSize int64
 }
 
 type ErrSample struct {
@@ -73,10 +79,10 @@ type sample struct {
 	FirstResponseByte time.Time
 	// End indicates the time at which the client closes the response body.
 	End time.Time
-	// Size records the total number of bytes included in the request payload.
-	// It does not account for HTTP headers or any QUIC, UDP, IP, etc. related
-	// bytes.
-	Size int
+	// RequestPayloadSize records the total number of bytes included in the
+	// request payload. It does not account for HTTP headers or any QUIC, UDP,
+	// IP, etc. related bytes.
+	RequestPayloadSize int
 }
 
 type job struct {
@@ -138,7 +144,7 @@ func (s *Scenario) doRequest(job job, ws *workerStats) {
 	var body io.Reader = nil
 	sreq := s.Requests[rand.IntN(len(s.Requests))]
 	if sreq.Method != "GET" {
-		body, sample.Size = sreq.Body()
+		body, sample.RequestPayloadSize = sreq.Body()
 	}
 	req, _ := nethttp.NewRequest(sreq.Method, sreq.URL, body)
 	sample.Start = time.Now()
@@ -162,13 +168,14 @@ func (s *Scenario) doRequest(job job, ws *workerStats) {
 		return
 	}
 
-	io.Copy(io.Discard, res.Body)
+	written, _ := io.Copy(io.Discard, res.Body)
 	res.Body.Close()
 
 	sample.End = time.Now()
 	ws.Samples = append(ws.Samples, Sample{
-		sample: sample,
-		Status: res.StatusCode,
+		sample:              sample,
+		Status:              res.StatusCode,
+		ResponsePayloadSize: written,
 	})
 }
 
@@ -199,14 +206,15 @@ func mergeResults(workers []*workerStats) RunResult {
 // conform to the layout defined in [CSVHeader].
 func (s Sample) CSV() string {
 	return fmt.Sprintf(
-		"%s,%s,%s,%s,%s,%d,%d",
+		"%s,%s,%s,%s,%s,%d,%d,%d",
 		s.Scheduled.Format(time.RFC3339Nano),
 		s.Start.Format(time.RFC3339Nano),
 		s.FirstWrite.Format(time.RFC3339Nano),
 		s.FirstResponseByte.Format(time.RFC3339Nano),
 		s.End.Format(time.RFC3339Nano),
-		s.Size,
+		s.RequestPayloadSize,
 		s.Status,
+		s.ResponsePayloadSize,
 	)
 }
 
