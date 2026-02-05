@@ -21,6 +21,9 @@ func (h *contextHandler) Handle(c context.Context, r slog.Record) error {
 	if rid := ctx.RequestIDFromContext(c); rid != "" {
 		r.AddAttrs(slog.String("request_id", rid))
 	}
+	if route := ctx.ResolvedRouteFromContext(c); route != nil && route.DestinationAddr != "" {
+		r.AddAttrs(slog.String("destination", route.DestinationAddr))
+	}
 	return h.Next.Handle(c, r)
 }
 
