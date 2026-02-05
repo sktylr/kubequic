@@ -21,4 +21,4 @@ EXPOSE 8443
 
 USER 1000:1000
 
-CMD ["./kubequic"]
+ENTRYPOINT ["./kubequic"]
