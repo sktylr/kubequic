@@ -136,6 +136,10 @@ func (p *Proxy) Receiver() *events.EventReceiver {
 func (p *Proxy) director(req *http.Request) {
 	fmt.Printf("Received request: %s %s\n", req.Method, req.URL)
 	req.URL.Scheme = "https"
+	switch config.TransportOption {
+	case config.TransportHTTP1Clear, config.TransportHTTP2Clear:
+		req.URL.Scheme = "http"
+	}
 	rc := ctx.ResolvedRouteFromContext(req.Context())
 	req.URL.Host = rc.DestinationAddr
 }
