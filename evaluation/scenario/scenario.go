@@ -3,6 +3,7 @@ package scenario
 import (
 	"fmt"
 	"io"
+	"math/rand/v2"
 	nethttp "net/http"
 	"net/http/httptrace"
 	"sync"
@@ -16,7 +17,7 @@ const CSVHeader = "scheduled,start,first_write,first_response_byte,end,size,stat
 
 // Scenario captures a specific situation the server should be tested against.
 type Scenario struct {
-	ScenarioRequest
+	Requests          []ScenarioRequest
 	Pool              *http.ConnPool
 	Arrival           distribution.Arrival
 	Duration          time.Duration
@@ -135,10 +136,11 @@ func (s *Scenario) doRequest(job job, ws *workerStats) {
 	cl := s.Pool.Next()
 
 	var body io.Reader = nil
-	if s.Method != "GET" {
-		body, sample.Size = s.Body()
+	sreq := s.Requests[rand.IntN(len(s.Requests))]
+	if sreq.Method != "GET" {
+		body, sample.Size = sreq.Body()
 	}
-	req, _ := nethttp.NewRequest(s.Method, s.URL, body)
+	req, _ := nethttp.NewRequest(sreq.Method, sreq.URL, body)
 	sample.Start = time.Now()
 
 	trace := &httptrace.ClientTrace{
