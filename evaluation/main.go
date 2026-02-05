@@ -1,0 +1,120 @@
+package main
+
+import (
+	"crypto/tls"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"strings"
+	"time"
+
+	nethttp "net/http"
+
+	"github.com/sktylr/kubequic/evaluation/analysis"
+	"github.com/sktylr/kubequic/evaluation/distribution"
+	"github.com/sktylr/kubequic/evaluation/http"
+	"github.com/sktylr/kubequic/evaluation/scenario"
+)
+
+type Config struct {
+	Connections int
+	CACert      string
+	Arrival     string
+	RPS         int
+	ParetoAlpha float64
+	Duration    time.Duration
+	Workers     int
+	URL         string
+	Method      string
+}
+
+func main() {
+	conf, err := parseFlags()
+	if err != nil {
+		log.Panic(err)
+	}
+
+	sc := &scenario.Scenario{
+		Requests: []scenario.ScenarioRequest{
+			{
+				Method: conf.Method,
+				URL:    conf.URL,
+			},
+		},
+		Pool:              http.NewConnPool(&tls.Config{InsecureSkipVerify: true}, conf.Connections),
+		Duration:          conf.Duration,
+		ConcurrentWorkers: conf.Workers,
+	}
+
+	switch conf.Arrival {
+	case "poisson":
+		sc.Arrival = distribution.NewPoissonArrival(float64(conf.RPS))
+	case "deterministic":
+		sc.Arrival = distribution.NewDeterministicArrival(conf.RPS)
+	case "pareto":
+		sc.Arrival = distribution.NewParetoArrival(conf.ParetoAlpha, conf.RPS)
+	}
+
+	a := analysis.NewAnalyser(sc)
+	a.Do()
+}
+
+// parseFlags parses the command-line arguments provided to the program,
+// returning the generated config and an error.
+func parseFlags() (*Config, error) {
+	conf := &Config{}
+
+	flag.IntVar(&conf.Connections, "connections", 10, "number of concurrent connections (>0)")
+	flag.IntVar(&conf.Connections, "c", 10, "shorthand for --connections")
+	flag.StringVar(&conf.CACert, "cacert", "", "path to CA cert")
+	flag.StringVar(&conf.Arrival, "arrival", "", `arrival distribution: pareto|poisson|deterministic`)
+	flag.IntVar(&conf.RPS, "rps", 0, "requests per second (>0)")
+	flag.Float64Var(&conf.ParetoAlpha, "pareto-alpha", 0, "pareto alpha (>0 if set)")
+	flag.DurationVar(&conf.Duration, "duration", time.Minute, "test duration (default: 1 minute)")
+	flag.IntVar(&conf.Workers, "workers", 10, "worker count (>0)")
+	flag.StringVar(&conf.URL, "url", "", "target URL (required)")
+	flag.StringVar(&conf.Method, "method", "GET", "HTTP method: GET|HEAD|POST|DELETE|PUT|PATCH")
+	flag.Parse()
+
+	if conf.Connections <= 0 {
+		return nil, errors.New("--connections must be > 0")
+	}
+	if conf.Workers <= 0 {
+		return nil, errors.New("--workers must be > 0")
+	}
+	if conf.RPS <= 0 {
+		return nil, errors.New("--rps must be > 0")
+	}
+	if conf.URL == "" {
+		return nil, errors.New("--url is required")
+	}
+	if conf.Duration <= 0 {
+		return nil, errors.New("--duration must be > 0")
+	}
+
+	switch arrival := strings.ToLower(conf.Arrival); arrival {
+	case "poisson", "deterministic":
+		conf.Arrival = arrival
+	case "pareto":
+		conf.Arrival = arrival
+		if conf.ParetoAlpha <= 0 {
+			return nil, errors.New("--pareto-alpha must be > 0")
+		}
+	}
+
+	method := strings.ToUpper(conf.Method)
+	switch method {
+	case nethttp.MethodGet,
+		nethttp.MethodHead,
+		nethttp.MethodPost,
+		nethttp.MethodDelete,
+		nethttp.MethodPut,
+		nethttp.MethodPatch:
+		conf.Method = method
+	default:
+		return nil, fmt.Errorf("invalid --method: %s", conf.Method)
+	}
+
+	return conf, nil
+}
