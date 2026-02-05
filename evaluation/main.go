@@ -2,10 +2,12 @@ package main
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
 	"log"
+	"os"
 	"strings"
 	"time"
 
@@ -38,6 +40,22 @@ func main() {
 	fmt.Println("Executing evaluation script with:")
 	fmt.Println(conf.String())
 
+	tlsConf := &tls.Config{MinVersion: tls.VersionTLS13}
+	if conf.CACert != "" {
+		d, err := os.ReadFile(conf.CACert)
+		if err != nil {
+			log.Panicf("Failed to open CA cert file: %+v", err)
+		}
+		tlsConf.RootCAs = x509.NewCertPool()
+		tlsConf.RootCAs.AppendCertsFromPEM(d)
+	} else {
+		cp, err := x509.SystemCertPool()
+		if err != nil {
+			log.Panicf("Failed to load system certificates: %+v", err)
+		}
+		tlsConf.RootCAs = cp
+	}
+
 	sc := &scenario.Scenario{
 		Requests: []scenario.ScenarioRequest{
 			{
@@ -45,7 +63,7 @@ func main() {
 				URL:    conf.URL,
 			},
 		},
-		Pool:              http.NewConnPool(&tls.Config{InsecureSkipVerify: true}, conf.Connections),
+		Pool:              http.NewConnPool(tlsConf, conf.Connections),
 		Duration:          conf.Duration,
 		ConcurrentWorkers: conf.Workers,
 	}
@@ -70,7 +88,7 @@ func parseFlags() (*Config, error) {
 
 	flag.IntVar(&conf.Connections, "connections", 10, "number of concurrent connections (>0)")
 	flag.IntVar(&conf.Connections, "c", 10, "shorthand for --connections")
-	flag.StringVar(&conf.CACert, "cacert", "", "path to CA cert")
+	flag.StringVar(&conf.CACert, "cacert", "", "path to CA cert (default: system certificates)")
 	flag.StringVar(&conf.Arrival, "arrival", "", `arrival distribution: pareto|poisson|deterministic`)
 	flag.IntVar(&conf.RPS, "rps", 0, "requests per second (>0)")
 	flag.Float64Var(&conf.ParetoAlpha, "pareto-alpha", 0, "pareto alpha (>0 if set)")
