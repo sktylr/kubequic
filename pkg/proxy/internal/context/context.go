@@ -108,16 +108,28 @@ func StoreResolvedRoute(ctx context.Context, r routing.ResolvedRoute) context.Co
 // ResolvedRouteFromContext accesses the stored routing information from the
 // context.
 func ResolvedRouteFromContext(ctx context.Context) *routing.ResolvedRoute {
-	return ctx.Value(requestStateKey).(*requestState).Routing
+	state, ok := ctx.Value(requestStateKey).(*requestState)
+	if !ok {
+		return nil
+	}
+	return state.Routing
 }
 
 // RequestIDFromContext extracts the request ID from the context.
 func RequestIDFromContext(ctx context.Context) string {
-	return ctx.Value(requestStateKey).(*requestState).ID
+	state, ok := ctx.Value(requestStateKey).(*requestState)
+	if !ok {
+		return ""
+	}
+	return state.ID
 }
 
 // RequestTracingFromContext returns the [RequestTracing] associated with the
 // given request from the context.
 func RequestTracingFromContext(ctx context.Context) *RequestTracing {
-	return ctx.Value(requestStateKey).(*requestState).Tracing
+	state, ok := ctx.Value(requestStateKey).(*requestState)
+	if !ok {
+		return nil
+	}
+	return state.Tracing
 }
