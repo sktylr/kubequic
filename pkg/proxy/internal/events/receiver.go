@@ -6,11 +6,13 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/logging"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/routing"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
@@ -21,6 +23,8 @@ var (
 	ErrCertificateIndexOutOfBounds = errors.New("receiver: certificate index is out of bounds")
 	ErrNoCertificatesForListener   = errors.New("receiver: no certificates present for listener")
 	ErrRouteIndexOutOfBounds       = errors.New("receiver: route index is out of bounds")
+
+	logger = logging.Named("receiver")
 )
 
 // EventReceiver handles events pushed from the control plane to the data
@@ -55,6 +59,8 @@ func NewEventReceiver(tlsRec tlsReceiver, gwRec gatewayReceiver) *EventReceiver 
 }
 
 func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSPoolRequest) error {
+	l := logger.With(slog.Uint64("version", req.Version))
+	l.Info("Handling UpsertTLSPool request")
 	services := make(tls.Configs, len(req.Services))
 	for _, svcConf := range req.Services {
 		hc := tls.HostConfig{
@@ -64,8 +70,7 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 		for port, conf := range svcConf.Ports {
 			tlsConf, err := r.backendTLSToConfig(conf, req.Certificates)
 			if err != nil {
-				// TODO: could log this properly
-				fmt.Println(err)
+				l.Error("Failed to generate TLS config, marking as invalid", "err", err)
 				tlsConf.Invalid = true
 			}
 			hc.Ports[port] = tlsConf
@@ -74,8 +79,7 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 		if isBackendTLSSet(svcConf.Default) {
 			tlsConf, err := r.backendTLSToConfig(svcConf.Default, req.Certificates)
 			if err != nil {
-				// TODO: could log this properly
-				fmt.Println(err)
+				l.Error("Failed to generate TLS config, marking as invalid", "err", err)
 				tlsConf.Invalid = true
 			}
 			hc.Default = tlsConf
@@ -89,6 +93,8 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 }
 
 func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGatewayRequest) error {
+	l := logger.With(slog.Uint64("version", req.Version))
+	l.Info("Handling UpsertGateway request")
 	conf := gateway.GatewayConfig{
 		PerHostListeners: make(map[string]*gateway.Listener, len(req.Gateways)),
 	}

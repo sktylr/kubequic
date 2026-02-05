@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -18,6 +18,7 @@ import (
 	ctx "github.com/sktylr/kubequic/pkg/proxy/internal/context"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/events"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/logging"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/middleware"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/transport"
 )
@@ -77,6 +78,7 @@ func (p *Proxy) Serve() error {
 		Director:       p.director,
 		Transport:      p.clusterTR,
 		ModifyResponse: p.modifyResponse,
+		ErrorLog:       logging.StdLogger(slog.LevelError),
 	}
 	addr := &net.UDPAddr{IP: net.IPv4zero, Port: config.ProxyPort}
 
@@ -109,6 +111,7 @@ func (p *Proxy) Serve() error {
 	p.server = &http3.Server{
 		Handler:    middleware.Middleware(proxy),
 		QUICConfig: quicConf,
+		Logger:     logging.Logger(),
 	}
 
 	return p.server.ServeListener(ln)
@@ -134,7 +137,6 @@ func (p *Proxy) Receiver() *events.EventReceiver {
 // director mutates the request so that the reverse proxy can forward it to the
 // correct destination.
 func (p *Proxy) director(req *http.Request) {
-	fmt.Printf("Received request: %s %s\n", req.Method, req.URL)
 	req.URL.Scheme = "https"
 	switch config.TransportOption {
 	case config.TransportHTTP1Clear, config.TransportHTTP2Clear:
