@@ -35,6 +35,9 @@ func main() {
 		log.Panic(err)
 	}
 
+	fmt.Println("Executing evaluation script with:")
+	fmt.Println(conf.String())
+
 	sc := &scenario.Scenario{
 		Requests: []scenario.ScenarioRequest{
 			{
@@ -117,4 +120,24 @@ func parseFlags() (*Config, error) {
 	}
 
 	return conf, nil
+}
+
+func (c *Config) String() string {
+	var sb strings.Builder
+
+	fmt.Fprintf(&sb, "- Request method: %s\n", c.Method)
+	fmt.Fprintf(&sb, "- Request URL: %s\n", c.URL)
+	fmt.Fprintf(&sb, "- Connections: %d\n", c.Connections)
+	fmt.Fprintf(&sb, "- CA certificate file: %s\n", c.CACert)
+	fmt.Fprintf(&sb, "- Duration: %s\n", c.Duration.String())
+	fmt.Fprintf(&sb, "- Workers: %d\n", c.Workers)
+
+	switch c.Arrival {
+	case "poisson", "deterministic":
+		fmt.Fprintf(&sb, "- Arrival process: %s (rps=%d)\n", c.Arrival, c.RPS)
+	case "pareto":
+		fmt.Fprintf(&sb, "- Arrival process: %s (rps=%d, alpha=%.3f)\n", c.Arrival, c.RPS, c.ParetoAlpha)
+	}
+
+	return sb.String()
 }
