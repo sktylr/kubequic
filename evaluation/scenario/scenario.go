@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	CSVHeader = "scheduled,start,first_write,first_response_byte,end,request_payload_size,status,response_payload_size"
+	CSVHeader = "method,url,scheduled,start,first_write,first_response_byte,end,request_payload_size,status,response_payload_size"
 )
 
 // Scenario captures a specific situation the server should be tested against.
@@ -83,6 +83,10 @@ type sample struct {
 	// request payload. It does not account for HTTP headers or any QUIC, UDP,
 	// IP, etc. related bytes.
 	RequestPayloadSize int
+	// Method is the HTTP method of the request used to generate the sample.
+	Method string
+	// URL is the URL of the request used to generate the sample.
+	URL string
 }
 
 type job struct {
@@ -146,6 +150,8 @@ func (s *Scenario) doRequest(job job, ws *workerStats) {
 	if sreq.Method != "GET" {
 		body, sample.RequestPayloadSize = sreq.Body()
 	}
+	sample.Method = sreq.Method
+	sample.URL = sreq.URL
 	req, _ := nethttp.NewRequest(sreq.Method, sreq.URL, body)
 	sample.Start = time.Now()
 
@@ -206,7 +212,9 @@ func mergeResults(workers []*workerStats) RunResult {
 // conform to the layout defined in [CSVHeader].
 func (s Sample) CSV() string {
 	return fmt.Sprintf(
-		"%s,%s,%s,%s,%s,%d,%d,%d",
+		"%s,%s,%s,%s,%s,%s,%s,%d,%d,%d",
+		s.Method,
+		s.URL,
 		s.Scheduled.Format(time.RFC3339Nano),
 		s.Start.Format(time.RFC3339Nano),
 		s.FirstWrite.Format(time.RFC3339Nano),
