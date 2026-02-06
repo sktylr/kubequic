@@ -87,7 +87,7 @@ func traceRequestMiddleware(next http.Handler) http.HandlerFunc {
 		// request results in a panic, we still track metrics.
 		defer func() {
 			trace.TotalDuration = time.Since(trace.Start)
-			l.InfoContext(
+			go l.InfoContext(
 				c,
 				"Handling request",
 				slog.String("method", r.Method),
