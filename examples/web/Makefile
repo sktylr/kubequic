@@ -50,6 +50,10 @@ public-tls:
 		--cert=certs/public/gstatic.com.crt \
 		--key=certs/public/gstatic.com.key \
 		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
+	kubectl create secret tls file-ie-public-tls \
+		--cert=certs/public/file.ie.crt \
+		--key=certs/public/file.ie.key \
+		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
 	kubectl create secret tls whatsapp-com-public-tls \
 		--cert=certs/public/whatsapp.com.crt \
 		--key=certs/public/whatsapp.com.key \
@@ -122,12 +126,14 @@ kubequic-master-port-forward:
 ### service specific targets
 
 services: service-load \
+	file-load \
 	assets-cloudflare-com-deploy \
 	blog-google-com-deploy \
 	challenges-cloudflare-com-deploy \
 	cloudflare-com-deploy \
 	fonts-googleapis-com-deploy \
 	fonts-gstatic-com-deploy \
+	large-file-ie-deploy \
 	scontent-whatsapp-net-deploy \
 	static-whatsapp-net-deploy \
 	storage-googleapis-com-deploy \
@@ -139,6 +145,12 @@ service-build:
 
 service-load: service-build
 	kind load docker-image github.com/sktylr/kubequic/examples/nginx3:latest --name $(CLUSTER)
+
+file-build:
+	docker build -t file-service:latest services/file
+
+file-load: file-build
+	kind load docker-image file-service:latest --name $(CLUSTER)
 
 %-tls:
 	@SERVICE=$*-service; \
@@ -177,5 +189,9 @@ service-load: service-build
 	@SERVICE=$*-service; \
 	echo "Port-forwarding $$SERVICE"; \
 	kubectl relay service/$$SERVICE 8443:443@udp -n $(NAMESPACE)
+
+large-file-ie-port-forward:
+	echo "Port-forwarding large-file-ie-service"; \
+	kubectl relay service/large-file-ie-service 8443:8443@udp -n $(NAMESPACE)
 
 ### END service specific targets
