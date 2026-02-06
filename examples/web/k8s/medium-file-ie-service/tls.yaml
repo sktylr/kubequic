@@ -1,0 +1,29 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: medium-file-ie-service-tls
+  namespace: default
+spec:
+  targetRefs:
+    - name: medium-file-ie-service
+      kind: Service
+      group: core
+  validation:
+    hostname: medium-file-ie-service
+    caCertificateRefs:
+      - name: ca-cert
+        kind: Secret
+        group: ""
+      - name: rotated-ca-cert
+        kind: Secret
+        group: ""
+    subjectAltNames:
+      - type: Hostname
+        hostname: medium-file-ie-service
+      - type: Hostname
+        hostname: medium-file-ie-service.default
+      - type: Hostname
+        hostname: medium-file-ie-service.default.svc
+      - type: Hostname
+        hostname: medium-file-ie-service.default.svc.cluster.local
