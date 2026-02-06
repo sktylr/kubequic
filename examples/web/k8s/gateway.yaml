@@ -72,6 +72,19 @@ spec:
           - name: gstatic-com-public-tls
             kind: Secret
             namespace: default
+    - name: file.ie
+      hostname: "*.file.ie"
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: file-ie-public-tls
+            kind: Secret
+            namespace: default
     - name: whatsapp.com
       hostname: whatsapp.com
       protocol: HTTPS

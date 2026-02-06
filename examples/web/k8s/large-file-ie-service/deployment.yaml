@@ -1,0 +1,37 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: large-file-ie-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: large-file-ie-service
+  template:
+    metadata:
+      labels:
+        app: large-file-ie-service
+    spec:
+      containers:
+      - name: server
+        image: file-service:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        - name: https
+          containerPort: 8443
+          protocol: TCP
+        - name: quic
+          containerPort: 8443
+          protocol: UDP
+        volumeMounts:
+        - name: tls
+          mountPath: /etc/tls/leaf
+          readOnly: true
+      volumes:
+      - name: tls
+        secret:
+          secretName: large-file-ie-service-tls
