@@ -72,7 +72,7 @@ file.ie:
 		-newkey rsa:2048 \
 		-keyout file.ie.key \
 		-subj "/CN=file.ie,/O=file" \
-		-addext "subjectAltName=DNS:large.file.ie" \
+		-addext "subjectAltName=DNS:large.file.ie,DNS:medium.file.ie" \
 	| openssl x509 -req \
 		-CA ca.crt \
 		-CAkey ca.key \
