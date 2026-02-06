@@ -6,7 +6,7 @@ CLUSTER := kubequic-web
 cluster-up:
 	@echo "Creating kind cluster: $(CLUSTER)"
 	@PROJECT_ROOT=$$(pwd); \
-	CLUSTER_NAME=$(CLUSTER) scripts/cluster.sh $$PROJECT_ROOT/assets
+	CLUSTER_NAME=$(CLUSTER) scripts/cluster.sh $$PROJECT_ROOT
 
 cluster-down:
 	kind delete cluster --name $(CLUSTER)

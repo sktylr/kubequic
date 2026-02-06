@@ -31,6 +31,17 @@ spec:
             limits:
               cpu: "200m"
               memory: "128Mi"
+          args:
+            - --insecure-key-log
+            - /keylog/keys.log
+          volumeMounts:
+            - name: keylog
+              mountPath: /keylog
         - name: tcpdump
           image: dockersec/tcpdump:latest
           imagePullPolicy: IfNotPresent
+      volumes:
+        - name: keylog
+          hostPath:
+            path: /keylogs-host
+            type: Directory
