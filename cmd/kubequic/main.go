@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -14,12 +15,25 @@ import (
 	"github.com/sktylr/kubequic/pkg/proxy"
 )
 
+var (
+	tr = flag.String("transport", "", "Transport protocol: http3|http2|http2c|http1|http1c")
+	kl = flag.String("insecure-key-log", "", "Path to the keylog file, see SSLKEYLOGFILE environment variable")
+)
+
 func main() {
+	flag.Parse()
 	setTransport()
+	validateKeyLog()
+
+	klw, err := os.OpenFile(*kl, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	proxy := proxy.NewProxy()
+	proxy := proxy.NewProxy(klw)
 	client := client.NewInMemoryClient(proxy.Receiver())
 	defer func() {
 		if err := proxy.Close(); err != nil {
@@ -49,14 +63,11 @@ func main() {
 // setTransport parses the command-line arguments and configures the in-cluster
 // transport to be used.
 func setTransport() {
-	t := flag.String("transport", "", "Transport protocol: http3|http2|http2c|http1|http1c")
-	flag.Parse()
-
-	if *t == "" {
+	if *tr == "" {
 		return
 	}
 
-	switch strings.ToLower(*t) {
+	switch strings.ToLower(*tr) {
 	case "http3":
 		config.TransportOption = config.TransportHTTP3
 	case "http2":
@@ -68,7 +79,21 @@ func setTransport() {
 	case "http1c":
 		config.TransportOption = config.TransportHTTP1Clear
 	default:
-		fmt.Fprintf(os.Stderr, "invalid --transport value: %s\n", *t)
+		fmt.Fprintf(os.Stderr, "invalid --transport value: %s\n", *tr)
+		flag.Usage()
+		os.Exit(2)
+	}
+}
+
+func validateKeyLog() {
+	if *kl == "" {
+		return
+	}
+
+	_, err := os.Stat(filepath.Dir(*kl))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "invalid --insecure-key-log value: %s\n", *tr)
+		fmt.Fprintln(os.Stderr, err)
 		flag.Usage()
 		os.Exit(2)
 	}

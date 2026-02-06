@@ -34,10 +34,15 @@ type Proxy struct {
 	gw         *gateway.Gateway
 }
 
-func NewProxy() *Proxy {
+// NewProxy instantiates a new [Proxy] object to receive and forward requests
+// over HTTP/3. The klw argument is an optional [io.Writer] that will log all
+// keys used to encrypt traffic over TLS. It is a security risk and should only
+// ever be used for debugging purposes.
+func NewProxy(klw io.Writer) *Proxy {
 	baseTLS := &tls.Config{
-		NextProtos: []string{http3.NextProtoH3},
-		MinVersion: tls.VersionTLS13,
+		NextProtos:   []string{http3.NextProtoH3},
+		MinVersion:   tls.VersionTLS13,
+		KeyLogWriter: klw,
 	}
 	gwTLS := baseTLS.Clone()
 	baseTLS.GetClientCertificate = func(cri *tls.CertificateRequestInfo) (*tls.Certificate, error) {
