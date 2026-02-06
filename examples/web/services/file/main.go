@@ -4,6 +4,7 @@ import (
 	crand "crypto/rand"
 	"crypto/tls"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -21,9 +23,6 @@ import (
 )
 
 const (
-	MaxBytes int64 = 10 * 1024 * 1024 * 1024
-	MinBytes int64 = 1 * 1024 * 1024 * 1024
-
 	ClearAddr  = ":8080"
 	SecureAddr = ":8443"
 
@@ -31,7 +30,12 @@ const (
 	KeyFile  = "/etc/tls/leaf/tls.key"
 )
 
-var CurrentTLS atomic.Value
+var (
+	CurrentTLS atomic.Value
+
+	MaxBytes int64
+	MinBytes int64
+)
 
 type TLSSnapshot struct {
 	Cert *tls.Certificate
@@ -111,6 +115,25 @@ func ServeH3(conf *tls.Config, handler http.Handler) error {
 }
 
 func main() {
+	maxSize := flag.String("max", "10GB", "The maximum size of file to generate (default: 10GB)")
+	minSize := flag.String("min", "1GB", "The minimum size of file to generate (default: 1GB)")
+	flag.Parse()
+
+	var err error
+	MaxBytes, err = parseSize(*maxSize)
+	if err != nil {
+		log.Fatalf("invalid --max value: %v", err)
+	}
+	MinBytes, err = parseSize(*minSize)
+	if err != nil {
+		log.Fatalf("invalid --min value: %v", err)
+	}
+	if MinBytes > MaxBytes {
+		log.Fatalf("--min cannot be larger than --max")
+	}
+
+	log.Printf("Generating files between %dB (%s) and %dB (%s)\n", MinBytes, *minSize, MaxBytes, *maxSize)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/stream", Handler)
 
@@ -212,4 +235,31 @@ func reloadTLSState() error {
 	})
 	log.Printf("TLS state updated: (took=%s)", time.Since(start))
 	return nil
+}
+
+// parseSize parses a byte size from a human-readable string (e.g. 1.5GB, 10MB)
+func parseSize(s string) (int64, error) {
+	s = strings.TrimSpace(strings.ToUpper(s))
+	factor := int64(1)
+
+	switch {
+	case strings.HasSuffix(s, "GB"):
+		factor = 1024 * 1024 * 1024
+		s = strings.TrimSuffix(s, "GB")
+	case strings.HasSuffix(s, "MB"):
+		factor = 1024 * 1024
+		s = strings.TrimSuffix(s, "MB")
+	case strings.HasSuffix(s, "KB"):
+		factor = 1024
+		s = strings.TrimSuffix(s, "KB")
+	case strings.HasSuffix(s, "B"):
+		s = strings.TrimSuffix(s, "B")
+	}
+
+	val, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil {
+		return 0, err
+	}
+
+	return int64(val * float64(factor)), nil
 }
