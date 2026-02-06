@@ -1,0 +1,42 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: medium-file-ie-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: medium-file-ie-service
+  template:
+    metadata:
+      labels:
+        app: medium-file-ie-service
+    spec:
+      containers:
+      - name: server
+        image: file-service:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        - name: https
+          containerPort: 8443
+          protocol: TCP
+        - name: quic
+          containerPort: 8443
+          protocol: UDP
+        args:
+          - --min
+          - 10MB
+          - --max
+          - 1GB
+        volumeMounts:
+        - name: tls
+          mountPath: /etc/tls/leaf
+          readOnly: true
+      volumes:
+      - name: tls
+        secret:
+          secretName: medium-file-ie-service-tls

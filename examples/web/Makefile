@@ -134,6 +134,7 @@ services: service-load \
 	fonts-googleapis-com-deploy \
 	fonts-gstatic-com-deploy \
 	large-file-ie-deploy \
+	medium-file-ie-deploy \
 	scontent-whatsapp-net-deploy \
 	static-whatsapp-net-deploy \
 	storage-googleapis-com-deploy \
