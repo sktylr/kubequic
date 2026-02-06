@@ -51,7 +51,7 @@ func (a *Analyser) gatherMetrics() error {
 	if _, err := os.Stat(dir); err != nil {
 		os.MkdirAll(dir, 0755)
 	}
-	f, err := os.Create(path.Join(dir, "sample.csv"))
+	f, err := os.Create(path.Join(dir, a.s.RunTag+".csv"))
 	if err != nil {
 		return err
 	}

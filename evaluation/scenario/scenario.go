@@ -24,6 +24,7 @@ type Scenario struct {
 	Arrival           distribution.Arrival
 	Duration          time.Duration
 	ConcurrentWorkers int
+	RunTag            string
 }
 
 // ScenarioRequest defines the request that should be made against the server.

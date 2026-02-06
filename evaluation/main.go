@@ -28,6 +28,7 @@ type Config struct {
 	Duration    time.Duration
 	Workers     int
 	Requests    Requests
+	RunTag      string
 }
 
 type Request struct {
@@ -69,6 +70,7 @@ func main() {
 		Pool:              http.NewConnPool(tlsConf, conf.Connections),
 		Duration:          conf.Duration,
 		ConcurrentWorkers: conf.Workers,
+		RunTag:            conf.RunTag,
 	}
 
 	switch conf.Arrival {
@@ -105,6 +107,7 @@ func parseFlags() (*Config, error) {
 	flag.DurationVar(&conf.Duration, "duration", time.Minute, "test duration (default: 1 minute)")
 	flag.IntVar(&conf.Workers, "workers", 10, "worker count (>0)")
 	flag.Var(&conf.Requests, "request", "Request definition: [METHOD:]URL (repeatable)")
+	flag.StringVar(&conf.RunTag, "tag", "", "Run tag (default: sample)")
 	flag.Parse()
 
 	if conf.Connections <= 0 {
@@ -121,6 +124,9 @@ func parseFlags() (*Config, error) {
 	}
 	if conf.Requests.Len() == 0 {
 		return nil, errors.New("--request must be set at least once")
+	}
+	if conf.RunTag == "" {
+		conf.RunTag = "sample"
 	}
 
 	switch arrival := strings.ToLower(conf.Arrival); arrival {
@@ -144,6 +150,7 @@ func (c *Config) String() string {
 	fmt.Fprintf(&sb, "- CA certificate file: %s\n", c.CACert)
 	fmt.Fprintf(&sb, "- Duration: %s\n", c.Duration.String())
 	fmt.Fprintf(&sb, "- Workers: %d\n", c.Workers)
+	fmt.Fprintf(&sb, "- Run tag: %s\n", c.RunTag)
 
 	switch c.Arrival {
 	case "poisson", "deterministic":
