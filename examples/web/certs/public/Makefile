@@ -1,4 +1,4 @@
-.PHONY: ca blog.google.com cloudflare.com googleapis.com gstatic.com whatsapp.com whatsapp.net refresh clean
+.PHONY: ca blog.google.com cloudflare.com googleapis.com gstatic.com file.ie whatsapp.com whatsapp.net refresh clean
 
 ca:
 	openssl req -x509 -nodes -days 365 \
@@ -67,6 +67,21 @@ gstatic.com:
 		-sha256 \
 		-copy_extensions copy
 
+file.ie:
+	openssl req -new -nodes \
+		-newkey rsa:2048 \
+		-keyout file.ie.key \
+		-subj "/CN=file.ie,/O=file" \
+		-addext "subjectAltName=DNS:large.file.ie" \
+	| openssl x509 -req \
+		-CA ca.crt \
+		-CAkey ca.key \
+		-CAcreateserial \
+		-out file.ie.crt \
+		-days 365 \
+		-sha256 \
+		-copy_extensions copy
+
 whatsapp.com:
 	openssl req -new -nodes \
 		-newkey rsa:2048 \
@@ -97,7 +112,7 @@ whatsapp.net:
 		-sha256 \
 		-copy_extensions copy
 
-refresh: ca blog.google.com cloudflare.com googleapis.com gstatic.com whatsapp.com whatsapp.net clean
+refresh: ca blog.google.com cloudflare.com googleapis.com gstatic.com file.ie whatsapp.com whatsapp.net clean
 
 clean:
 	rm -rf *.csr *.srl
