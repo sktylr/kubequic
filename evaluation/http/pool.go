@@ -1,8 +1,12 @@
 package http
 
 import (
+	"context"
 	"crypto/tls"
+	"log"
+	"net"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -19,10 +23,12 @@ type ConnPool struct {
 // NewConnPool instantiates a [ConnPool] with n clients, each with the given
 // TLS config. The TLS config will be updated to ensure that HTTP/3 is the only
 // accepted protocol during ALPN.
-func NewConnPool(clientConf *tls.Config, n int) *ConnPool {
+func NewConnPool(clientConf *tls.Config, n int, dnsOverrides []string) *ConnPool {
 	clients := make([]*http.Client, n)
 	clientConf = clientConf.Clone()
 	clientConf.NextProtos = []string{"h3"}
+
+	overrides := parseDNSOverrides(dnsOverrides)
 
 	for i := range n {
 		tr := &http3.Transport{
@@ -32,6 +38,18 @@ func NewConnPool(clientConf *tls.Config, n int) *ConnPool {
 				KeepAlivePeriod:       10 * time.Second,
 				MaxIncomingStreams:    1000,
 				MaxIncomingUniStreams: 1000,
+			},
+			Dial: func(ctx context.Context, addr string, tlsCfg *tls.Config, cfg *quic.Config) (*quic.Conn, error) {
+				if got, ok := overrides[addr]; ok {
+					addr = got
+				}
+
+				udpAddr, err := net.ResolveUDPAddr("udp", addr)
+				if err != nil {
+					return nil, err
+				}
+
+				return quic.DialAddrEarly(ctx, udpAddr.String(), tlsCfg, cfg)
 			},
 		}
 		clients[i] = &http.Client{
@@ -51,4 +69,23 @@ func NewConnPool(clientConf *tls.Config, n int) *ConnPool {
 func (p *ConnPool) Next() *http.Client {
 	next := p.next.Add(1)
 	return p.clients[next%p.n]
+}
+
+// parseDNSOverrides converts a slice of strings of the form
+// "<host>:<port>:<override>:<port>" into a map of DNS overrides.
+func parseDNSOverrides(overrides []string) map[string]string {
+	if overrides == nil {
+		return make(map[string]string)
+	}
+
+	out := make(map[string]string, len(overrides))
+	for _, o := range overrides {
+		parts := strings.Split(o, ":")
+		if len(parts) != 4 {
+			log.Fatalf(`DNS override %s is not of the form "<host>:<port>:<override>:<port>"\n`, o)
+		}
+		host, override := parts[0]+":"+parts[1], parts[2]+":"+parts[3]
+		out[host] = override
+	}
+	return out
 }
