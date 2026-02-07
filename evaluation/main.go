@@ -20,15 +20,16 @@ import (
 )
 
 type Config struct {
-	Connections int
-	CACert      string
-	Arrival     string
-	RPS         int
-	ParetoAlpha float64
-	Duration    time.Duration
-	Workers     int
-	Requests    Requests
-	RunTag      string
+	Connections  int
+	CACert       string
+	Arrival      string
+	RPS          int
+	ParetoAlpha  float64
+	Duration     time.Duration
+	Workers      int
+	Requests     Requests
+	RunTag       string
+	DNSOverrides DNSOverrides
 }
 
 type Request struct {
@@ -38,6 +39,10 @@ type Request struct {
 
 type Requests struct {
 	r []Request
+}
+
+type DNSOverrides struct {
+	s []string
 }
 
 func main() {
@@ -67,7 +72,7 @@ func main() {
 
 	sc := &scenario.Scenario{
 		Requests:          make([]scenario.ScenarioRequest, conf.Requests.Len()),
-		Pool:              http.NewConnPool(tlsConf, conf.Connections),
+		Pool:              http.NewConnPool(tlsConf, conf.Connections, conf.DNSOverrides.s),
 		Duration:          conf.Duration,
 		ConcurrentWorkers: conf.Workers,
 		RunTag:            conf.RunTag,
@@ -108,6 +113,7 @@ func parseFlags() (*Config, error) {
 	flag.IntVar(&conf.Workers, "workers", 10, "worker count (>0)")
 	flag.Var(&conf.Requests, "request", "Request definition: [METHOD:]URL (repeatable)")
 	flag.StringVar(&conf.RunTag, "tag", "", "Run tag (default: sample)")
+	flag.Var(&conf.DNSOverrides, "resolve", "DNS override: <host>:<port>:<override>:<port> (repeatable)")
 	flag.Parse()
 
 	if conf.Connections <= 0 {
@@ -145,12 +151,15 @@ func parseFlags() (*Config, error) {
 func (c *Config) String() string {
 	var sb strings.Builder
 
-	fmt.Fprintf(&sb, "- Requests: \n%s", &c.Requests)
+	fmt.Fprintf(&sb, "- Requests:\n%s", &c.Requests)
 	fmt.Fprintf(&sb, "- Connections: %d\n", c.Connections)
 	fmt.Fprintf(&sb, "- CA certificate file: %s\n", c.CACert)
 	fmt.Fprintf(&sb, "- Duration: %s\n", c.Duration.String())
 	fmt.Fprintf(&sb, "- Workers: %d\n", c.Workers)
 	fmt.Fprintf(&sb, "- Run tag: %s\n", c.RunTag)
+	if len(c.DNSOverrides.s) > 0 {
+		fmt.Fprintf(&sb, "- DNS overrides:\n%s", &c.DNSOverrides)
+	}
 
 	switch c.Arrival {
 	case "poisson", "deterministic":
@@ -197,4 +206,17 @@ func (r *Requests) Set(s string) error {
 
 func (r *Requests) Len() int {
 	return len(r.r)
+}
+
+func (o *DNSOverrides) String() string {
+	var sb strings.Builder
+	for _, dns := range o.s {
+		fmt.Fprintf(&sb, "\t- %s\n", dns)
+	}
+	return sb.String()
+}
+
+func (o *DNSOverrides) Set(s string) error {
+	o.s = append(o.s, s)
+	return nil
 }
