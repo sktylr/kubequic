@@ -89,7 +89,12 @@ func (r *EventReceiver) UpsertTLSPool(ctx context.Context, req client.UpsertTLSP
 		services[host] = hc
 	}
 
-	return r.tlsRec.UpsertTLSPool(ctx, services, req.Version)
+	err := r.tlsRec.UpsertTLSPool(ctx, services, req.Version)
+	if errors.Is(err, tls.ErrVersionAlreadyApplied) {
+		l.Error("Requested version has already been applied", "err", err)
+		return nil
+	}
+	return err
 }
 
 func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGatewayRequest) error {
@@ -157,7 +162,12 @@ func (r *EventReceiver) UpsertGateway(ctx context.Context, req client.UpsertGate
 		}
 	}
 
-	return r.gwRec.CompareAndSwapListeners(ctx, conf, req.Version)
+	err := r.gwRec.CompareAndSwapListeners(ctx, conf, req.Version)
+	if errors.Is(err, gateway.ErrVersionAlreadyApplied) {
+		l.Error("Requested version has already been applied", "err", err)
+		return nil
+	}
+	return err
 }
 
 func (r *EventReceiver) backendTLSToConfig(conf client.BackendTLS, certs []client.BackendTLSCertificate) (tls.Config, error) {

@@ -45,6 +45,7 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 	tests := []struct {
 		name          string
 		req           client.UpsertTLSPoolRequest
+		receiverErr   error
 		validateHosts func(t *testing.T, hosts tls.Configs)
 	}{
 		{
@@ -400,11 +401,41 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "does not return error if version is already applied",
+			req: client.UpsertTLSPoolRequest{
+				Services: []client.ServiceTLS{
+					{
+						Name:      "svc",
+						Namespace: "default",
+						Default: client.BackendTLS{
+							Certificates: []uint{0},
+						},
+					},
+				},
+				Certificates: []client.BackendTLSCertificate{
+					client.BackendTLSCertificate(testdata.CACertificateBase64),
+				},
+			},
+			receiverErr: tls.ErrVersionAlreadyApplied,
+			validateHosts: func(t *testing.T, hosts tls.Configs) {
+				hostConf, exists := hosts["svc.default"]
+				if !exists {
+					t.Fatalf(`expected "svc.default" to be present in %+v`, hosts)
+				}
+				if len(hostConf.Ports) != 0 {
+					t.Errorf("Ports = %+v, expected empty map", hostConf.Ports)
+				}
+				if hostConf.Default.CAPool == nil {
+					t.Fatal("expected custom cert pool")
+				}
+			},
+		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mock := &mockTLSReceiver{}
+			mock := &mockTLSReceiver{err: tc.receiverErr}
 			r := NewEventReceiver(mock, &mockGWReceiver{})
 
 			err := r.UpsertTLSPool(t.Context(), tc.req)
@@ -424,10 +455,11 @@ func TestEventReceiverUpsertTLSPool(t *testing.T) {
 
 func TestEventReceiverUpsertGateway(t *testing.T) {
 	tests := []struct {
-		name     string
-		req      client.UpsertGatewayRequest
-		wantErr  error
-		validate func(t *testing.T, conf gateway.GatewayConfig)
+		name        string
+		req         client.UpsertGatewayRequest
+		receiverErr error
+		wantErr     error
+		validate    func(t *testing.T, conf gateway.GatewayConfig)
 	}{
 		{
 			name: "single gateway success",
@@ -724,11 +756,41 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "no error returned if version is already applied",
+			req: client.UpsertGatewayRequest{
+				Version: 1,
+				Gateways: map[string]client.GatewayTLS{
+					"example.com": {
+						ServerCertificates: []uint{0},
+					},
+				},
+				Certificates: []client.GatewayTLSCertificate{
+					{
+						Cert: testdata.LeafCertificateBase64,
+						Key:  testdata.LeafPrivateKeyBase64,
+					},
+				},
+			},
+			receiverErr: gateway.ErrVersionAlreadyApplied,
+			validate: func(t *testing.T, conf gateway.GatewayConfig) {
+				ln, ok := conf.PerHostListeners["example.com"]
+				if !ok {
+					t.Fatalf(`expected listener for host "example.com"`)
+				}
+				if ln == nil {
+					t.Fatal("listener is nil")
+				}
+				if conf.Fallback != nil {
+					t.Fatal("did not expect fallback listener")
+				}
+			},
+		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mock := &mockGWReceiver{}
+			mock := &mockGWReceiver{err: tc.receiverErr}
 			r := NewEventReceiver(&mockTLSReceiver{}, mock)
 
 			err := r.UpsertGateway(context.Background(), tc.req)
