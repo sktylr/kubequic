@@ -80,7 +80,7 @@ func TestSelectedListener(t *testing.T) {
 
 func TestResolvedRoute(t *testing.T) {
 	t.Run("round-trip", func(t *testing.T) {
-		ctx := NewRequestContext(context.Background(), nil, "id")
+		ctx := NewRequestContext(context.Background(), nil, RequestIdentifiers{})
 
 		route := routing.ResolvedRoute{DestinationAddr: "this-one-please"}
 		ctx = StoreResolvedRoute(ctx, route)
@@ -99,21 +99,26 @@ func TestResolvedRoute(t *testing.T) {
 	})
 }
 
-func TestRequestID(t *testing.T) {
+func TestRequestIdentifiersFromContext(t *testing.T) {
 	t.Run("round-trip", func(t *testing.T) {
-		rid := "my-request-id"
-		ctx := NewRequestContext(context.Background(), nil, rid)
+		ids := RequestIdentifiers{
+			ID:         "my-request-id",
+			UserAgent:  "user-agent",
+			RemoteAddr: "[::1]:12345",
+			Host:       "example.com",
+		}
+		ctx := NewRequestContext(context.Background(), nil, ids)
 
-		got := RequestIDFromContext(ctx)
-		if got != rid {
-			t.Fatalf("expected %s, got %s", rid, got)
+		got := RequestIdentifiersFromContext(ctx)
+		if got != ids {
+			t.Fatalf("expected %+v, got %+v", ids, got)
 		}
 	})
 
 	t.Run("returns empty if missing", func(t *testing.T) {
-		rid := RequestIDFromContext(context.Background())
-		if rid != "" {
-			t.Fatalf("got %+s, wanted empty string", rid)
+		ids := RequestIdentifiersFromContext(context.Background())
+		if ids != (RequestIdentifiers{}) {
+			t.Fatalf("got %+v, wanted empty struct", ids)
 		}
 	})
 }
@@ -126,7 +131,7 @@ func TestRequestTracing(t *testing.T) {
 			UpstreamDuration: 100 * time.Millisecond,
 			TotalDuration:    102 * time.Millisecond,
 		}
-		ctx := NewRequestContext(context.Background(), tr, "id")
+		ctx := NewRequestContext(context.Background(), tr, RequestIdentifiers{})
 
 		got := RequestTracingFromContext(ctx)
 		if got != tr || *got != *tr {

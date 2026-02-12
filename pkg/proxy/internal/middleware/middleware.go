@@ -75,10 +75,14 @@ func traceRequestMiddleware(next http.Handler) http.HandlerFunc {
 			}
 		}
 
-		trace := &ctx.RequestTracing{
-			Start: time.Now(),
+		trace := &ctx.RequestTracing{Start: time.Now()}
+		ids := ctx.RequestIdentifiers{
+			ID:         rid,
+			UserAgent:  r.UserAgent(),
+			RemoteAddr: r.RemoteAddr,
+			Host:       r.Host,
 		}
-		c := ctx.NewRequestContext(r.Context(), trace, rid)
+		c := ctx.NewRequestContext(r.Context(), trace, ids)
 		r = r.WithContext(c)
 
 		w.Header().Set(config.ResponseHeaderRequestID, rid)

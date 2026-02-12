@@ -18,15 +18,22 @@ func (h *contextHandler) Enabled(ctx context.Context, level slog.Level) bool {
 }
 
 func (h *contextHandler) Handle(c context.Context, r slog.Record) error {
-	if rid := ctx.RequestIDFromContext(c); rid != "" {
-		r.AddAttrs(slog.String("request_id", rid))
+	attrs := make([]slog.Attr, 0, 6)
+	if ids := ctx.RequestIdentifiersFromContext(c); ids.RemoteAddr != "" {
+		attrs = append(attrs,
+			slog.String("request_id", ids.ID),
+			slog.String("host", ids.Host),
+			slog.String("remote_ip", ids.RemoteAddr),
+			slog.String("user_agent", ids.UserAgent),
+		)
 	}
 	if route := ctx.ResolvedRouteFromContext(c); route != nil && route.DestinationAddr != "" {
-		r.AddAttrs(slog.String("destination", route.DestinationAddr))
+		attrs = append(attrs, slog.String("destination", route.DestinationAddr))
 	}
 	if gw, err := ctx.GatewaySnapshotFromContext(c); err == nil && gw != nil {
-		r.AddAttrs(slog.Uint64("gateway_version", gw.Version()))
+		attrs = append(attrs, slog.Uint64("gateway_version", gw.Version()))
 	}
+	r.AddAttrs(attrs...)
 	return h.Next.Handle(c, r)
 }
 
