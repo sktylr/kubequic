@@ -31,6 +31,10 @@ func (f *fakeSnapshot) ListenerForHost(host string) (*gateway.Listener, error) {
 	return f.Listener, f.Err
 }
 
+func (f *fakeSnapshot) Version() uint64 {
+	return 0
+}
+
 func TestEnsureListenerMiddleware(t *testing.T) {
 	tests := []struct {
 		name       string

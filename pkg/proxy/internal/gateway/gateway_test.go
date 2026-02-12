@@ -163,21 +163,21 @@ func TestGatewayCompareAndSwapListeners(t *testing.T) {
 		},
 		{
 			name:        "same version",
-			initial:     &snapshot{Version: 3},
+			initial:     &snapshot{version: 3},
 			nextVersion: 3,
 			wantVersion: 3,
 			wantErr:     ErrVersionAlreadyApplied,
 		},
 		{
 			name:        "lower version",
-			initial:     &snapshot{Version: 3},
+			initial:     &snapshot{version: 3},
 			nextVersion: 2,
 			wantVersion: 3,
 			wantErr:     ErrVersionAlreadyApplied,
 		},
 		{
 			name:        "expired context",
-			initial:     &snapshot{Version: 0},
+			initial:     &snapshot{version: 0},
 			nextVersion: 1,
 			ctx: func(ctx context.Context) context.Context {
 				next, cancel := context.WithCancel(ctx)
@@ -188,7 +188,7 @@ func TestGatewayCompareAndSwapListeners(t *testing.T) {
 		},
 		{
 			name:        "greater version",
-			initial:     &snapshot{Version: 5},
+			initial:     &snapshot{version: 5},
 			nextVersion: 6,
 			wantVersion: 6,
 		},
@@ -218,7 +218,7 @@ func TestGatewayCompareAndSwapListeners(t *testing.T) {
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("CompareAndSwapListeners(...) = %+v, wanted %+v", err, tc.wantErr)
 			}
-			version := gw.current.Load().Version
+			version := gw.current.Load().Version()
 			if version != tc.wantVersion {
 				t.Errorf("Version = %d, wanted %d", version, tc.wantVersion)
 			}

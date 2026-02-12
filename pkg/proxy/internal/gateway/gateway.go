@@ -59,15 +59,18 @@ type Snapshot interface {
 	// matches carry higher priority and more specific suffixes also carry more
 	// weight.
 	ListenerForHost(host string) (*Listener, error)
+	// Version is the current version of the snapshot as directed by the
+	// control plane.
+	Version() uint64
 }
 
 // snapshot records the rules in the gateway.
 type snapshot struct {
 	// The listeners that are stored under a hostname pattern.
 	Listeners trie.ReverseTrie[Listener]
-	// Version tracks the current version of the [Gateway] to ensure we can be
+	// version tracks the current version of the [Gateway] to ensure we can be
 	// idempotent when updating the internal state.
-	Version uint64
+	version uint64
 }
 
 // NewGateway instantiates a new [Gateway] object.
@@ -90,7 +93,7 @@ func (g *Gateway) Snapshot() Snapshot {
 // requested version exceeds that which is already stored. Additionally, the
 // operation can be cancelled externally by using [context.CancelFunc].
 func (g *Gateway) CompareAndSwapListeners(ctx context.Context, conf GatewayConfig, version uint64) error {
-	next := &snapshot{Version: version}
+	next := &snapshot{version: version}
 	tb := trie.NewReverseTrieBuilder[Listener]()
 	for host, ln := range conf.PerHostListeners {
 		if strings.HasPrefix(host, "*.") {
@@ -112,8 +115,8 @@ func (g *Gateway) CompareAndSwapListeners(ctx context.Context, conf GatewayConfi
 		}
 
 		old := g.current.Load()
-		if old != nil && old.Version >= version {
-			return fmt.Errorf("%w: current version = %d, requested version = %d", ErrVersionAlreadyApplied, old.Version, version)
+		if old != nil && old.Version() >= version {
+			return fmt.Errorf("%w: current version = %d, requested version = %d", ErrVersionAlreadyApplied, old.Version(), version)
 		}
 
 		if g.current.CompareAndSwap(old, next) {
@@ -128,6 +131,10 @@ func (s *snapshot) ListenerForHost(host string) (*Listener, error) {
 		return nil, fmt.Errorf("%w: hostname=%s", ErrUnrecognisedHost, host)
 	}
 	return ln, nil
+}
+
+func (s *snapshot) Version() uint64 {
+	return s.version
 }
 
 // MatchesHost indicates whether the given host matches the listener's hostname
