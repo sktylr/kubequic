@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/sktylr/kubequic/internal/sets"
+	ptu "github.com/sktylr/kubequic/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -52,17 +53,17 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 							// namespace.
 							{
 								Name:      "gw-2",
-								Namespace: ptr(gwv1.Namespace("")),
+								Namespace: ptu.Ptr(gwv1.Namespace("")),
 							},
 							{
 								Name:      "gw-3",
-								Namespace: ptr(gwv1.Namespace("ns-2")),
-								Kind:      ptr(gwv1.Kind("Gateway")),
+								Namespace: ptu.Ptr(gwv1.Namespace("ns-2")),
+								Kind:      ptu.Ptr(gwv1.Kind("Gateway")),
 							},
 							{
 								Name:  "gw-4",
-								Kind:  ptr(gwv1.Kind("OtherKind")),
-								Group: ptr(gwv1.Group("other-group")),
+								Kind:  ptu.Ptr(gwv1.Kind("OtherKind")),
+								Group: ptu.Ptr(gwv1.Group("other-group")),
 							},
 						},
 					},
@@ -77,27 +78,27 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 								},
 								{
 									Path: &gwv1.HTTPPathMatch{
-										Type:  ptr(gwv1.PathMatchExact),
-										Value: ptr("/foo/bar"),
+										Type:  ptu.Ptr(gwv1.PathMatchExact),
+										Value: ptu.Ptr("/foo/bar"),
 									},
 								},
 								{
 									// nil Type defaults to Prefix.
 									Path: &gwv1.HTTPPathMatch{
-										Value: ptr("/foo/bar/baz"),
+										Value: ptu.Ptr("/foo/bar/baz"),
 									},
 								},
 								{
 									Path: &gwv1.HTTPPathMatch{
-										Value: ptr(`^/foo/\d+/[0-9a-zA-Z]{4,}/xyz$`),
-										Type:  ptr(gwv1.PathMatchRegularExpression),
+										Value: ptu.Ptr(`^/foo/\d+/[0-9a-zA-Z]{4,}/xyz$`),
+										Type:  ptu.Ptr(gwv1.PathMatchRegularExpression),
 									},
 								},
 								{
 									// Invalid regex sequences are skipped.
 									Path: &gwv1.HTTPPathMatch{
-										Value: ptr(`^/foo\`),
-										Type:  ptr(gwv1.PathMatchRegularExpression),
+										Value: ptu.Ptr(`^/foo\`),
+										Type:  ptu.Ptr(gwv1.PathMatchRegularExpression),
 									},
 								},
 							},
@@ -106,8 +107,8 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 									BackendRef: gwv1.BackendRef{
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name: "svc-1",
-											Kind: ptr(gwv1.Kind("Service")),
-											Port: ptr(gwv1.PortNumber(8443)),
+											Kind: ptu.Ptr(gwv1.Kind("Service")),
+											Port: ptu.Ptr(gwv1.PortNumber(8443)),
 										},
 									},
 								},
@@ -117,8 +118,8 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 							Matches: []gwv1.HTTPRouteMatch{
 								{
 									Path: &gwv1.HTTPPathMatch{
-										Type:  ptr(gwv1.PathMatchPathPrefix),
-										Value: ptr("/foo"),
+										Type:  ptu.Ptr(gwv1.PathMatchPathPrefix),
+										Value: ptu.Ptr("/foo"),
 									},
 								},
 							},
@@ -127,7 +128,7 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 									BackendRef: gwv1.BackendRef{
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name: "svc-2",
-											Port: ptr(gwv1.PortNumber(80)),
+											Port: ptu.Ptr(gwv1.PortNumber(80)),
 										},
 									},
 								},
@@ -135,17 +136,17 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 									BackendRef: gwv1.BackendRef{
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name: "svc-3",
-											Port: ptr(gwv1.PortNumber(81)),
+											Port: ptu.Ptr(gwv1.PortNumber(81)),
 										},
-										Weight: ptr(int32(2)),
+										Weight: ptu.Ptr(int32(2)),
 									},
 								},
 								{
 									BackendRef: gwv1.BackendRef{
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name: "svc-4",
-											Kind: ptr(gwv1.Kind("Service")),
-											Port: ptr(gwv1.PortNumber(443)),
+											Kind: ptu.Ptr(gwv1.Kind("Service")),
+											Port: ptu.Ptr(gwv1.PortNumber(443)),
 										},
 									},
 								},
@@ -153,7 +154,7 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 									BackendRef: gwv1.BackendRef{
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name: "not-a-service",
-											Kind: ptr(gwv1.Kind("Non-Service")),
+											Kind: ptu.Ptr(gwv1.Kind("Non-Service")),
 										},
 									},
 								},
@@ -161,8 +162,8 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 									BackendRef: gwv1.BackendRef{
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name:  "not-a-core-service",
-											Kind:  ptr(gwv1.Kind("Service")),
-											Group: ptr(gwv1.Group("non-core")),
+											Kind:  ptu.Ptr(gwv1.Kind("Service")),
+											Group: ptu.Ptr(gwv1.Group("non-core")),
 										},
 									},
 								},
@@ -170,8 +171,8 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 									BackendRef: gwv1.BackendRef{
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name:      "svc-5",
-											Namespace: ptr(gwv1.Namespace("ns-2")),
-											Port:      ptr(gwv1.PortNumber(53)),
+											Namespace: ptu.Ptr(gwv1.Namespace("ns-2")),
+											Port:      ptu.Ptr(gwv1.PortNumber(53)),
 										},
 									},
 								},
@@ -191,8 +192,8 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 							Matches: []gwv1.HTTPRouteMatch{
 								{
 									Path: &gwv1.HTTPPathMatch{
-										Type:  ptr(gwv1.PathMatchPathPrefix),
-										Value: ptr("/ignore/this/entry"),
+										Type:  ptu.Ptr(gwv1.PathMatchPathPrefix),
+										Value: ptu.Ptr("/ignore/this/entry"),
 									},
 								},
 							},
@@ -202,7 +203,7 @@ func TestHTTPRouteReconcilerReconcile(t *testing.T) {
 										BackendObjectReference: gwv1.BackendObjectReference{
 											Name: "svc-10",
 										},
-										Weight: ptr(int32(0)),
+										Weight: ptu.Ptr(int32(0)),
 									},
 								},
 							},

@@ -18,6 +18,7 @@ import (
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/internal/testdata"
+	ptu "github.com/sktylr/kubequic/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
@@ -373,11 +374,11 @@ func TestConfigMapReconciler_certificateRefsForGateway(t *testing.T) {
 							Name:     "listener is valid but parent class is unmanaged",
 							Protocol: gwv1.HTTPSProtocolType,
 							TLS: &gwv1.ListenerTLSConfig{
-								Mode: ptr(gwv1.TLSModeTerminate),
+								Mode: ptu.Ptr(gwv1.TLSModeTerminate),
 								CertificateRefs: []gwv1.SecretObjectReference{
 									{
 										Name: "cm-1",
-										Kind: ptr(gwv1.Kind("ConfigMap")),
+										Kind: ptu.Ptr(gwv1.Kind("ConfigMap")),
 									},
 								},
 							},
@@ -400,12 +401,12 @@ func TestConfigMapReconciler_certificateRefsForGateway(t *testing.T) {
 							Name:     "non-http is ignored",
 							Protocol: gwv1.HTTPProtocolType,
 							TLS: &gwv1.ListenerTLSConfig{
-								Mode: ptr(gwv1.TLSModeTerminate),
+								Mode: ptu.Ptr(gwv1.TLSModeTerminate),
 								CertificateRefs: []gwv1.SecretObjectReference{
 									{
 										Name:  "ignore-me",
-										Kind:  ptr(gwv1.Kind("ConfigMap")),
-										Group: ptr(gwv1.Group("core")),
+										Kind:  ptu.Ptr(gwv1.Kind("ConfigMap")),
+										Group: ptu.Ptr(gwv1.Group("core")),
 									},
 								},
 							},
@@ -414,12 +415,12 @@ func TestConfigMapReconciler_certificateRefsForGateway(t *testing.T) {
 							Name:     "https but passthrough so ignored",
 							Protocol: gwv1.HTTPSProtocolType,
 							TLS: &gwv1.ListenerTLSConfig{
-								Mode: ptr(gwv1.TLSModePassthrough),
+								Mode: ptu.Ptr(gwv1.TLSModePassthrough),
 								CertificateRefs: []gwv1.SecretObjectReference{
 									{
 										Name:  "ignore-me-2",
-										Kind:  ptr(gwv1.Kind("ConfigMap")),
-										Group: ptr(gwv1.Group("core")),
+										Kind:  ptu.Ptr(gwv1.Kind("ConfigMap")),
+										Group: ptu.Ptr(gwv1.Group("core")),
 									},
 								},
 							},
@@ -433,33 +434,33 @@ func TestConfigMapReconciler_certificateRefsForGateway(t *testing.T) {
 							Name:     "terminating https is accepted",
 							Protocol: gwv1.HTTPSProtocolType,
 							TLS: &gwv1.ListenerTLSConfig{
-								Mode: ptr(gwv1.TLSModeTerminate),
+								Mode: ptu.Ptr(gwv1.TLSModeTerminate),
 								CertificateRefs: []gwv1.SecretObjectReference{
 									{
 										Name:  "ignore-me-3",
-										Kind:  ptr(gwv1.Kind("ConfigMap")),
-										Group: ptr(gwv1.Group("non-core")),
+										Kind:  ptu.Ptr(gwv1.Kind("ConfigMap")),
+										Group: ptu.Ptr(gwv1.Group("non-core")),
 									},
 									{
 										Name:  "secret-1",
-										Kind:  ptr(gwv1.Kind("Secret")),
-										Group: ptr(gwv1.Group("")),
+										Kind:  ptu.Ptr(gwv1.Kind("Secret")),
+										Group: ptu.Ptr(gwv1.Group("")),
 									},
 									{
 										Name:      "cm-1",
-										Kind:      ptr(gwv1.Kind("ConfigMap")),
-										Group:     ptr(gwv1.Group("")),
-										Namespace: ptr(gwv1.Namespace("ns")),
+										Kind:      ptu.Ptr(gwv1.Kind("ConfigMap")),
+										Group:     ptu.Ptr(gwv1.Group("")),
+										Namespace: ptu.Ptr(gwv1.Namespace("ns")),
 									},
 									{
 										Name:      "cm-2",
-										Kind:      ptr(gwv1.Kind("ConfigMap")),
-										Group:     ptr(gwv1.Group("core")),
-										Namespace: ptr(gwv1.Namespace("")),
+										Kind:      ptu.Ptr(gwv1.Kind("ConfigMap")),
+										Group:     ptu.Ptr(gwv1.Group("core")),
+										Namespace: ptu.Ptr(gwv1.Namespace("")),
 									},
 									{
 										Name: "cm-3",
-										Kind: ptr(gwv1.Kind("ConfigMap")),
+										Kind: ptu.Ptr(gwv1.Kind("ConfigMap")),
 									},
 								},
 							},
@@ -501,9 +502,9 @@ func TestConfigMapReconciler_certificateRefsForGateway(t *testing.T) {
 						Backend: &gwv1.GatewayBackendTLS{
 							ClientCertificateRef: &gwv1.SecretObjectReference{
 								Name:      "cm-1",
-								Kind:      ptr(gwv1.Kind("ConfigMap")),
-								Group:     ptr(gwv1.Group("core")),
-								Namespace: ptr(gwv1.Namespace("ns")),
+								Kind:      ptu.Ptr(gwv1.Kind("ConfigMap")),
+								Group:     ptu.Ptr(gwv1.Group("core")),
+								Namespace: ptu.Ptr(gwv1.Namespace("ns")),
 							},
 						},
 					},
@@ -531,8 +532,8 @@ func TestConfigMapReconciler_certificateRefsForGateway(t *testing.T) {
 						Backend: &gwv1.GatewayBackendTLS{
 							ClientCertificateRef: &gwv1.SecretObjectReference{
 								Name:  "cm-2",
-								Kind:  ptr(gwv1.Kind("ConfigMap")),
-								Group: ptr(gwv1.Group("")),
+								Kind:  ptu.Ptr(gwv1.Kind("ConfigMap")),
+								Group: ptu.Ptr(gwv1.Group("")),
 							},
 						},
 					},
