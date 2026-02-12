@@ -16,6 +16,10 @@ func (f *fakeSnapshot) ListenerForHost(_ string) (*gateway.Listener, error) {
 	return nil, nil
 }
 
+func (f *fakeSnapshot) Version() uint64 {
+	return 0
+}
+
 func TestGatewaySnapshot(t *testing.T) {
 	t.Run("round-trip", func(t *testing.T) {
 		fake := &fakeSnapshot{}
