@@ -24,6 +24,9 @@ func (h *contextHandler) Handle(c context.Context, r slog.Record) error {
 	if route := ctx.ResolvedRouteFromContext(c); route != nil && route.DestinationAddr != "" {
 		r.AddAttrs(slog.String("destination", route.DestinationAddr))
 	}
+	if gw, err := ctx.GatewaySnapshotFromContext(c); err == nil && gw != nil {
+		r.AddAttrs(slog.Uint64("gateway_version", gw.Version()))
+	}
 	return h.Next.Handle(c, r)
 }
 
