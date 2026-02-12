@@ -4,6 +4,7 @@ import (
 	"context"
 	stdtls "crypto/tls"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/sktylr/kubequic/internal/config"
 	ctx "github.com/sktylr/kubequic/pkg/proxy/internal/context"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/logging"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
 
@@ -21,6 +23,8 @@ var (
 	_ http.RoundTripper = &Transport{}
 	_ io.Closer         = &Transport{}
 )
+
+var logger = logging.Named("transport")
 
 // Type CloseableTransport is an interface representing the ability to make a
 // [http.Request] and receive a [http.Response]. It should be closed after use.
@@ -120,6 +124,8 @@ func (t *Transport) Close() error {
 // greater than the current version the pool has, and will terminate if the
 // context supplied is cancelled.
 func (t *Transport) UpsertTLSPool(ctx context.Context, pool tls.Configs, version uint64) error {
+	l := logger.With(slog.Uint64("version", version))
+	l.InfoContext(ctx, "Upserting TLS pool")
 	changed, err := t.tls.CompareAndSwapHosts(ctx, pool, version)
 	if err != nil {
 		return err
@@ -134,6 +140,7 @@ func (t *Transport) UpsertTLSPool(ctx context.Context, pool tls.Configs, version
 	// TODO: this is currently a memory leak point, since we don't properly close the transports. Instead, they should be closed once they have completed all in-flight requests.
 	// TODO: see if we should swap to an atomic pointer here or similar, there is a possibility (e.g. the cluster wide CA certs are rotated) that ~all of the transports need to be deleted which might become expensive to perform over a single mutex lock.
 	changed.ForEach(func(host string) {
+		l.DebugContext(ctx, "Evicting transport for service", "svc", host)
 		delete(t.transports, host)
 	})
 
@@ -153,6 +160,7 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 		var err error
 		host, port, err = net.SplitHostPort(req.URL.Host)
 		if err != nil {
+			logger.ErrorContext(req.Context(), "Failed to split host from port", "err", err)
 			// TODO: might want to propagate this up the chain
 			return t.core
 		}
@@ -223,6 +231,7 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 // [stdtls.Config]. It uses a different HTTP variant depending on the global
 // [config.TransportOption].
 func newTransport(conf *stdtls.Config) CloseableTransport {
+	logger.Debug("Instantiating transport for service", "transport", config.TransportOption.String())
 	switch config.TransportOption {
 	case config.TransportHTTP3:
 		return &http3.Transport{TLSClientConfig: conf}
