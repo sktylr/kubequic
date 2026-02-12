@@ -15,14 +15,13 @@ import (
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/internal/sets"
+	ptu "github.com/sktylr/kubequic/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
 func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 	now := time.Date(2025, time.December, 23, 15, 50, 0, 0, time.UTC)
-	system := gwv1.WellKnownCACertificatesSystem
-	var section gwv1.SectionName = "section"
 	tests := []struct {
 		name            string
 		req             ctrl.Request
@@ -47,7 +46,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 				},
 				Spec: gwv1.BackendTLSPolicySpec{
 					Validation: gwv1.BackendTLSPolicyValidation{
-						WellKnownCACertificates: &system,
+						WellKnownCACertificates: ptu.Ptr(gwv1.WellKnownCACertificatesSystem),
 						Hostname:                "example.com",
 					},
 					TargetRefs: []gwv1.LocalPolicyTargetReferenceWithSectionName{
@@ -57,7 +56,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 								Kind:  "Service",
 								Group: "core",
 							},
-							SectionName: &section,
+							SectionName: ptu.Ptr(gwv1.SectionName("section")),
 						},
 					},
 				},
@@ -167,7 +166,7 @@ func TestBackendTLSPolicyReconcilerReconcile(t *testing.T) {
 				},
 				Spec: gwv1.BackendTLSPolicySpec{
 					Validation: gwv1.BackendTLSPolicyValidation{
-						WellKnownCACertificates: &system,
+						WellKnownCACertificates: ptu.Ptr(gwv1.WellKnownCACertificatesSystem),
 						Hostname:                "example.com",
 						SubjectAltNames: []gwv1.SubjectAltName{
 							{

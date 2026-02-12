@@ -18,6 +18,7 @@ import (
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/internal/testdata"
+	"github.com/sktylr/kubequic/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
 )
 
@@ -1210,11 +1211,11 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 				},
 				Gateways: map[string]client.GatewayTLS{
 					"test.example.com": {
-						ClientCertificate:  ptr(uint(0)),
+						ClientCertificate:  testutil.Ptr(uint(0)),
 						ServerCertificates: []uint{1},
 					},
 					"*.example.com": {
-						ClientCertificate:  ptr(uint(0)),
+						ClientCertificate:  testutil.Ptr(uint(0)),
 						ServerCertificates: []uint{1},
 					},
 				},
@@ -1471,7 +1472,7 @@ func TestGatewayManagerSnapshotToRequest(t *testing.T) {
 				},
 				Gateways: map[string]client.GatewayTLS{
 					"*.example.com": {
-						ClientCertificate:  ptr(uint(0)),
+						ClientCertificate:  testutil.Ptr(uint(0)),
 						ServerCertificates: []uint{1},
 					},
 				},
@@ -1830,9 +1831,4 @@ func sortClientBackendRefs(ref []client.RouteRuleBackendRef) {
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
-}
-
-// TODO: should generalise this
-func ptr[T any](t T) *T {
-	return &t
 }

@@ -16,6 +16,7 @@ import (
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/sktylr/kubequic/internal/sets"
+	ptu "github.com/sktylr/kubequic/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/controller/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/controller/internal/tls"
@@ -266,7 +267,7 @@ func TestGatewayReconcilerReconcile(t *testing.T) {
 						TLS: &gwv1.GatewayTLSConfig{
 							Backend: &gwv1.GatewayBackendTLS{
 								ClientCertificateRef: &gwv1.SecretObjectReference{
-									Namespace: ptr(gwv1.Namespace("ns")),
+									Namespace: ptu.Ptr(gwv1.Namespace("ns")),
 									Name:      "tls-secret-1",
 									Kind:      &secretKind,
 								},

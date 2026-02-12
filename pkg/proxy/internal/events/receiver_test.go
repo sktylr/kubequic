@@ -8,6 +8,7 @@ import (
 
 	"github.com/sktylr/kubequic/internal/client"
 	"github.com/sktylr/kubequic/internal/testdata"
+	"github.com/sktylr/kubequic/internal/testutil"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
@@ -496,7 +497,7 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 				Gateways: map[string]client.GatewayTLS{
 					"example.com": {
 						ServerCertificates: []uint{1},
-						ClientCertificate:  ptr(uint(0)),
+						ClientCertificate:  testutil.Ptr(uint(0)),
 					},
 				},
 				Certificates: []client.GatewayTLSCertificate{
@@ -532,7 +533,7 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 				Version: 1,
 				Fallback: &client.GatewayTLS{
 					ServerCertificates: []uint{1},
-					ClientCertificate:  ptr(uint(0)),
+					ClientCertificate:  testutil.Ptr(uint(0)),
 				},
 				Certificates: []client.GatewayTLSCertificate{
 					{
@@ -758,8 +759,4 @@ func TestEventReceiverUpsertGateway(t *testing.T) {
 			}
 		})
 	}
-}
-
-func ptr[T any](t T) *T {
-	return &t
 }
