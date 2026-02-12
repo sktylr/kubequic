@@ -123,6 +123,7 @@ func TestTraceRequestMiddleware(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "https://example.com", nil)
 			req = req.WithContext(t.Context())
+			req.Header.Add("User-Agent", "foo-agent")
 			tc.setup(req)
 			rec := httptest.NewRecorder()
 			next := &nextRecorder{}
@@ -135,9 +136,14 @@ func TestTraceRequestMiddleware(t *testing.T) {
 			}
 			rid := rec.Result().Header.Get("X-Request-Id")
 			tc.validateID(t, rid)
-			ctxID := ctx.RequestIDFromContext(next.req.Context())
-			if rid != ctxID {
-				t.Errorf("header ID = %s, context ID = %s, expected equality", rid, ctxID)
+			want := ctx.RequestIdentifiers{
+				ID:         rid,
+				Host:       "example.com",
+				RemoteAddr: "192.0.2.1:1234",
+				UserAgent:  "foo-agent",
+			}
+			if ids := ctx.RequestIdentifiersFromContext(next.req.Context()); ids != want {
+				t.Errorf("ids = %+v, wanted %+v", ids, want)
 			}
 		})
 	}

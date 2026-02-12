@@ -34,9 +34,9 @@ type connectionState struct {
 
 // requestState is scoped across a single HTTP request.
 type requestState struct {
-	Routing *routing.ResolvedRoute
-	Tracing *RequestTracing
-	ID      string
+	Routing     *routing.ResolvedRoute
+	Tracing     *RequestTracing
+	Identifiers RequestIdentifiers
 }
 
 // RequestTracing tracks metrics regarding a request's lifecycle within the
@@ -47,6 +47,15 @@ type RequestTracing struct {
 	UpstreamStart    time.Time
 	UpstreamDuration time.Duration
 	UpstreamStatus   int
+}
+
+// RequestIdentifiers contains identifiers relating to the request, such as IP
+// address, ID and User-Agent.
+type RequestIdentifiers struct {
+	ID         string
+	UserAgent  string
+	RemoteAddr string
+	Host       string
 }
 
 // NewConnectionContext attaches gateway state to the given context to be used
@@ -90,10 +99,10 @@ func SelectedListenerFromContext(ctx context.Context) (*gateway.Listener, error)
 }
 
 // NewRequestContext initialises the context needed for a request.
-func NewRequestContext(ctx context.Context, tracing *RequestTracing, id string) context.Context {
+func NewRequestContext(ctx context.Context, tracing *RequestTracing, ids RequestIdentifiers) context.Context {
 	state := &requestState{
-		ID:      id,
-		Tracing: tracing,
+		Identifiers: ids,
+		Tracing:     tracing,
 	}
 	return context.WithValue(ctx, requestStateKey, state)
 }
@@ -115,13 +124,14 @@ func ResolvedRouteFromContext(ctx context.Context) *routing.ResolvedRoute {
 	return state.Routing
 }
 
-// RequestIDFromContext extracts the request ID from the context.
-func RequestIDFromContext(ctx context.Context) string {
+// RequestIdentifiersFromContext extracts the request identifiers, such as ID
+// and user agent, from the context.
+func RequestIdentifiersFromContext(ctx context.Context) RequestIdentifiers {
 	state, ok := ctx.Value(requestStateKey).(*requestState)
 	if !ok {
-		return ""
+		return RequestIdentifiers{}
 	}
-	return state.ID
+	return state.Identifiers
 }
 
 // RequestTracingFromContext returns the [RequestTracing] associated with the
