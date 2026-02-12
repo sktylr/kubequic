@@ -25,3 +25,20 @@ var (
 )
 
 type transportOption uint8
+
+func (o transportOption) String() string {
+	switch o {
+	case TransportHTTP1:
+		return "http1"
+	case TransportHTTP1Clear:
+		return "http1c"
+	case TransportHTTP2:
+		return "http2"
+	case TransportHTTP2Clear:
+		return "http2c"
+	case TransportHTTP3:
+		return "http3"
+	default:
+		return "<unknown>"
+	}
+}
