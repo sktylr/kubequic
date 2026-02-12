@@ -8,21 +8,12 @@ import (
 
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/routing"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/testutil"
 )
-
-type fakeSnapshot struct{}
-
-func (f *fakeSnapshot) ListenerForHost(_ string) (*gateway.Listener, error) {
-	return nil, nil
-}
-
-func (f *fakeSnapshot) Version() uint64 {
-	return 0
-}
 
 func TestGatewaySnapshot(t *testing.T) {
 	t.Run("round-trip", func(t *testing.T) {
-		fake := &fakeSnapshot{}
+		fake := testutil.NewFakeGatewaySnapshot(nil, nil)
 		ctx := NewConnectionContext(t.Context(), fake)
 
 		ss, err := GatewaySnapshotFromContext(ctx)
@@ -42,7 +33,7 @@ func TestGatewaySnapshot(t *testing.T) {
 }
 
 func TestSelectedListener(t *testing.T) {
-	ctx := NewConnectionContext(t.Context(), &fakeSnapshot{})
+	ctx := NewConnectionContext(t.Context(), testutil.NewFakeGatewaySnapshot(nil, nil))
 
 	t.Run("store listener sets canonical listener", func(t *testing.T) {
 		ln := &gateway.Listener{}

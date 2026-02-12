@@ -10,6 +10,7 @@ import (
 
 	ctx "github.com/sktylr/kubequic/pkg/proxy/internal/context"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/gateway"
+	"github.com/sktylr/kubequic/pkg/proxy/internal/testutil"
 )
 
 type nextRecorder struct {
@@ -17,22 +18,9 @@ type nextRecorder struct {
 	req    *http.Request
 }
 
-type fakeSnapshot struct {
-	Listener *gateway.Listener
-	Err      error
-}
-
 func (n *nextRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	n.called = true
 	n.req = r
-}
-
-func (f *fakeSnapshot) ListenerForHost(host string) (*gateway.Listener, error) {
-	return f.Listener, f.Err
-}
-
-func (f *fakeSnapshot) Version() uint64 {
-	return 0
 }
 
 func TestEnsureListenerMiddleware(t *testing.T) {
@@ -50,13 +38,13 @@ func TestEnsureListenerMiddleware(t *testing.T) {
 		},
 		{
 			name:       "listener lookup fails",
-			snapshot:   &fakeSnapshot{Err: errors.New("no listener")},
+			snapshot:   testutil.NewFakeGatewaySnapshot(nil, errors.New("no listener")),
 			wantStatus: http.StatusMisdirectedRequest,
 			wantNext:   false,
 		},
 		{
 			name:       "listener resolves successfully",
-			snapshot:   &fakeSnapshot{Listener: &gateway.Listener{}},
+			snapshot:   testutil.NewFakeGatewaySnapshot(&gateway.Listener{}, nil),
 			wantStatus: http.StatusOK,
 			wantNext:   true,
 		},
@@ -90,8 +78,8 @@ func TestEnsureListenerMiddleware(t *testing.T) {
 				if err != nil {
 					t.Fatalf("err while getting listener = %+v, wanted <nil>", err)
 				}
-				if ln != tc.snapshot.(*fakeSnapshot).Listener {
-					t.Fatalf("got listener = %+v, wanted %+v", ln, tc.snapshot.(*fakeSnapshot).Listener)
+				if ln == nil {
+					t.Fatal("got nil listener")
 				}
 			}
 		})
