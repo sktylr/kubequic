@@ -24,13 +24,6 @@ spec:
           ports:
             - containerPort: 8443
               protocol: UDP
-          resources:
-            requests:
-              cpu: "100m"
-              memory: "64Mi"
-            limits:
-              cpu: "200m"
-              memory: "128Mi"
           args:
             - --insecure-key-log
             - /keylog/keys.log
