@@ -34,24 +34,24 @@ func TestTransport_transportForRequest(t *testing.T) {
 
 	t.Run("transport selection", func(t *testing.T) {
 		type wantCache struct {
-			host              string
-			hasDefault        bool
-			ports             []string
-			wantMisconfigured bool
+			host               string
+			hasDefault         bool
+			ports              []string
+			storeMisconfigured bool
 		}
 		tests := []struct {
-			name     string
-			url      string
-			mutate   func(*http.Request)
-			tlsHosts tls.Configs
-			wantCore bool
-			want     wantCache
-			wantErr  error
+			name              string
+			url               string
+			mutate            func(*http.Request)
+			tlsHosts          tls.Configs
+			wantMisconfigured bool
+			want              wantCache
+			wantErr           error
 		}{
 			{
-				name:     "no custom config returns core transport",
-				url:      "https://example.com",
-				wantCore: true,
+				name:              "no custom config returns misconfigured transport",
+				url:               "https://example.com",
+				wantMisconfigured: true,
 			},
 			{
 				name: "host default config creates default transport",
@@ -83,7 +83,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 				},
 			},
 			{
-				name: "uses core config if no port matches and no default config",
+				name: "uses misconfigured config if no port matches and no default config",
 				url:  "https://custom.example:443",
 				tlsHosts: tls.Configs{
 					"custom.example": {
@@ -92,7 +92,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 						},
 					},
 				},
-				wantCore: true,
+				wantMisconfigured: true,
 			},
 			{
 				name: "request Host header is ignored",
@@ -148,9 +148,9 @@ func TestTransport_transportForRequest(t *testing.T) {
 					},
 				},
 				want: wantCache{
-					host:              "invalid.example",
-					ports:             []string{"443"},
-					wantMisconfigured: true,
+					host:               "invalid.example",
+					ports:              []string{"443"},
+					storeMisconfigured: true,
 				},
 			},
 			{
@@ -189,17 +189,17 @@ func TestTransport_transportForRequest(t *testing.T) {
 					}
 					return
 				}
-				if tc.wantCore {
-					if selected != tr.core {
-						t.Fatalf("expected core transport, got %#v", selected)
+				if tc.wantMisconfigured {
+					if _, ok := selected.(*tlsMisconfiguredTransport); !ok {
+						t.Fatalf("expected misconfigured transport, got %#v", selected)
 					}
 					if len(tr.transports) != 0 {
 						t.Fatalf("expected no cached transports, got %d", len(tr.transports))
 					}
 					return
 				}
-				if selected == tr.core {
-					t.Fatalf("expected custom transport, got core")
+				if _, ok := selected.(*tlsMisconfiguredTransport); ok && !tc.want.storeMisconfigured {
+					t.Fatalf("expected custom transport, got misconfigured")
 				}
 				hostTr, ok := tr.transports[tc.want.host]
 				if !ok {
@@ -213,7 +213,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 					if !ok || tr.Transport == nil {
 						t.Fatalf("expected port transport for %s:%s", tc.want.host, port)
 					}
-					if tc.want.wantMisconfigured {
+					if tc.want.storeMisconfigured {
 						if _, ok := tr.Transport.(*tlsMisconfiguredTransport); !ok {
 							t.Fatalf("expected tls misconfigured for %s:%s, got %T", tc.want.host, port, tr.Transport)
 						}

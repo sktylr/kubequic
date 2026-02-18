@@ -42,11 +42,7 @@ type Transport struct {
 	mu         sync.RWMutex
 	transports map[string]*hostTransport
 
-	// The core transport is one that uses the base TLS config, with no host-
-	// specific behaviour. In practice, it is intended to be used whenever a
-	// backend does not have a specific TLS policy.
-	core CloseableTransport
-	tls  *tls.Pool
+	tls *tls.Pool
 }
 
 // hostTransport stores all of the transports currently in use for a given
@@ -69,11 +65,9 @@ type portResolution struct {
 // NewTransport creates a new [CloseableTransport] with the given
 // [tls.Config].
 func NewTransport(base *stdtls.Config) *Transport {
-	tlsConf := base.Clone()
 	return &Transport{
-		tls:        tls.NewPool(tlsConf),
+		tls:        tls.NewPool(base.Clone()),
 		transports: make(map[string]*hostTransport),
-		core:       newTransport(tlsConf),
 	}
 }
 
@@ -100,10 +94,6 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 // Close closes the connections this transport uses. A Transport is unusable
 // after being closed.
 func (t *Transport) Close() error {
-	if err := t.core.Close(); err != nil {
-		return err
-	}
-
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
@@ -155,7 +145,9 @@ func (t *Transport) UpsertTLSPool(ctx context.Context, pool tls.Configs, version
 // the given request. Where necessary, if the backend target uses a custom TLS
 // config and does not currently have an entry in the transport cache, we
 // create a new one and insert it. Where the backend target has an invalid TLS
-// config, we return a [tlsMisconfiguredTransport].
+// config, we return a [tlsMisconfiguredTransport]. A backend without a TLS
+// config will always return a transport implementation that will avoid making
+// the request, due to kubequic not knowing the backend's TLS policy.
 func (t *Transport) transportForRequest(req *http.Request) (CloseableTransport, error) {
 	var host, port string
 	if !strings.ContainsRune(req.URL.Host, ':') {
@@ -181,7 +173,7 @@ func (t *Transport) transportForRequest(req *http.Request) (CloseableTransport, 
 
 	clientTls, source := t.tls.ConfigForHostAndPort(host, port)
 	if source == tls.ConfigSourceBase {
-		return t.core, nil
+		return &tlsMisconfiguredTransport{}, nil
 	}
 
 	t.mu.Lock()
@@ -226,7 +218,7 @@ func (t *Transport) transportForRequest(req *http.Request) (CloseableTransport, 
 		return tr, nil
 	default:
 		// Technically not needed but required to satisfy the compiler
-		return t.core, nil
+		return &tlsMisconfiguredTransport{}, nil
 	}
 }
 
