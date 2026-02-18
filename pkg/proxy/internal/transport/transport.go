@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	stdtls "crypto/tls"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -78,7 +79,10 @@ func NewTransport(base *stdtls.Config) *Transport {
 
 // RoundTrip performs a HTTP request.
 func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
-	tr := t.transportForRequest(req)
+	tr, err := t.transportForRequest(req)
+	if err != nil {
+		return nil, fmt.Errorf("transport: failed to get transport for request: %w", err)
+	}
 
 	trace := ctx.RequestTracingFromContext(req.Context())
 	trace.UpstreamStart = time.Now()
@@ -152,7 +156,7 @@ func (t *Transport) UpsertTLSPool(ctx context.Context, pool tls.Configs, version
 // config and does not currently have an entry in the transport cache, we
 // create a new one and insert it. Where the backend target has an invalid TLS
 // config, we return a [tlsMisconfiguredTransport].
-func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
+func (t *Transport) transportForRequest(req *http.Request) (CloseableTransport, error) {
 	var host, port string
 	if !strings.ContainsRune(req.URL.Host, ':') {
 		host, port = req.URL.Host, ""
@@ -161,8 +165,7 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 		host, port, err = net.SplitHostPort(req.URL.Host)
 		if err != nil {
 			logger.ErrorContext(req.Context(), "Failed to split host from port", "err", err)
-			// TODO: might want to propagate this up the chain
-			return t.core
+			return nil, err
 		}
 	}
 
@@ -171,14 +174,14 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 	if ok {
 		if tr, ok := hostTr.Ports[port]; ok {
 			t.mu.RUnlock()
-			return tr.Transport
+			return tr.Transport, nil
 		}
 	}
 	t.mu.RUnlock()
 
 	clientTls, source := t.tls.ConfigForHostAndPort(host, port)
 	if source == tls.ConfigSourceBase {
-		return t.core
+		return t.core, nil
 	}
 
 	t.mu.Lock()
@@ -194,7 +197,7 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 
 	// A write may have happened in between locks
 	if tr, ok := hostTr.Ports[port]; ok {
-		return tr.Transport
+		return tr.Transport, nil
 	}
 
 	switch source {
@@ -206,24 +209,24 @@ func (t *Transport) transportForRequest(req *http.Request) CloseableTransport {
 			Transport: hostTr.Default,
 			Source:    source,
 		}
-		return hostTr.Default
+		return hostTr.Default, nil
 	case tls.ConfigSourcePort:
 		tr := newTransport(clientTls)
 		hostTr.Ports[port] = portResolution{
 			Transport: tr,
 			Source:    source,
 		}
-		return tr
+		return tr, nil
 	case tls.ConfigSourceInvalid:
 		tr := &tlsMisconfiguredTransport{}
 		hostTr.Ports[port] = portResolution{
 			Transport: tr,
 			Source:    source,
 		}
-		return tr
+		return tr, nil
 	default:
 		// Technically not needed but required to satisfy the compiler
-		return t.core
+		return t.core, nil
 	}
 }
 
