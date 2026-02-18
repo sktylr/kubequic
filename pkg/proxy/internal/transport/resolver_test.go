@@ -9,18 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/quic-go/quic-go/http3"
 	"github.com/sktylr/kubequic/internal/sets"
 	"github.com/sktylr/kubequic/pkg/proxy/internal/tls"
 )
 
 func TestCachedResolverTransportForRequest(t *testing.T) {
 	baseTLS := &stdtls.Config{MinVersion: stdtls.VersionTLS13}
-	buildPool := func(base *stdtls.Config, hosts tls.Configs) *tls.Pool {
-		t.Helper()
-		p := tls.NewPool(base)
-		p.CompareAndSwapHosts(t.Context(), hosts, uint64(time.Now().UnixNano()))
-		return p
-	}
 
 	t.Run("transport selection", func(t *testing.T) {
 		type wantCache struct {
@@ -414,4 +409,128 @@ func TestCachedResolverUpsertTLSPool(t *testing.T) {
 			res.mu.Unlock()
 		})
 	}
+}
+
+func TestSingleUseResolverTransportForRequest(t *testing.T) {
+	baseTLS := &stdtls.Config{ServerName: "default-config"}
+	tests := []struct {
+		name              string
+		setup             func(r *singleUseResolver)
+		host              string
+		port              string
+		wantSN            string
+		wantMisconfigured bool
+	}{
+		{
+			name:              "empty pool returns misconfigured",
+			setup:             func(r *singleUseResolver) {},
+			host:              "empty.com",
+			port:              "123",
+			wantMisconfigured: true,
+		},
+		{
+			name: "host default config returns valid transport",
+			host: "custom.example",
+			port: "443",
+			setup: func(r *singleUseResolver) {
+				r.tls = buildPool(baseTLS, tls.Configs{
+					"custom.example": {
+						Default: tls.Config{ServerName: "custom.example"},
+					},
+				})
+			},
+			wantSN: "custom.example",
+		},
+		{
+			name: "port-specific config creates port transport",
+			host: "custom.example",
+			port: "8443",
+			setup: func(r *singleUseResolver) {
+				r.tls = buildPool(baseTLS, tls.Configs{
+					"custom.example": {
+						Ports: map[uint16]tls.Config{
+							8443: {ServerName: "custom.example"},
+						},
+					},
+				})
+			},
+			wantSN: "custom.example",
+		},
+		{
+			name: "uses misconfigured config if no port matches and no default config",
+			host: "custom.example",
+			port: "443",
+			setup: func(r *singleUseResolver) {
+				r.tls = buildPool(baseTLS, tls.Configs{
+					"custom.example": {
+						Ports: map[uint16]tls.Config{
+							8443: {ServerName: "custom.example"},
+						},
+					},
+				})
+			},
+			wantMisconfigured: true,
+		},
+		{
+			name: "host default reused for different ports",
+			host: "custom.example",
+			port: "8443",
+			setup: func(r *singleUseResolver) {
+				r.tls = buildPool(baseTLS, tls.Configs{
+					"custom.example": {
+						Default: tls.Config{ServerName: "custom.example"},
+					},
+				})
+			},
+			wantSN: "custom.example",
+		},
+		{
+			name: "invalid tls config creates misconfigured transport",
+			host: "invalid.example",
+			port: "443",
+			setup: func(r *singleUseResolver) {
+				r.tls = buildPool(baseTLS, tls.Configs{
+					"custom.example": {
+						Default: tls.Config{Invalid: true},
+					},
+				})
+			},
+			wantMisconfigured: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.wantSN == "" && !tc.wantMisconfigured {
+				t.Fatal("Must set one of wantSN or wantMisconfigured")
+			}
+			res := newSingleUseResolver(baseTLS)
+			tc.setup(res)
+
+			tr := res.TransportForRequest(tc.host, tc.port)
+
+			if tr == nil {
+				t.Fatal("TransportForRequest should never return <nil>")
+			}
+			switch tr := tr.(type) {
+			case *http3.Transport:
+				if tc.wantSN == "" || tc.wantMisconfigured {
+					t.Fatalf("got H/3 transport = %+v, wanted misconfigured", tr)
+				}
+				if tr.TLSClientConfig.ServerName != tc.wantSN {
+					t.Errorf("ServerName = %+s, wanted %+s", tr.TLSClientConfig.ServerName, tc.wantSN)
+				}
+			case *tlsMisconfiguredTransport:
+				if tc.wantSN != "" || !tc.wantMisconfigured {
+					t.Fatalf("got misconfigured transport = %+v, wanted H/3", tr)
+				}
+			}
+		})
+	}
+}
+
+func buildPool(base *stdtls.Config, hosts tls.Configs) *tls.Pool {
+	p := tls.NewPool(base)
+	p.CompareAndSwapHosts(context.Background(), hosts, uint64(time.Now().UnixNano()))
+	return p
 }

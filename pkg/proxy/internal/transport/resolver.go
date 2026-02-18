@@ -34,6 +34,12 @@ type cachedResolver struct {
 	transports map[string]*hostTransport
 }
 
+// singleUseResolver is a [transportResolver] implementation that does not re-
+// use connections.
+type singleUseResolver struct {
+	tls *tls.Pool
+}
+
 // hostTransport stores all of the transports currently in use for a given
 // host. Each time a new port is used, a new [portResolution] is stored
 // under that port.
@@ -58,6 +64,12 @@ func newCachedResolver(conf *stdtls.Config) *cachedResolver {
 		transports: make(map[string]*hostTransport),
 		tls:        tls.NewPool(conf.Clone()),
 	}
+}
+
+// newSingleUseResolver instantiates a new [transportResolver] that does not
+// cache transports for future use.
+func newSingleUseResolver(conf *stdtls.Config) *singleUseResolver {
+	return &singleUseResolver{tls: tls.NewPool(conf.Clone())}
 }
 
 func (c *cachedResolver) TransportForRequest(host, port string) CloseableTransport {
@@ -161,6 +173,26 @@ func (c *cachedResolver) UpsertTLSPool(ctx context.Context, pool tls.Configs, ve
 	})
 
 	return nil
+}
+
+func (r *singleUseResolver) TransportForRequest(host, port string) CloseableTransport {
+	clientTls, source := r.tls.ConfigForHostAndPort(host, port)
+
+	switch source {
+	case tls.ConfigSourceHostDefault, tls.ConfigSourcePort:
+		return newTransport(clientTls)
+	default:
+		return &tlsMisconfiguredTransport{}
+	}
+}
+
+func (r *singleUseResolver) Close() error {
+	return nil
+}
+
+func (r *singleUseResolver) UpsertTLSPool(ctx context.Context, pool tls.Configs, version uint64) error {
+	_, err := r.tls.CompareAndSwapHosts(ctx, pool, version)
+	return err
 }
 
 // newTransport instantiates a new [CloseableTransport] with the given
