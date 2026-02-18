@@ -34,10 +34,31 @@ type Transport struct {
 	resolver transportResolver
 }
 
+// TransportConfig defines config options for the [Transport].
+type TransportConfig struct {
+	// BaseTLS is the TLS that all configs are drawn from. Note that the exact
+	// config described here will never be used to establish a connection, as
+	// it will be cloned and relevant CA, SNI and SAN fields added as necessary
+	// on a per-service basis.
+	BaseTLS *stdtls.Config
+	// DisableCache disables transport-level caching, meaning transport objects
+	// are instantiated on demand for each request. It is not recommended to
+	// disable caching.
+	DisableCache bool
+}
+
 // NewTransport creates a new [CloseableTransport] with the given
 // [tls.Config].
-func NewTransport(base *stdtls.Config) *Transport {
-	return &Transport{resolver: newCachedResolver(base)}
+func NewTransport(conf TransportConfig) *Transport {
+	var resolver transportResolver
+	if conf.DisableCache {
+		logger.Info("Configuring transport without cache")
+		resolver = newSingleUseResolver(conf.BaseTLS)
+	} else {
+		logger.Info("Configuring transport with cache")
+		resolver = newCachedResolver(conf.BaseTLS)
+	}
+	return &Transport{resolver: resolver}
 }
 
 // RoundTrip performs a HTTP request.

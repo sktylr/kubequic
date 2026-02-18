@@ -10,7 +10,7 @@ import (
 
 func TestTransportRoundTrip(t *testing.T) {
 	t.Run("returns error if host cannot be split from port", func(t *testing.T) {
-		tr := NewTransport(&stdtls.Config{})
+		tr := NewTransport(TransportConfig{BaseTLS: &stdtls.Config{}})
 		req := httptest.NewRequest("GET", "https://example.com::", nil)
 		req.URL.Host = "example.com::"
 		want := &net.AddrError{
