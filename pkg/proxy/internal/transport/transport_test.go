@@ -4,6 +4,7 @@ import (
 	"context"
 	stdtls "crypto/tls"
 	"errors"
+	"net"
 	"net/http"
 	"strconv"
 	"sync"
@@ -22,6 +23,14 @@ func TestTransport_transportForRequest(t *testing.T) {
 		p.CompareAndSwapHosts(t.Context(), hosts, uint64(time.Now().UnixNano()))
 		return p
 	}
+	mustTransportForRequest := func(t *testing.T, tr *Transport, req *http.Request) CloseableTransport {
+		t.Helper()
+		res, err := tr.transportForRequest(req)
+		if err != nil {
+			t.Fatalf("Unexpected error: %+v", err)
+		}
+		return res
+	}
 
 	t.Run("transport selection", func(t *testing.T) {
 		type wantCache struct {
@@ -37,6 +46,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 			tlsHosts tls.Configs
 			wantCore bool
 			want     wantCache
+			wantErr  error
 		}{
 			{
 				name:     "no custom config returns core transport",
@@ -143,6 +153,14 @@ func TestTransport_transportForRequest(t *testing.T) {
 					wantMisconfigured: true,
 				},
 			},
+			{
+				name: "rejects request if URL cannot be parsed",
+				url:  "https://invalid.example",
+				mutate: func(r *http.Request) {
+					r.URL.Host = "invalid.example::"
+				},
+				wantErr: &net.AddrError{Err: "too many colons in address", Addr: "invalid.example::"},
+			},
 		}
 
 		for _, tc := range tests {
@@ -156,8 +174,21 @@ func TestTransport_transportForRequest(t *testing.T) {
 					tc.mutate(req)
 				}
 
-				selected := tr.transportForRequest(req)
+				selected, err := tr.transportForRequest(req)
 
+				if (err == nil) != (tc.wantErr == nil) {
+					t.Fatalf("err = %+v, wanted %+v", err, tc.wantErr)
+				}
+				if err != nil {
+					if err, ok := err.(*net.AddrError); ok {
+						if want, ok := tc.wantErr.(*net.AddrError); !ok || want.Addr != err.Addr || want.Err != err.Err {
+							t.Fatalf("err = %+v, wanted %+v", err, tc.wantErr)
+						}
+					} else if !errors.Is(err, tc.wantErr) {
+						t.Fatalf("err = %+v, wanted %+v", err, tc.wantErr)
+					}
+					return
+				}
 				if tc.wantCore {
 					if selected != tr.core {
 						t.Fatalf("expected core transport, got %#v", selected)
@@ -199,8 +230,8 @@ func TestTransport_transportForRequest(t *testing.T) {
 		})
 		req, _ := http.NewRequest("GET", "https://reused.example:443", nil)
 
-		first := tr.transportForRequest(req)
-		second := tr.transportForRequest(req)
+		first := mustTransportForRequest(t, tr, req)
+		second := mustTransportForRequest(t, tr, req)
 
 		if first != second {
 			t.Fatalf("expected cached transport to be reused")
@@ -217,8 +248,8 @@ func TestTransport_transportForRequest(t *testing.T) {
 		})
 		req, _ := http.NewRequest("GET", "https://invalid.example:443", nil)
 
-		first := tr.transportForRequest(req)
-		second := tr.transportForRequest(req)
+		first := mustTransportForRequest(t, tr, req)
+		second := mustTransportForRequest(t, tr, req)
 
 		if first != second {
 			t.Fatalf("expected invalid transport to be reused")
@@ -249,7 +280,7 @@ func TestTransport_transportForRequest(t *testing.T) {
 
 		for range numGoroutines {
 			wg.Go(func() {
-				results <- tr.transportForRequest(req)
+				results <- mustTransportForRequest(t, tr, req)
 			})
 		}
 
