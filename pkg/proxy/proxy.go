@@ -26,6 +26,18 @@ import (
 
 var errNoClientCertificate = errors.New("proxy: no client certificate for this listener")
 
+// ProxyConfig defines options used to configure the [Proxy].
+type ProxyConfig struct {
+	// KeyLogWriter is an optional [io.Writer] that will log all keys used to
+	// encrypt traffic over TLS. See the SSLKEYLOGFILE environment variable
+	// option for more details. It is a security risk and should never be used
+	// in production environments.
+	KeyLogWriter io.Writer
+	// DisableTransportCache can be set to true to avoid caching HTTP transport
+	// between requests. It is generally recommended to leave caching enabled.
+	DisableTransportCache bool
+}
+
 type Proxy struct {
 	receiver   *events.EventReceiver
 	clusterTR  transport.CloseableTransport
@@ -36,17 +48,15 @@ type Proxy struct {
 }
 
 // NewProxy instantiates a new [Proxy] object to receive and forward requests
-// over HTTP/3. The klw argument is an optional [io.Writer] that will log all
-// keys used to encrypt traffic over TLS. It is a security risk and should only
-// ever be used for debugging purposes.
-func NewProxy(klw io.Writer) *Proxy {
+// over HTTP/3.
+func NewProxy(conf ProxyConfig) *Proxy {
 	baseTLS := &tls.Config{
 		NextProtos: []string{http3.NextProtoH3},
 		MinVersion: tls.VersionTLS13,
 		// Explicitly instantiating an empty pool means the TLS package won't
 		// fall back to the system CA chain.
 		RootCAs:      x509.NewCertPool(),
-		KeyLogWriter: klw,
+		KeyLogWriter: conf.KeyLogWriter,
 	}
 	gwTLS := baseTLS.Clone()
 	baseTLS.GetClientCertificate = func(cri *tls.CertificateRequestInfo) (*tls.Certificate, error) {
@@ -60,7 +70,10 @@ func NewProxy(klw io.Writer) *Proxy {
 		return ln.ClientCertificate, nil
 	}
 
-	tr := transport.NewTransport(baseTLS)
+	tr := transport.NewTransport(transport.TransportConfig{
+		BaseTLS:      baseTLS,
+		DisableCache: conf.DisableTransportCache,
+	})
 	gw := gateway.NewGateway()
 	receiver := events.NewEventReceiver(tr, gw)
 

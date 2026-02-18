@@ -16,8 +16,9 @@ import (
 )
 
 var (
-	tr = flag.String("transport", "", "Transport protocol: http3|http2|http2c|http1|http1c")
-	kl = flag.String("insecure-key-log", "", "Path to the keylog file, see SSLKEYLOGFILE environment variable")
+	tr           = flag.String("transport", "", "Transport protocol: http3|http2|http2c|http1|http1c")
+	kl           = flag.String("insecure-key-log", "", "Path to the keylog file, see SSLKEYLOGFILE environment variable")
+	disableCache = flag.Bool("disable-transport-cache", false, "Disable caching of transport connections")
 )
 
 func main() {
@@ -33,7 +34,10 @@ func main() {
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	proxy := proxy.NewProxy(klw)
+	proxy := proxy.NewProxy(proxy.ProxyConfig{
+		KeyLogWriter:          klw,
+		DisableTransportCache: *disableCache,
+	})
 	client := client.NewInMemoryClient(proxy.Receiver())
 	defer func() {
 		if err := proxy.Close(); err != nil {
