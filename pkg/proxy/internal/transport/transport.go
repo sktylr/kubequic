@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
 	"time"
 
@@ -74,14 +75,19 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			return nil, fmt.Errorf("transport: failed to get transport for request: %w", err)
 		}
 	}
+
 	tr := t.resolver.TransportForRequest(host, port)
-
 	trace := ctx.RequestTracingFromContext(req.Context())
-	trace.UpstreamStart = time.Now()
 
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+		GotFirstResponseByte: func() {
+			trace.UpstreamDuration = time.Since(trace.UpstreamStart)
+		},
+	}))
+
+	trace.UpstreamStart = time.Now()
 	res, err := tr.RoundTrip(req)
 
-	trace.UpstreamDuration = time.Since(trace.UpstreamStart)
 	if res != nil {
 		trace.UpstreamStatus = res.StatusCode
 	}
