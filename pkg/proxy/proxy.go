@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"log/slog"
@@ -40,8 +41,11 @@ type Proxy struct {
 // ever be used for debugging purposes.
 func NewProxy(klw io.Writer) *Proxy {
 	baseTLS := &tls.Config{
-		NextProtos:   []string{http3.NextProtoH3},
-		MinVersion:   tls.VersionTLS13,
+		NextProtos: []string{http3.NextProtoH3},
+		MinVersion: tls.VersionTLS13,
+		// Explicitly instantiating an empty pool means the TLS package won't
+		// fall back to the system CA chain.
+		RootCAs:      x509.NewCertPool(),
 		KeyLogWriter: klw,
 	}
 	gwTLS := baseTLS.Clone()
