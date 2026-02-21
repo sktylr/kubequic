@@ -98,7 +98,7 @@ func ServeSecure(conf *tls.Config, handler http.Handler) error {
 	}
 
 	log.Printf("TLS listening on %s (HTTP/1.1 + HTTP/2)", SecureAddr)
-	return server.ListenAndServe()
+	return server.ListenAndServeTLS("", "")
 }
 
 func ServeH3(conf *tls.Config, handler http.Handler) error {
