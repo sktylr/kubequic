@@ -34,9 +34,17 @@ ca:
 		--dry-run=client -o yaml | kubectl apply -f -
 
 public-tls:
+	kubectl create secret tls assets-cloudflare-com-public-tls \
+		--cert=certs/public/cf-assets.www.cloudflare.com.crt \
+		--key=certs/public/cf-assets.www.cloudflare.com.key \
+		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
 	kubectl create secret tls blog-google-com-public-tls \
 		--cert=certs/public/blog.google.com.crt \
 		--key=certs/public/blog.google.com.key \
+		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
+	kubectl create secret tls challenges-cloudflare-com-public-tls \
+		--cert=certs/public/challenges.cloudflare.com.crt \
+		--key=certs/public/challenges.cloudflare.com.key \
 		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
 	kubectl create secret tls cloudflare-com-public-tls \
 		--cert=certs/public/cloudflare.com.crt \
