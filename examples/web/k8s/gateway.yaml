@@ -20,19 +20,6 @@ spec:
           - name: blog-google-com-public-tls
             kind: Secret
             namespace: default
-    - name: cf-assets.www.cloudflare.com
-      hostname: "cf-assets.www.cloudflare.com"
-      protocol: HTTPS
-      port: 443
-      allowedRoutes:
-        namespaces:
-          from: All
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - name: assets-cloudflare-com-public-tls
-            kind: Secret
-            namespace: default
     - name: cloudflare.com
       hostname: cloudflare.com
       protocol: HTTPS
@@ -122,5 +109,18 @@ spec:
         mode: Terminate
         certificateRefs:
           - name: whatsapp-net-public-tls
+            kind: Secret
+            namespace: default
+    - name: www.cloudflare.com
+      hostname: "*.www.cloudflare.com"
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: www-cloudflare-com-public-tls
             kind: Secret
             namespace: default

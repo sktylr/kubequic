@@ -38,6 +38,7 @@ refresh: \
 	fonts-gstatic-com-service \
 	large-file-ie-service \
 	medium-file-ie-service \
+	ot-www-cloudflare-com-service \
 	scontent-whatsapp-net-service \
 	static-whatsapp-net-service \
 	storage-googleapis-com-service \

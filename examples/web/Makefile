@@ -34,10 +34,6 @@ ca:
 		--dry-run=client -o yaml | kubectl apply -f -
 
 public-tls:
-	kubectl create secret tls assets-cloudflare-com-public-tls \
-		--cert=certs/public/cf-assets.www.cloudflare.com.crt \
-		--key=certs/public/cf-assets.www.cloudflare.com.key \
-		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
 	kubectl create secret tls blog-google-com-public-tls \
 		--cert=certs/public/blog.google.com.crt \
 		--key=certs/public/blog.google.com.key \
@@ -69,6 +65,10 @@ public-tls:
 	kubectl create secret tls whatsapp-net-public-tls \
 		--cert=certs/public/whatsapp.net.crt \
 		--key=certs/public/whatsapp.net.key \
+		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
+	kubectl create secret tls www-cloudflare-com-public-tls \
+		--cert=certs/public/www.cloudflare.com.crt \
+		--key=certs/public/www.cloudflare.com.key \
 		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ;
 
 ### END TLS specific targets
@@ -143,6 +143,7 @@ services: service-load \
 	fonts-gstatic-com-deploy \
 	large-file-ie-deploy \
 	medium-file-ie-deploy \
+	ot-www-cloudflare-com-deploy \
 	scontent-whatsapp-net-deploy \
 	static-whatsapp-net-deploy \
 	storage-googleapis-com-deploy \
