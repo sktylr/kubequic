@@ -46,6 +46,19 @@ spec:
           - name: challenges-cloudflare-com-public-tls
             kind: Secret
             namespace: default
+    - name: i.ytimg.com
+      hostname: i.ytimg.com
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: i-ytimg-com-public-tls
+            kind: Secret
+            namespace: default
     - name: googleapis.com
       hostname: "*.googleapis.com"
       protocol: HTTPS

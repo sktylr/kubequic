@@ -36,6 +36,7 @@ refresh: \
 	cloudflare-com-service \
 	fonts-googleapis-com-service \
 	fonts-gstatic-com-service \
+	i-ytimg-com-service \
 	large-file-ie-service \
 	medium-file-ie-service \
 	ot-www-cloudflare-com-service \

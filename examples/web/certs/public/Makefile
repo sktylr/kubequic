@@ -1,4 +1,4 @@
-.PHONY: ca blog.google.com challenges.cloudflare.com cloudflare.com googleapis.com gstatic.com file.ie whatsapp.com whatsapp.net www.cloudflare.com refresh clean
+.PHONY: ca blog.google.com challenges.cloudflare.com cloudflare.com googleapis.com gstatic.com file.ie i.ytimg.com whatsapp.com whatsapp.net www.cloudflare.com refresh clean
 
 ca:
 	openssl req -x509 -nodes -days 365 \
@@ -97,6 +97,21 @@ file.ie:
 		-sha256 \
 		-copy_extensions copy
 
+i.ytimg.com:
+	openssl req -new -nodes \
+		-newkey rsa:2048 \
+		-keyout i.ytimg.com.key \
+		-subj "/CN=i.ytimg.com,/O=ytimg" \
+		-addext "subjectAltName=DNS:i.ytimg.com" \
+	| openssl x509 -req \
+		-CA ca.crt \
+		-CAkey ca.key \
+		-CAcreateserial \
+		-out i.ytimg.com.crt \
+		-days 365 \
+		-sha256 \
+		-copy_extensions copy
+
 whatsapp.com:
 	openssl req -new -nodes \
 		-newkey rsa:2048 \
@@ -142,7 +157,7 @@ www.cloudflare.com:
 		-sha256 \
 		-copy_extensions copy
 
-refresh: ca blog.google.com challenges.cloudflare.com cloudflare.com googleapis.com gstatic.com file.ie whatsapp.com whatsapp.net www.cloudflare.com clean
+refresh: ca blog.google.com challenges.cloudflare.com cloudflare.com googleapis.com gstatic.com file.ie i.ytimg.com whatsapp.com whatsapp.net www.cloudflare.com clean
 
 clean:
 	rm -rf *.csr *.srl

@@ -46,6 +46,10 @@ public-tls:
 		--cert=certs/public/cloudflare.com.crt \
 		--key=certs/public/cloudflare.com.key \
 		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
+	kubectl create secret tls i-ytimg-com-public-tls \
+		--cert=certs/public/i.ytimg.com.crt \
+		--key=certs/public/i.ytimg.com.key \
+		-n $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f - ; \
 	kubectl create secret tls googleapis-com-public-tls \
 		--cert=certs/public/googleapis.com.crt \
 		--key=certs/public/googleapis.com.key \
@@ -141,6 +145,7 @@ services: service-load \
 	cloudflare-com-deploy \
 	fonts-googleapis-com-deploy \
 	fonts-gstatic-com-deploy \
+	i-ytimg-com-deploy \
 	large-file-ie-deploy \
 	medium-file-ie-deploy \
 	ot-www-cloudflare-com-deploy \

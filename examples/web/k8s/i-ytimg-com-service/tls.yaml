@@ -1,0 +1,29 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: i-ytimg-com-service-tls
+  namespace: default
+spec:
+  targetRefs:
+    - name: i-ytimg-com-service
+      kind: Service
+      group: core
+  validation:
+    hostname: i-ytimg-com-service
+    caCertificateRefs:
+      - name: ca-cert
+        kind: Secret
+        group: ""
+      - name: rotated-ca-cert
+        kind: Secret
+        group: ""
+    subjectAltNames:
+      - type: Hostname
+        hostname: i-ytimg-com-service
+      - type: Hostname
+        hostname: i-ytimg-com-service.default
+      - type: Hostname
+        hostname: i-ytimg-com-service.default.svc
+      - type: Hostname
+        hostname: i-ytimg-com-service.default.svc.cluster.local
