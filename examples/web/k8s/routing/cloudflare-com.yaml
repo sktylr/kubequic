@@ -9,7 +9,7 @@ spec:
     - name: kubequic-gateway
   hostnames:
     - "cloudflare.com"
-    - "*.cloudflare.com"
+    - "challenges.cloudflare.com"
   rules:
     - matches:
         - path:

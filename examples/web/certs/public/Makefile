@@ -1,4 +1,4 @@
-.PHONY: ca blog.google.com cf-assets.www.cloudflare.com challenges.cloudflare.com cloudflare.com googleapis.com gstatic.com file.ie whatsapp.com whatsapp.net refresh clean
+.PHONY: ca blog.google.com challenges.cloudflare.com cloudflare.com googleapis.com gstatic.com file.ie whatsapp.com whatsapp.net www.cloudflare.com refresh clean
 
 ca:
 	openssl req -x509 -nodes -days 365 \
@@ -18,21 +18,6 @@ blog.google.com:
 		-CAkey ca.key \
 		-CAcreateserial \
 		-out blog.google.com.crt \
-		-days 365 \
-		-sha256 \
-		-copy_extensions copy
-
-cf-assets.www.cloudflare.com:
-	openssl req -new -nodes \
-		-newkey rsa:2048 \
-		-keyout cf-assets.www.cloudflare.com.key \
-		-subj "/CN=cf-assets.www.cloudflare.com,/O=cf-assets-cloudflare" \
-		-addext "subjectAltName=DNS:cf-assets.www.cloudflare.com" \
-	| openssl x509 -req \
-		-CA ca.crt \
-		-CAkey ca.key \
-		-CAcreateserial \
-		-out cf-assets.www.cloudflare.com.crt \
 		-days 365 \
 		-sha256 \
 		-copy_extensions copy
@@ -142,7 +127,22 @@ whatsapp.net:
 		-sha256 \
 		-copy_extensions copy
 
-refresh: ca blog.google.com cf-assets.www.cloudflare.com challenges.cloudflare.com cloudflare.com googleapis.com gstatic.com file.ie whatsapp.com whatsapp.net clean
+www.cloudflare.com:
+	openssl req -new -nodes \
+		-newkey rsa:2048 \
+		-keyout www.cloudflare.com.key \
+		-subj "/CN=www.cloudflare.com,/O=www-cloudflare" \
+		-addext "subjectAltName=DNS:cf-assets.www.cloudflare.com,DNS:ot.www.cloudflare.com" \
+	| openssl x509 -req \
+		-CA ca.crt \
+		-CAkey ca.key \
+		-CAcreateserial \
+		-out www.cloudflare.com.crt \
+		-days 365 \
+		-sha256 \
+		-copy_extensions copy
+
+refresh: ca blog.google.com challenges.cloudflare.com cloudflare.com googleapis.com gstatic.com file.ie whatsapp.com whatsapp.net www.cloudflare.com clean
 
 clean:
 	rm -rf *.csr *.srl
