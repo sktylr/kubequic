@@ -27,6 +27,3 @@ coverage
 **/*_test.go
 **/testdata/**
 **/testutil/**
-
-### Evaluation source code is not needed on the image
-evaluation
